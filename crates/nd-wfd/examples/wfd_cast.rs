@@ -64,12 +64,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .connect_and_wait(&peer, 4, Duration::from_secs(20))
         .await;
     let _ = device.stop_find().await;
-    let (active, our_ip) = connected?;
+    let (active, link) = connected?;
+    let our_ip = std::net::IpAddr::V4(link.ip);
     eprintln!("grupo formado; nosso IP: {our_ip}");
 
     // Without this, with firewalld active the sink cannot reach 7236.
-    let interface = device.interface(&active).await.unwrap_or(None);
-    let lease = match firewall::ensure_ports_open(interface.as_deref()).await {
+    let interface = device
+        .interface(&active)
+        .await?
+        .ok_or("the Wi-Fi Direct group has no network interface")?;
+    let lease = match firewall::ensure_ports_open(&interface).await {
         Ok(lease) => lease,
         Err(err) => {
             let _ = device.disconnect(&active).await;

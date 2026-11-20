@@ -453,3 +453,32 @@ async fn delayed_get_reports_actual_pixels() {
     std::fs::remove_file(path).unwrap();
     result.expect("DLNA handshake must not deadlock").0.unwrap();
 }
+
+/// The state change is held a second by a bus sync handler, as `pipewiresrc`
+/// holds it while it connects; a timer on the same single worker must still fire.
+#[tokio::test(flavor = "current_thread")]
+async fn picture_start_leaves_worker_free() {
+    pipeline::init().unwrap();
+    let starting = gst::parse::launch("videotestsrc is-live=true ! fakesink")
+        .unwrap()
+        .downcast::<gst::Pipeline>()
+        .unwrap();
+    let held = std::sync::atomic::AtomicBool::new(false);
+    starting.bus().unwrap().set_sync_handler(move |_, _| {
+        if !held.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            std::thread::sleep(Duration::from_secs(1));
+        }
+        gst::BusSyncReply::Drop
+    });
+    let (cancel_sender, mut cancel) = tokio::sync::watch::channel(false);
+    let begun = std::time::Instant::now();
+    let timer = async {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        cancel_sender.send(true).unwrap();
+        begun.elapsed()
+    };
+    let (fired_after, started) = tokio::join!(timer, start_picture(&starting, &mut cancel));
+    starting.set_state(gst::State::Null).unwrap();
+    assert!(!started.unwrap(), "cancelled while starting");
+    assert!(fired_after < Duration::from_millis(500), "{fired_after:?}");
+}

@@ -1,7 +1,7 @@
 //! Forming a Wi-Fi Direct group with a receiver and tearing it down.
 
 use std::collections::HashMap;
-use std::net::IpAddr;
+use std::net::{IpAddr, Ipv4Addr};
 use std::time::Duration;
 
 use zbus::proxy::CacheProperties;
@@ -31,6 +31,25 @@ impl From<u32> for ActiveState {
             4 => ActiveState::Deactivated,
             _ => ActiveState::Unknown,
         }
+    }
+}
+
+/// Our IPv4 address on a Wi-Fi Direct link and the length of its prefix.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LinkAddress {
+    pub ip: Ipv4Addr,
+    pub prefix: u8,
+}
+
+impl LinkAddress {
+    /// Whether `peer` is in the link's subnet.
+    pub fn contains(&self, peer: IpAddr) -> bool {
+        let IpAddr::V4(peer) = peer else {
+            return false;
+        };
+        let host_bits = 32u32.saturating_sub(u32::from(self.prefix));
+        let mask = u32::MAX.checked_shl(host_bits).unwrap_or(0);
+        u32::from(self.ip) & mask == u32::from(peer) & mask
     }
 }
 
@@ -135,7 +154,7 @@ impl P2pDevice {
 
     /// The local IPv4 addresses assigned to an active connection (our IP on
     /// the P2P link, where the WFD RTSP server will listen).
-    pub async fn addresses(&self, active: &OwnedObjectPath) -> Result<Vec<IpAddr>> {
+    pub async fn addresses(&self, active: &OwnedObjectPath) -> Result<Vec<LinkAddress>> {
         let ac = self.active_proxy(active).await?;
         // The connection can vanish between reading the state and this call
         // (the Realtek driver drops the group as soon as it forms). That is
@@ -165,13 +184,20 @@ impl P2pDevice {
 
         let mut addresses = Vec::new();
         for entry in &address_data {
-            if let Some(value) = entry.get("address")
-                && let Ok(text) = String::try_from(value.clone())
-            {
-                match text.parse::<IpAddr>() {
-                    Ok(ip) => addresses.push(ip),
-                    Err(e) => tracing::warn!(%text, %e, "invalid address from NM"),
+            let text = entry
+                .get("address")
+                .and_then(|value| String::try_from(value.clone()).ok());
+            let prefix = entry
+                .get("prefix")
+                .and_then(|value| u32::try_from(value.clone()).ok());
+            let ip = text
+                .as_deref()
+                .and_then(|text| text.parse::<Ipv4Addr>().ok());
+            match (ip, prefix.and_then(|prefix| u8::try_from(prefix).ok())) {
+                (Some(ip), Some(prefix)) if prefix <= 32 => {
+                    addresses.push(LinkAddress { ip, prefix });
                 }
+                _ => tracing::warn!(?text, ?prefix, "invalid address from NM"),
             }
         }
         Ok(addresses)
@@ -222,7 +248,7 @@ impl P2pDevice {
         peer_path: &str,
         attempts: u32,
         per_attempt: Duration,
-    ) -> Result<(OwnedObjectPath, IpAddr)> {
+    ) -> Result<(OwnedObjectPath, LinkAddress)> {
         let (_tx, mut cancel) = tokio::sync::watch::channel(false);
         self.connect_and_wait_cancelled(peer_path, attempts, per_attempt, &mut cancel)
             .await
@@ -236,7 +262,7 @@ impl P2pDevice {
         attempts: u32,
         per_attempt: Duration,
         cancel: &mut tokio::sync::watch::Receiver<bool>,
-    ) -> Result<(OwnedObjectPath, IpAddr)> {
+    ) -> Result<(OwnedObjectPath, LinkAddress)> {
         let mut last = NdError::Network("could not form the P2P group".into());
 
         for attempt in 1..=attempts.max(1) {
@@ -285,7 +311,7 @@ impl P2pDevice {
         active: &OwnedObjectPath,
         per_attempt: Duration,
         cancel: &mut tokio::sync::watch::Receiver<bool>,
-    ) -> Result<IpAddr> {
+    ) -> Result<LinkAddress> {
         let deadline = tokio::time::Instant::now() + per_attempt;
         loop {
             if tokio::time::Instant::now() >= deadline {
@@ -313,9 +339,10 @@ impl P2pDevice {
                             "the Wi-Fi Direct group disappeared before it had an address: {err}"
                         ))
                     })?;
-                    if let Some(ip) = addresses.into_iter().next() {
-                        tracing::info!(%ip, "P2P group formed");
-                        return Ok(ip);
+                    if let Some(link) = addresses.into_iter().next() {
+                        // allow-noisy-log: once per session, the link a support report needs.
+                        tracing::info!(ip = %link.ip, link.prefix, "P2P group formed");
+                        return Ok(link);
                     }
                     // Activated but no DHCP yet: keep waiting.
                 }
@@ -396,18 +423,7 @@ fn current_uid() -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn method_error(name: &str) -> zbus::Error {
-        let call = zbus::Message::method_call("/", "DeactivateConnection")
-            .unwrap()
-            .build(&())
-            .unwrap();
-        zbus::Message::error(&call.header(), name)
-            .unwrap()
-            .build(&("detail",))
-            .unwrap()
-            .into()
-    }
+    use crate::tests::method_error;
 
     #[test]
     fn torn_down_means_already_down() {
@@ -424,6 +440,25 @@ mod tests {
         assert!(!already_inactive(&method_error(
             "org.freedesktop.DBus.Error.AccessDenied"
         )));
+    }
+
+    #[test]
+    fn link_subnet_membership() {
+        let link = LinkAddress {
+            ip: Ipv4Addr::new(192, 168, 49, 1),
+            prefix: 24,
+        };
+        let ip = |text: &str| text.parse::<IpAddr>().unwrap();
+        assert!(link.contains(ip("192.168.49.200")));
+        assert!(!link.contains(ip("192.168.50.1")));
+        assert!(!link.contains(ip("192.168.1.66")));
+        assert!(!link.contains(ip("fe80::1")));
+
+        let host = LinkAddress { prefix: 32, ..link };
+        assert!(host.contains(ip("192.168.49.1")));
+        assert!(!host.contains(ip("192.168.49.2")));
+        let any = LinkAddress { prefix: 0, ..link };
+        assert!(any.contains(ip("10.0.0.1")));
     }
 
     #[tokio::test]
