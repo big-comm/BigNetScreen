@@ -20,451 +20,461 @@ msgstr ""
 msgid ""
 "0 lets the system choose. Set one only if you opened a port on your firewall "
 "by hand."
-msgstr ""
+msgstr "設為 0 會由系統自動選擇。只有在您手動於防火牆開啟連接埠時才需設定。"
 
 #: crates/nd-gui/src/pages/options.rs:479
 msgid "A new screen beside yours, to use as a second monitor"
-msgstr ""
+msgstr "在您的螢幕旁新增一個螢幕，當作第二台顯示器使用"
 
 #: crates/nd-gui/src/app/wording.rs:88
 msgid "A stream is already running"
-msgstr ""
+msgstr "已有串流正在執行"
 
 #: crates/nd-gui/src/pages/options.rs:45
 msgid "A window"
-msgstr ""
+msgstr "單一視窗"
 
 #: crates/nd-gui/src/app/mod.rs:704
 msgid "About BigNetScreen"
-msgstr ""
+msgstr "關於 BigNetScreen"
 
 #: crates/nd-gui/src/pages/media/mod.rs:121
 msgid "Add a folder"
-msgstr ""
+msgstr "加入資料夾"
 
 #: crates/nd-gui/src/pages/options.rs:533
 msgid "Adds a “BigNetScreen” output: only what you send to it is shared"
-msgstr ""
+msgstr "加入一個「BigNetScreen」輸出：只有送到這個輸出的內容才會分享出去"
 
 #: crates/nd-gui/src/pages/settings.rs:117
 msgid "Advanced"
-msgstr ""
+msgstr "進階"
 
 #: crates/nd-gui/src/pages/mod.rs:145
 msgid "AirPlay"
-msgstr ""
+msgstr "AirPlay"
 
 #: crates/nd-gui/src/pages/options.rs:557
 msgid "All"
-msgstr ""
+msgstr "全部"
 
 #: crates/nd-gui/src/pages/options.rs:527
 msgid "All computer sound"
-msgstr ""
+msgstr "電腦的所有聲音"
 
 #: crates/nd-gui/src/pages/share.rs:282
 msgid ""
 "Any phone, tablet or computer on this network opens an address and enters a "
 "PIN"
-msgstr ""
+msgstr "此網路上的任何手機、平板或電腦，只要開啟一個網址並輸入 PIN 碼即可"
 
 #: crates/nd-gui/src/pages/options.rs:215
 msgid "Audio"
-msgstr ""
+msgstr "音訊"
 
 #: crates/nd-gui/src/app/dialogs.rs:182
 msgid ""
 "Authenticate when prompted. Downloading and building the package may take a "
 "few minutes. Keep the app open until installation finishes."
 msgstr ""
+"出現提示時請進行身分驗證。下載與建置套件可能需要幾分鐘。請保持應用程式開啟，"
+"直到安裝完成。"
 
 #: crates/nd-gui/src/pages/settings.rs:84
 msgid "Automatic"
-msgstr ""
+msgstr "自動"
 
 #: crates/nd-gui/src/pages/settings.rs:98
 msgid "Automatic discovery"
-msgstr ""
+msgstr "自動探索"
 
 #: crates/nd-gui/src/app/wording.rs:24 crates/nd-gui/src/pages/mod.rs:306
 msgid "Automatic discovery is off"
-msgstr ""
+msgstr "自動探索已關閉"
 
 #: crates/nd-gui/src/pages/mod.rs:96
 msgid "Available"
-msgstr ""
+msgstr "可用"
 
 #: crates/nd-gui/src/pages/media/mod.rs:227
 #: crates/nd-gui/src/pages/media/mod.rs:726
 msgid "Back 10 seconds"
-msgstr ""
+msgstr "倒退 10 秒"
 
 #: crates/nd-gui/src/pages/options.rs:254
 #: crates/nd-gui/src/pages/options.rs:434
 msgid "Balanced"
-msgstr ""
+msgstr "平衡"
 
 #: crates/nd-gui/src/pages/mod.rs:312
 msgid ""
 "BigNetScreen finds receivers and shares through its service, bignetscreend. "
 "Reinstall BigNetScreen to restore it."
 msgstr ""
+"BigNetScreen 透過其服務 bignetscreend 尋找接收器並進行分享。請重新安裝 "
+"BigNetScreen 以還原此服務。"
 
 #: crates/nd-gui/src/pages/options.rs:295
 msgid ""
 "Buffering smooths uneven playback and delays everything, the pointer "
 "included. Chromecast may ignore it."
 msgstr ""
+"緩衝可讓不穩定的播放更順暢，但所有內容都會延遲，包括滑鼠指標。Chromecast 可能"
+"會忽略此設定。"
 
 #: crates/nd-gui/src/app/dialogs.rs:101 crates/nd-gui/src/pages/settings.rs:222
 #: crates/nd-gui/src/pages/share.rs:419
 msgid "Cancel"
-msgstr ""
+msgstr "取消"
 
 #: crates/nd-gui/src/pages/settings.rs:165
 msgid "Changes are saved automatically"
-msgstr ""
+msgstr "變更會自動儲存"
 
 #: crates/nd-gui/src/pages/mod.rs:307
 msgid "Choose Search to look once."
-msgstr ""
+msgstr "選擇「搜尋」即可搜尋一次。"
 
 #: crates/nd-gui/src/pages/media/library.rs:122
 msgid "Choose a folder"
-msgstr ""
+msgstr "選擇資料夾"
 
 #: crates/nd-gui/src/pages/media/library.rs:124
 msgid "Choose files"
-msgstr ""
+msgstr "選擇檔案"
 
 #: crates/nd-gui/src/pages/options.rs:558
 msgid "Chosen apps"
-msgstr ""
+msgstr "選定的應用程式"
 
 #: crates/nd-gui/src/pages/mod.rs:139
 msgid "Chromecast"
-msgstr ""
+msgstr "Chromecast"
 
 #: crates/nd-gui/src/pages/share.rs:238
 msgid ""
 "Chromecast and DLNA receivers must be on the same network. For Miracast, "
 "open screen mirroring on the TV, then search again."
 msgstr ""
+"Chromecast 與 DLNA 接收器必須位於同一個網路。若要使用 Miracast，請在電視上開"
+"啟螢幕鏡像，然後再搜尋一次。"
 
 #: crates/nd-gui/src/pages/media/mod.rs:167
 msgid "Clear queue"
-msgstr ""
+msgstr "清除佇列"
 
 #: crates/nd-gui/src/app/dialogs.rs:61 crates/nd-gui/src/app/dialogs.rs:224
 #: crates/nd-gui/src/app/dialogs.rs:246 crates/nd-gui/src/pages/options.rs:884
 #: crates/nd-gui/src/pages/share.rs:467
 msgid "Close"
-msgstr ""
+msgstr "關閉"
 
 #: crates/nd-gui/src/app/dialogs.rs:164
 msgid "Close without saving"
-msgstr ""
+msgstr "不儲存並關閉"
 
 #: crates/nd-gui/src/app/wording.rs:37 crates/nd-gui/src/pages/mod.rs:93
 msgid "Connected"
-msgstr ""
+msgstr "已連線"
 
 #: crates/nd-gui/src/pages/mod.rs:297
 msgid "Connecting to the sharing service…"
-msgstr ""
+msgstr "正在連線至分享服務…"
 
 #: crates/nd-gui/src/app/mod.rs:314 crates/nd-gui/src/app/session.rs:95
 #: crates/nd-gui/src/app/wording.rs:25 crates/nd-gui/src/app/wording.rs:144
 #: crates/nd-gui/src/pages/mod.rs:169
 msgid "Connecting…"
-msgstr ""
+msgstr "正在連線…"
 
 #: crates/nd-gui/src/app/dialogs.rs:62
 msgid "Copy details"
-msgstr ""
+msgstr "複製詳細資訊"
 
 #: crates/nd-gui/src/pages/share.rs:162
 msgid "Copy the address"
-msgstr ""
+msgstr "複製網址"
 
 #: crates/nd-gui/src/app/wording.rs:147
 msgid "Could not connect. Make sure both devices are on the same network."
-msgstr ""
+msgstr "無法連線。請確認兩台裝置位於同一個網路。"
 
 #: crates/nd-gui/src/pages/share.rs:464
 msgid "Could not forget this receiver's identity"
-msgstr ""
+msgstr "無法忘記此接收器的身分"
 
 #: crates/nd-gui/src/app/wording.rs:63
 msgid ""
 "Could not prepare the BigNetScreen sound output. Check the Sound option and "
 "try again."
-msgstr ""
+msgstr "無法準備 BigNetScreen 音效輸出。請檢查「音效」選項，然後再試一次。"
 
 #: crates/nd-gui/src/app/dialogs.rs:131 crates/nd-gui/src/app/dialogs.rs:162
 #: crates/nd-gui/src/app/mod.rs:571 crates/nd-gui/src/app/wording.rs:68
 msgid "Could not save settings"
-msgstr ""
+msgstr "無法儲存設定"
 
 #: crates/nd-gui/src/pages/options.rs:850
 msgid "Custom size"
-msgstr ""
+msgstr "自訂尺寸"
 
 #: crates/nd-gui/src/pages/options.rs:294
 msgid "Delay"
-msgstr ""
+msgstr "延遲"
 
 #: crates/nd-gui/src/app/mod.rs:233 crates/nd-gui/src/app/mod.rs:243
 msgid "Details"
-msgstr ""
+msgstr "詳細資訊"
 
 #: crates/nd-gui/src/app/wording.rs:125
 msgid "Device discovery is unavailable. Open Details to see why."
-msgstr ""
+msgstr "無法使用裝置探索。請開啟「詳細資訊」查看原因。"
 
 #: crates/nd-gui/src/app/dialogs.rs:33
 msgid "Device discovery problems"
-msgstr ""
+msgstr "裝置探索問題"
 
 #: crates/nd-gui/src/pages/share.rs:197
 msgid "Devices nearby"
-msgstr ""
+msgstr "附近的裝置"
 
 #: crates/nd-gui/src/pages/device_row.rs:158
 msgid "Did not prove it is the same device used before"
-msgstr ""
+msgstr "無法證明是先前使用的同一台裝置"
 
 #: crates/nd-gui/src/pages/settings.rs:75
 msgid "Discovery and devices"
-msgstr ""
+msgstr "探索與裝置"
 
 #: crates/nd-gui/src/pages/mod.rs:97 crates/nd-gui/src/pages/mod.rs:265
 msgid "Discovery only"
-msgstr ""
+msgstr "僅限探索"
 
 #: crates/nd-gui/src/pages/settings.rs:123
 msgid ""
 "Encode on the graphics card, which is faster and uses far less processor. "
 "Turn it off if the picture arrives wrong, broken or not at all."
 msgstr ""
+"在顯示卡上編碼，速度更快，也大幅減少處理器負擔。如果畫面顯示錯誤、破圖或完全"
+"沒有畫面，請關閉此選項。"
 
 #: crates/nd-gui/src/app/wording.rs:133
 msgid "Enter the PIN shown on the computer that is sharing."
-msgstr ""
+msgstr "請輸入正在分享的電腦上顯示的 PIN 碼。"
 
 #: crates/nd-gui/src/pages/settings.rs:218
 msgid ""
 "Every setting returns to its default, including this computer's name and the "
 "fixed port."
-msgstr ""
+msgstr "所有設定都會回復為預設值，包括這台電腦的名稱和固定連接埠。"
 
 #: crates/nd-gui/src/pages/options.rs:471
 msgid "Everything on your screen, as you see it"
-msgstr ""
+msgstr "螢幕上的所有內容，就如您所見"
 
 #: crates/nd-gui/src/pages/options.rs:528
 msgid "Everything this computer plays, notifications included"
-msgstr ""
+msgstr "這台電腦播放的所有聲音，包括通知"
 
 #: crates/nd-gui/src/pages/options.rs:46
 msgid "Extra screen"
-msgstr ""
+msgstr "額外螢幕"
 
 #: crates/nd-gui/src/pages/mod.rs:94 crates/nd-gui/src/pages/mod.rs:174
 msgid "Failed"
-msgstr ""
+msgstr "失敗"
 
 #: crates/nd-gui/src/pages/options.rs:47 crates/nd-gui/src/pages/share.rs:250
 msgid "Files"
-msgstr ""
+msgstr "檔案"
 
 #: crates/nd-gui/src/pages/options.rs:255
 #: crates/nd-gui/src/pages/options.rs:435
 msgid "Film"
-msgstr ""
+msgstr "電影"
 
 #: crates/nd-gui/src/pages/media/mod.rs:530
 msgid "Finished"
-msgstr ""
+msgstr "已完成"
 
 #: crates/nd-gui/src/pages/settings.rs:133
 #: crates/nd-gui/src/pages/settings.rs:142
 msgid "Fixed port"
-msgstr ""
+msgstr "固定連接埠"
 
 #: crates/nd-gui/src/pages/share.rs:301
 msgid "For OBS and other video production software on the network"
-msgstr ""
+msgstr "適用於網路上的 OBS 及其他影片製作軟體"
 
 #: crates/nd-gui/src/pages/options.rs:252
 msgid "For using the computer on the big screen"
-msgstr ""
+msgstr "適合在大螢幕上操作電腦"
 
 #: crates/nd-gui/src/pages/device_row.rs:90
 msgid ""
 "Forget the device remembered for this receiver and trust the one that "
 "answers next"
-msgstr ""
+msgstr "忘記為此接收器記住的裝置，並信任下一個回應的裝置"
 
 #: crates/nd-gui/src/pages/media/mod.rs:243
 #: crates/nd-gui/src/pages/media/mod.rs:727
 msgid "Forward 10 seconds"
-msgstr ""
+msgstr "快轉 10 秒"
 
 #: crates/nd-gui/src/pages/options.rs:656
 msgid "Frames per second"
-msgstr ""
+msgstr "每秒影格數"
 
 #: crates/nd-gui/src/app/dialogs.rs:35
 msgid "Got it"
-msgstr ""
+msgstr "我知道了"
 
 #: crates/nd-gui/src/pages/settings.rs:121
 msgid "Hardware acceleration"
-msgstr ""
+msgstr "硬體加速"
 
 #: crates/nd-gui/src/pages/options.rs:639
 msgid "Height (pixels)"
-msgstr ""
+msgstr "高度（像素）"
 
 #: crates/nd-gui/src/pages/options.rs:847
 msgid "High (1080p)"
-msgstr ""
+msgstr "高（1080p）"
 
 #: crates/nd-gui/src/app/dialogs.rs:249
 msgid "Install"
-msgstr ""
+msgstr "安裝"
 
 #: crates/nd-gui/src/app/dialogs.rs:203
 msgid ""
 "Installation failed or authentication was cancelled. You can try again or "
 "install the library manually."
-msgstr ""
+msgstr "安裝失敗或已取消身分驗證。您可以再試一次，或手動安裝函式庫。"
 
 #: crates/nd-gui/src/app/dialogs.rs:181
 msgid "Installing NDI…"
-msgstr ""
+msgstr "正在安裝 NDI…"
 
 #: crates/nd-gui/src/pages/media/mod.rs:539
 msgid "Item {position} of {total}"
-msgstr ""
+msgstr "第 {position} 項，共 {total} 項"
 
 #: crates/nd-gui/src/app/dialogs.rs:146
 msgid "Keep Sharing"
-msgstr ""
+msgstr "繼續分享"
 
 #: crates/nd-gui/src/app/dialogs.rs:163
 msgid "Keep open"
-msgstr ""
+msgstr "保持開啟"
 
 #: crates/nd-gui/src/app/wording.rs:123
 msgid "Local network discovery is unavailable. Check your network connection."
-msgstr ""
+msgstr "無法使用區域網路探索。請檢查您的網路連線。"
 
 #: crates/nd-gui/src/pages/settings.rs:86
 msgid "Local network only (Chromecast, DLNA, AirPlay)"
-msgstr ""
+msgstr "僅限區域網路（Chromecast、DLNA、AirPlay）"
 
 #: crates/nd-gui/src/pages/settings.rs:100
 msgid "Look for receivers as soon as the app starts"
-msgstr ""
+msgstr "應用程式啟動後立即尋找接收器"
 
 #: crates/nd-gui/src/pages/media/mod.rs:492
 msgid "Looking for files…"
-msgstr ""
+msgstr "正在尋找檔案…"
 
 #: crates/nd-gui/src/pages/mod.rs:298
 msgid "Looking for receivers…"
-msgstr ""
+msgstr "正在尋找接收器…"
 
 #: crates/nd-gui/src/pages/options.rs:251
 #: crates/nd-gui/src/pages/options.rs:433
 msgid "Low"
-msgstr ""
+msgstr "低"
 
 #: crates/nd-gui/src/pages/options.rs:849
 msgid "Low (480p)"
-msgstr ""
+msgstr "低（480p）"
 
 #: crates/nd-gui/src/app/mod.rs:205
 msgid "Main menu"
-msgstr ""
+msgstr "主選單"
 
 #: crates/nd-gui/src/pages/options.rs:845
 msgid "Maximum (2160p)"
-msgstr ""
+msgstr "最高（2160p）"
 
 #: crates/nd-gui/src/pages/mod.rs:222
 msgid "Measuring…"
-msgstr ""
+msgstr "正在測量…"
 
 #: crates/nd-gui/src/pages/options.rs:848
 msgid "Medium (720p)"
-msgstr ""
+msgstr "中（720p）"
 
 #: crates/nd-gui/src/pages/options.rs:276
 msgid "Microphone"
-msgstr ""
+msgstr "麥克風"
 
 #: crates/nd-gui/src/pages/options.rs:584
 #: crates/nd-gui/src/pages/options.rs:590
 msgid "Microphone volume"
-msgstr ""
+msgstr "麥克風音量"
 
 #: crates/nd-gui/src/pages/mod.rs:146
 msgid "Miracast"
-msgstr ""
+msgstr "Miracast"
 
 #: crates/nd-gui/src/app/wording.rs:103
 msgid ""
 "Miracast does not work in the Flatpak build (it needs the system "
 "NetworkManager)"
-msgstr ""
+msgstr "Miracast 無法在 Flatpak 版本中運作（需要系統的 NetworkManager）"
 
 #: crates/nd-gui/src/app/wording.rs:118
 msgid ""
 "Miracast is unavailable. Check that Wi-Fi is enabled, or share with a web "
 "browser."
-msgstr ""
+msgstr "無法使用 Miracast。請檢查 Wi-Fi 是否已開啟，或改用網頁瀏覽器分享。"
 
 #: crates/nd-gui/src/app/wording.rs:110
 msgid ""
 "Miracast needs a Wi-Fi adapter, and this computer has none. Casting over the "
 "network still works."
-msgstr ""
+msgstr "Miracast 需要 Wi-Fi 介面卡，但這台電腦沒有。仍可透過網路投放。"
 
 #: crates/nd-gui/src/pages/settings.rs:85
 msgid "Miracast only"
-msgstr ""
+msgstr "僅限 Miracast"
 
 #: crates/nd-gui/src/app/wording.rs:116
 msgid "Miracast unavailable: this Wi-Fi card does not support Wi-Fi Direct"
-msgstr ""
+msgstr "無法使用 Miracast：此 Wi-Fi 網卡不支援 Wi-Fi Direct"
 
 #: crates/nd-gui/src/pages/options.rs:575
 msgid "Mix your voice into what is sent"
-msgstr ""
+msgstr "將您的聲音混入傳送的內容"
 
 #: crates/nd-gui/src/app/dialogs.rs:85
 msgid ""
 "More than one screen is connected. The receiver shows the one you choose."
-msgstr ""
+msgstr "已連接多個螢幕。接收器會顯示您選擇的螢幕。"
 
 #: crates/nd-gui/src/pages/media/mod.rs:295
 msgid "Music"
-msgstr ""
+msgstr "音樂"
 
 #: crates/nd-gui/src/pages/share.rs:300
 msgid "NDI"
-msgstr ""
+msgstr "NDI"
 
 #: crates/nd-gui/src/app/dialogs.rs:202
 msgid "NDI installation did not finish"
-msgstr ""
+msgstr "NDI 安裝未完成"
 
 #: crates/nd-gui/src/app/dialogs.rs:196
 msgid "NDI installed"
-msgstr ""
+msgstr "已安裝 NDI"
 
 #: crates/nd-gui/src/app/dialogs.rs:237
 msgid ""
@@ -472,6 +482,8 @@ msgid ""
 "Install ndi-sdk from the AUR and the required build tools? Your system will "
 "ask for administrator authentication. Other sharing methods work without it."
 msgstr ""
+"NDI 需要一個 BigNetScreen 未附帶的專有函式庫。要從 AUR 安裝 ndi-sdk 及所需的"
+"建置工具嗎？系統會要求管理員身分驗證。其他分享方式不需要此函式庫也能使用。"
 
 #: crates/nd-gui/src/app/dialogs.rs:241
 msgid ""
@@ -479,338 +491,342 @@ msgid ""
 "Install the NDI 5 or 6 runtime for your distribution, then restart the app. "
 "Other sharing methods work without it."
 msgstr ""
+"NDI 需要一個 BigNetScreen 未附帶的專有函式庫。請為您的發行版安裝 NDI 5 或 6 "
+"執行階段，然後重新啟動應用程式。其他分享方式不需要此函式庫也能使用。"
 
 #: crates/nd-gui/src/app/dialogs.rs:245 crates/nd-gui/src/app/wording.rs:28
 msgid "NDI runtime required"
-msgstr ""
+msgstr "需要 NDI 執行階段"
 
 #: crates/nd-gui/src/app/dialogs.rs:256
 msgid "NDI setup"
-msgstr ""
+msgstr "NDI 設定"
 
 #: crates/nd-gui/src/app/wording.rs:79
 msgid "NDI support could not be loaded. Reinstall BigNetScreen to restore it."
-msgstr ""
+msgstr "無法載入 NDI 支援。請重新安裝 BigNetScreen 以還原。"
 
 #: crates/nd-gui/src/pages/mod.rs:220
 msgid "Network response: {} ms. This is not the picture delay."
-msgstr ""
+msgstr "網路回應：{} ms。這不是畫面延遲。"
 
 #: crates/nd-gui/src/pages/media/mod.rs:250
 #: crates/nd-gui/src/pages/media/mod.rs:728
 msgid "Next file"
-msgstr ""
+msgstr "下一個檔案"
 
 #: crates/nd-gui/src/pages/media/mod.rs:500
 msgid "No music in {}. Use “Select files” to pick them elsewhere."
-msgstr ""
+msgstr "{} 中沒有音樂。請使用「選擇檔案」從其他位置挑選。"
 
 #: crates/nd-gui/src/pages/media/mod.rs:498
 msgid "No photos in {}. Use “Select files” to pick them elsewhere."
-msgstr ""
+msgstr "{} 中沒有相片。請使用「選擇檔案」從其他位置挑選。"
 
 #: crates/nd-gui/src/app/wording.rs:23 crates/nd-gui/src/pages/mod.rs:300
 msgid "No receivers found"
-msgstr ""
+msgstr "找不到接收器"
 
 #: crates/nd-gui/src/pages/mod.rs:128
 msgid "No receivers yet"
-msgstr ""
+msgstr "尚無接收器"
 
 #: crates/nd-gui/src/pages/options.rs:524
 msgid "No sound"
-msgstr ""
+msgstr "無音效"
 
 #: crates/nd-gui/src/pages/media/mod.rs:499
 msgid "No videos in {}. Use “Select files” to pick them elsewhere."
-msgstr ""
+msgstr "{} 中沒有影片。請使用「選擇檔案」從其他位置挑選。"
 
 #: crates/nd-gui/src/pages/options.rs:710
 msgid "Not used for files"
-msgstr ""
+msgstr "不適用於檔案"
 
 #: crates/nd-gui/src/pages/media/mod.rs:213
 msgid "Now playing"
-msgstr ""
+msgstr "正在播放"
 
 #: crates/nd-gui/src/pages/options.rs:556
 #: crates/nd-gui/src/pages/options.rs:574
 #: crates/nd-gui/src/pages/options.rs:608
 msgid "Off"
-msgstr ""
+msgstr "關閉"
 
 #: crates/nd-gui/src/pages/options.rs:575
 msgid "On"
-msgstr ""
+msgstr "開啟"
 
 #: crates/nd-gui/src/pages/share.rs:142
 msgid "On the TV, phone or computer, open:"
-msgstr ""
+msgstr "在電視、手機或電腦上開啟："
 
 #: crates/nd-gui/src/pages/options.rs:532
 msgid "Only chosen applications"
-msgstr ""
+msgstr "僅限選定的應用程式"
 
 #: crates/nd-gui/src/pages/share.rs:236
 msgid ""
 "Only receivers that play files are listed: Chromecast, DLNA televisions and "
 "Miracast."
-msgstr ""
+msgstr "僅列出可播放檔案的接收器：Chromecast、DLNA 電視與 Miracast。"
 
 #: crates/nd-gui/src/pages/options.rs:475
 msgid "Only the window you pick; the rest stays private"
-msgstr ""
+msgstr "僅分享您挑選的視窗，其餘內容保持私密"
 
 #: crates/nd-gui/src/pages/options.rs:539
 msgid "Open sound settings"
-msgstr ""
+msgstr "開啟音效設定"
 
 #: crates/nd-gui/src/pages/options.rs:870
 msgid "Open your desktop's sound settings to choose the BigNetScreen output."
-msgstr ""
+msgstr "開啟桌面環境的音效設定以選擇 BigNetScreen 輸出。"
 
 #: crates/nd-gui/src/pages/mod.rs:170
 msgid "Opening the firewall port…"
-msgstr ""
+msgstr "正在開啟防火牆連接埠…"
 
 #: crates/nd-gui/src/pages/share.rs:265
 msgid "Other ways to share"
-msgstr ""
+msgstr "其他分享方式"
 
 #: crates/nd-gui/src/pages/media/mod.rs:236
 msgid "Pause"
-msgstr ""
+msgstr "暫停"
 
 #: crates/nd-gui/src/pages/media/mod.rs:295
 msgid "Photos"
-msgstr ""
+msgstr "相片"
 
 #: crates/nd-gui/src/pages/options.rs:483
 msgid "Photos, videos and music, played by the receiver"
-msgstr ""
+msgstr "相片、影片與音樂，由接收器播放"
 
 #: crates/nd-gui/src/pages/settings.rs:79
 msgid "Preferred protocol"
-msgstr ""
+msgstr "偏好的通訊協定"
 
 #: crates/nd-gui/src/pages/mod.rs:172
 msgid "Preparing the video…"
-msgstr ""
+msgstr "正在準備視訊…"
 
 #: crates/nd-gui/src/pages/share.rs:313
 msgid "Publish with NDI"
-msgstr ""
+msgstr "透過 NDI 發布"
 
 #: crates/nd-gui/src/pages/options.rs:285
 msgid "Quality"
-msgstr ""
+msgstr "畫質"
 
 #: crates/nd-gui/src/pages/media/mod.rs:157
 msgid "Queue"
-msgstr ""
+msgstr "佇列"
 
 #: crates/nd-gui/src/app/mod.rs:675 crates/nd-gui/src/pages/mod.rs:309
 msgid "Reconnecting to the sharing service…"
-msgstr ""
+msgstr "正在重新連線至分享服務…"
 
 #: crates/nd-gui/src/pages/media/queue.rs:79
 msgid "Remove from queue"
-msgstr ""
+msgstr "從佇列中移除"
 
 #: crates/nd-gui/src/app/dialogs.rs:197
 msgid "Restart BigNetScreen to use NDI."
-msgstr ""
+msgstr "請重新啟動 BigNetScreen 以使用 NDI。"
 
 #: crates/nd-gui/src/pages/settings.rs:223
 msgid "Restore"
-msgstr ""
+msgstr "還原"
 
 #: crates/nd-gui/src/pages/settings.rs:217
 msgid "Restore default settings?"
-msgstr ""
+msgstr "要還原預設設定嗎？"
 
 #: crates/nd-gui/src/pages/settings.rs:175
 msgid "Restore defaults"
-msgstr ""
+msgstr "還原預設值"
 
 #: crates/nd-gui/src/pages/media/mod.rs:236
 #: crates/nd-gui/src/pages/media/mod.rs:725
 msgid "Resume"
-msgstr ""
+msgstr "繼續"
 
 #: crates/nd-gui/src/app/mod.rs:217
 msgid "Search"
-msgstr ""
+msgstr "搜尋"
 
 #: crates/nd-gui/src/app/mod.rs:213
 msgid "Search for devices again (F5)"
-msgstr ""
+msgstr "重新搜尋裝置（F5）"
 
 #: crates/nd-gui/src/app/mod.rs:541 crates/nd-gui/src/app/wording.rs:16
 msgid "Searching…"
-msgstr ""
+msgstr "正在搜尋…"
 
 #: crates/nd-gui/src/pages/media/mod.rs:112
 msgid "Select files"
-msgstr ""
+msgstr "選擇檔案"
 
 #: crates/nd-gui/src/pages/share.rs:483
 msgid "Select files below first"
-msgstr ""
+msgstr "請先在下方選擇檔案"
 
 #: crates/nd-gui/src/pages/media/mod.rs:509
 msgid "Select files, then choose Share on a device above."
-msgstr ""
+msgstr "請選擇檔案，然後在上方的裝置上選擇「分享」。"
 
 #: crates/nd-gui/src/pages/media/library.rs:56
 msgid "Select up to {} file at a time."
 msgid_plural "Select up to {} files at a time."
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "一次最多選擇 {} 個檔案。"
 
 #: crates/nd-gui/src/app/wording.rs:27
 msgid "Sending files…"
-msgstr ""
+msgstr "正在傳送檔案…"
 
 #: crates/nd-gui/src/app/dialogs.rs:121 crates/nd-gui/src/app/mod.rs:485
 #: crates/nd-gui/src/app/mod.rs:703
 msgid "Settings"
-msgstr ""
+msgstr "設定"
 
 #: crates/nd-gui/src/pages/device_row.rs:83
 #: crates/nd-gui/src/pages/options.rs:264 crates/nd-gui/src/pages/share.rs:293
 #: crates/nd-gui/src/pages/share.rs:312
 msgid "Share"
-msgstr ""
+msgstr "分享"
 
 #: crates/nd-gui/src/pages/device_row.rs:98
 msgid "Share to {}"
-msgstr ""
+msgstr "分享至 {}"
 
 #: crates/nd-gui/src/pages/share.rs:294
 msgid "Share with a web browser"
-msgstr ""
+msgstr "透過網頁瀏覽器分享"
 
 #: crates/nd-gui/src/app/dialogs.rs:270
 msgid "Share your screen with TVs, projectors and web browsers"
-msgstr ""
+msgstr "與電視、投影機和網頁瀏覽器分享您的螢幕"
 
 #: crates/nd-gui/src/app/dialogs.rs:119
 msgid "Sharing could not be completed"
-msgstr ""
+msgstr "無法完成分享"
 
 #: crates/nd-gui/src/app/wording.rs:57 crates/nd-gui/src/app/wording.rs:205
 msgid "Sharing could not be completed. Open Details to see why."
-msgstr ""
+msgstr "無法完成分享。請開啟「詳細資訊」查看原因。"
 
 #: crates/nd-gui/src/app/wording.rs:29
 msgid "Sharing failed"
-msgstr ""
+msgstr "分享失敗"
 
 #: crates/nd-gui/src/app/mod.rs:672
 msgid "Sharing service not installed"
-msgstr ""
+msgstr "未安裝分享服務"
 
 #: crates/nd-gui/src/app/wording.rs:84
 msgid ""
 "Sharing with a web browser needs GStreamer's WebRTC plugins, which this "
 "system does not have."
 msgstr ""
+"透過網頁瀏覽器分享需要 GStreamer 的 WebRTC 外掛程式，但此系統沒有安裝。"
 
 #: crates/nd-gui/src/app/mod.rs:193
 msgid "Show the options"
-msgstr ""
+msgstr "顯示選項"
 
 #: crates/nd-gui/src/pages/options.rs:255
 msgid "Smoothest, for watching"
-msgstr ""
+msgstr "最流暢，適合觀賞"
 
 #: crates/nd-gui/src/pages/options.rs:270
 msgid "Sound"
-msgstr ""
+msgstr "音效"
 
 #: crates/nd-gui/src/pages/options.rs:883
 msgid "Sound settings"
-msgstr ""
+msgstr "音效設定"
 
 #: crates/nd-gui/src/app/dialogs.rs:147
 msgid "Stop and Switch"
-msgstr ""
+msgstr "停止並切換"
 
 #: crates/nd-gui/src/pages/media/mod.rs:165
 msgid "Stop and clear queue"
-msgstr ""
+msgstr "停止並清除佇列"
 
 #: crates/nd-gui/src/pages/media/mod.rs:258
 msgid "Stop sending"
-msgstr ""
+msgstr "停止傳送"
 
 #: crates/nd-gui/src/pages/share.rs:188
 msgid "Stop sharing"
-msgstr ""
+msgstr "停止分享"
 
 #: crates/nd-gui/src/app/dialogs.rs:143
 msgid "Stop the current sharing?"
-msgstr ""
+msgstr "要停止目前的分享嗎？"
 
 #: crates/nd-gui/src/app/mod.rs:533 crates/nd-gui/src/app/wording.rs:26
 msgid "Stopping…"
-msgstr ""
+msgstr "正在停止…"
 
 #: crates/nd-gui/src/pages/mod.rs:173
 msgid "Streaming"
-msgstr ""
+msgstr "串流中"
 
 #: crates/nd-gui/src/app/wording.rs:152
 msgid "Tap or click the picture for full screen."
-msgstr ""
+msgstr "輕觸或點擊畫面即可全螢幕顯示。"
 
 #: crates/nd-gui/src/pages/mod.rs:147
 msgid "Test"
-msgstr ""
+msgstr "測試"
 
 #: crates/nd-gui/src/app/wording.rs:138
 msgid "That PIN is not right. Check the computer's screen."
-msgstr ""
+msgstr "PIN 碼不正確。請查看電腦的螢幕。"
 
 #: crates/nd-gui/src/app/wording.rs:73
 msgid ""
 "That device is no longer available. Search for devices and pick it again."
-msgstr ""
+msgstr "該裝置已無法使用。請搜尋裝置後重新選擇。"
 
 #: crates/nd-gui/src/app/wording.rs:81
 msgid ""
 "The NDI runtime does not support this processor, so installing it again will "
 "not help."
-msgstr ""
+msgstr "NDI 執行階段不支援此處理器，因此重新安裝也無濟於事。"
 
 #: crates/nd-gui/src/app/dialogs.rs:132
 msgid ""
 "The changes apply until BigNetScreen closes. Check that your configuration "
 "folder can be written."
-msgstr ""
+msgstr "變更在 BigNetScreen 關閉前有效。請檢查設定資料夾是否可寫入。"
 
 #: crates/nd-gui/src/app/dialogs.rs:144
 msgid "The current sharing stops before the new one starts."
-msgstr ""
+msgstr "目前的分享會在新的分享開始前停止。"
 
 #: crates/nd-gui/src/pages/options.rs:254
 msgid "The default"
-msgstr ""
+msgstr "預設"
 
 #: crates/nd-gui/src/app/mod.rs:555
 msgid "The details below say what went wrong."
-msgstr ""
+msgstr "下方的詳細資訊說明了問題所在。"
 
 #: crates/nd-gui/src/pages/share.rs:457
 msgid "The device that answers on the next connection will be trusted"
-msgstr ""
+msgstr "下次連線時回應的裝置將受到信任"
 
 #: crates/nd-gui/src/pages/options.rs:286
 msgid ""
 "The largest picture sent; a smaller screen is sent as it is. Many Chromecast "
 "models stay at 1080p and 30 frames per second."
 msgstr ""
+"傳送的最大畫面尺寸；較小的螢幕會依原樣傳送。許多 Chromecast 型號最高為 "
+"1080p、每秒 30 格。"
 
 #: crates/nd-gui/src/pages/share.rs:413
 msgid ""
@@ -818,35 +834,37 @@ msgid ""
 "remembered. Do this only if you replaced or reset it and nobody else can "
 "reach this network."
 msgstr ""
+"下一個以此接收器身分回應的裝置將受到信任並被記住。僅在您更換或重設了該裝置，"
+"且其他人無法存取此網路時才這麼做。"
 
 #: crates/nd-gui/src/pages/mod.rs:217
 msgid "The receiver did not answer the connection check"
-msgstr ""
+msgstr "接收器未回應連線檢查"
 
 #: crates/nd-gui/src/app/wording.rs:149
 msgid "The sharing has ended."
-msgstr ""
+msgstr "分享已結束。"
 
 #: crates/nd-gui/src/pages/mod.rs:311
 msgid "The sharing service is not installed"
-msgstr ""
+msgstr "分享服務尚未安裝"
 
 #: crates/nd-gui/src/pages/options.rs:271
 msgid "The sound that goes with the picture."
-msgstr ""
+msgstr "與畫面搭配的聲音。"
 
 #: crates/nd-gui/src/pages/settings.rs:108
 msgid "This computer's name"
-msgstr ""
+msgstr "這台電腦的名稱"
 
 #: crates/nd-gui/src/pages/options.rs:490
 msgid "This desktop cannot create an extra screen."
-msgstr ""
+msgstr "此桌面環境無法建立額外的螢幕。"
 
 #: crates/nd-gui/src/app/wording.rs:76
 msgid ""
 "This device can be found on the network, but BigNetScreen cannot share to it."
-msgstr ""
+msgstr "可以在網路上找到此裝置，但 BigNetScreen 無法分享至該裝置。"
 
 #: crates/nd-gui/src/app/wording.rs:89
 msgid ""
@@ -854,100 +872,99 @@ msgid ""
 "was not sent. Someone on the network may be impersonating it. If you "
 "replaced or reset the device, choose Trust again on its row."
 msgstr ""
+"此接收器無法證明是先前使用的同一台裝置，因此未傳送螢幕畫面。網路上可能有人冒"
+"充這台裝置。如果您更換或重設了裝置，請在其所在列選擇「重新信任」。"
 
 #: crates/nd-gui/src/app/wording.rs:142
 msgid "Too many attempts. Wait half a minute and try again."
-msgstr ""
+msgstr "嘗試次數過多。請等待半分鐘後再試一次。"
 
 #: crates/nd-gui/src/pages/device_row.rs:82
 #: crates/nd-gui/src/pages/share.rs:420
 msgid "Trust again"
-msgstr ""
+msgstr "重新信任"
 
 #: crates/nd-gui/src/pages/share.rs:412
 msgid "Trust this receiver again?"
-msgstr ""
+msgstr "要重新信任此接收器嗎？"
 
 #: crates/nd-gui/src/pages/device_row.rs:97
 msgid "Trust {} again"
-msgstr ""
+msgstr "重新信任 {}"
 
 #: crates/nd-gui/src/pages/mod.rs:301
 msgid ""
 "Turn on your TV or projector and open screen mirroring, or share with a web "
 "browser."
-msgstr ""
+msgstr "請開啟電視或投影機並啟用螢幕鏡像，或改用網頁瀏覽器分享。"
 
 #: crates/nd-gui/src/pages/options.rs:846
 msgid "Very high (1440p)"
-msgstr ""
+msgstr "非常高（1440p）"
 
 #: crates/nd-gui/src/pages/media/mod.rs:295
 msgid "Videos"
-msgstr ""
+msgstr "影片"
 
 #: crates/nd-gui/src/app/dialogs.rs:254
 msgid "View ndi-sdk in the AUR"
-msgstr ""
+msgstr "在 AUR 檢視 ndi-sdk"
 
 #: crates/nd-gui/src/pages/mod.rs:171
 msgid "Waiting for the receiver…"
-msgstr ""
+msgstr "正在等待接收器…"
 
 #: crates/nd-gui/src/app/wording.rs:135
 msgid "Watch"
-msgstr ""
+msgstr "觀看"
 
 #: crates/nd-gui/src/pages/mod.rs:144 crates/nd-gui/src/pages/share.rs:281
 msgid "Web browser"
-msgstr ""
+msgstr "網頁瀏覽器"
 
 #: crates/nd-gui/src/pages/options.rs:265
 msgid "What the receiver shows. Choose before picking where to share."
-msgstr ""
+msgstr "接收器顯示的內容。請在挑選分享對象之前先選擇。"
 
 #: crates/nd-gui/src/pages/settings.rs:82
 msgid "Which kind of receiver to look for"
-msgstr ""
+msgstr "要尋找哪種接收器"
 
 #: crates/nd-gui/src/app/dialogs.rs:84
 msgid "Which screen do you want to share?"
-msgstr ""
+msgstr "您要分享哪個螢幕？"
 
 #: crates/nd-gui/src/pages/options.rs:44
 msgid "Whole screen"
-msgstr ""
+msgstr "整個螢幕"
 
 #: crates/nd-gui/src/pages/options.rs:638
 msgid "Width (pixels)"
-msgstr ""
+msgstr "寬度（像素）"
 
 #: crates/nd-gui/src/pages/options.rs:277
 msgid "Your voice, mixed into the sound that is sent."
-msgstr ""
+msgstr "您的聲音，混入傳送的聲音中。"
 
 #: crates/nd-gui/src/pages/share.rs:167
 msgid "and enter the PIN"
-msgstr ""
+msgstr "並輸入 PIN 碼"
 
 #: crates/nd-gui/src/pages/mod.rs:183
 msgid "delayed a few seconds"
-msgstr ""
+msgstr "延遲幾秒"
 
 #: crates/nd-gui/src/pages/media/mod.rs:512
 msgid "{} file selected"
 msgid_plural "{} files selected"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "已選擇 {} 個檔案"
 
 #: crates/nd-gui/src/pages/mod.rs:131
 msgid "{} receiver"
 msgid_plural "{} receivers"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "{} 個接收器"
 
 #: crates/nd-gui/src/app/wording.rs:17 crates/nd-gui/src/pages/share.rs:219
 msgid "{} receiver found"
 msgid_plural "{} receivers found"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "找到 {} 個接收器"
