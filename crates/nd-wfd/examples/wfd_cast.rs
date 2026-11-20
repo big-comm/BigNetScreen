@@ -98,6 +98,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         source_type,
                         Some(nd_wfd::rtsp::MAX_SOURCE_SIZE),
                         None,
+                        nd_capture::Requester::Window,
                     )
                     .await,
                 );

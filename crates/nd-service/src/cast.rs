@@ -67,8 +67,14 @@ pub async fn run(
         ));
     }
 
+    let selected = nd_capture::select_backend_for(
+        source_type,
+        sink.max_source_size(),
+        screen,
+        nd_capture::Requester::Window,
+    );
     let backend = tokio::select! {
-        backend = nd_capture::select_backend_for(source_type, sink.max_source_size(), screen) => backend,
+        backend = selected => backend,
         _ = cancel.changed() => return Outcome::ok(),
     };
     let result = async {
