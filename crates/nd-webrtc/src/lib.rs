@@ -257,7 +257,9 @@ impl Session {
     /// (it would block it while its own tasks wind down), so the drop runs on
     /// a blocking thread.
     pub async fn close(self) {
-        let _ = tokio::task::spawn_blocking(move || drop(self)).await;
+        if let Err(err) = tokio::task::spawn_blocking(move || drop(self)).await {
+            tracing::error!(%err, "the WebRTC publication failed to shut down");
+        }
     }
 
     /// Starts publishing `video` (and `audio`, if any) at `size` and `fps`.
