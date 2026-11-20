@@ -5,6 +5,8 @@
 //! - firewalld: the WFD ports, opened on the P2P interface's zone for the
 //!   length of a session ([`firewall`]).
 //! - The receiver round trip shown while streaming ([`probe`]).
+//! - NetworkManager's D-Bus interfaces and LAN addresses, shared by the
+//!   above (`networkmanager`).
 //!
 //! The system bus is unavailable under Flatpak, so the D-Bus parts degrade to
 //! errors or no-ops there.

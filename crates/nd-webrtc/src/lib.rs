@@ -9,6 +9,8 @@
 //! finds, adapts the bitrate to the network and retransmits what gets lost;
 //! `server` is the front door in front of it, serving the page and holding
 //! the PIN. The element itself listens on the loopback interface only.
+//! `net` holds the addresses, ports and secrets of a session, and `page` the
+//! document a receiver opens.
 
 mod net;
 mod page;

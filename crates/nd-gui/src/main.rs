@@ -1,4 +1,9 @@
 //! Entry point of the BigNetScreen graphical application.
+//!
+//! - [`app`]: the window, a client of the sharing service.
+//! - [`i18n`]: gettext setup and the `tr!` macros.
+//! - [`ndi_setup`]: the optional NDI runtime installation.
+//! - [`pages`]: the parts of the window.
 
 mod app;
 mod i18n;
