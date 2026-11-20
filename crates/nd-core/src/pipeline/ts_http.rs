@@ -183,11 +183,8 @@ mod tests {
         }
     }
 
-    #[test]
-    fn cast_sends_unsynced_seven_packet_buffers() {
-        use gst::prelude::*;
-        use std::sync::{Arc, Mutex};
-
+    /// The Cast transport-stream pipeline at 320x240, in READY.
+    fn cast_pipeline() -> PipelineGuard {
         let cfg = StreamConfig {
             width: 320,
             height: 240,
@@ -199,11 +196,27 @@ mod tests {
             VideoTarget::Exact((320, 240)),
             None,
         );
-        let (pipeline, _events) = build_pipeline(&description, cfg.latency_ms()).unwrap();
-        let sink = pipeline.by_name(TS_HTTP_SINK_NAME).unwrap();
+        PipelineGuard::new(build_pipeline(&description, cfg.latency_ms()).unwrap().0)
+    }
+
+    #[test]
+    fn cast_sink_is_unsynced() {
+        use gst::prelude::*;
+
         // `sync=true` holds every byte for a whole pipeline latency before
         // the socket; the source is already live.
+        let guard = cast_pipeline();
+        let sink = guard.pipeline().by_name(TS_HTTP_SINK_NAME).unwrap();
         assert!(!sink.property::<bool>("sync"));
+    }
+
+    #[test]
+    fn cast_sends_seven_packet_buffers() {
+        use gst::prelude::*;
+        use std::sync::{Arc, Mutex};
+
+        let guard = cast_pipeline();
+        let sink = guard.pipeline().by_name(TS_HTTP_SINK_NAME).unwrap();
         let buffers = Arc::new(Mutex::new(Vec::new()));
         let seen = buffers.clone();
         sink.static_pad("sink").unwrap().add_probe(
@@ -214,17 +227,15 @@ mod tests {
                     Some(gst::PadProbeData::Buffer(buffer)) => {
                         seen.push(buffer.map_readable().unwrap().to_vec());
                     }
-                    Some(gst::PadProbeData::BufferList(list)) => {
-                        for buffer in list.iter() {
-                            seen.push(buffer.map_readable().unwrap().to_vec());
-                        }
-                    }
+                    Some(gst::PadProbeData::BufferList(list)) => seen.extend(
+                        list.iter()
+                            .map(|buffer| buffer.map_readable().unwrap().to_vec()),
+                    ),
                     _ => {}
                 }
                 gst::PadProbeReturn::Ok
             },
         );
-        let guard = PipelineGuard::new(pipeline);
         guard.pipeline().set_state(gst::State::Playing).unwrap();
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
         while buffers.lock().unwrap().len() < 20 && std::time::Instant::now() < deadline {
@@ -239,15 +250,17 @@ mod tests {
             assert_eq!(buffer.len(), 7 * 188);
             assert!(buffer.iter().step_by(188).all(|&sync| sync == 0x47));
         }
+        let video = gst::Caps::builder("video/x-h264")
+            .field("stream-format", "byte-stream")
+            .field("alignment", "au")
+            .build();
         let mux = guard.pipeline().by_name("mux").unwrap();
-        let video = mux
-            .sink_pads()
-            .iter()
-            .filter_map(|pad| pad.current_caps())
-            .find(|caps| caps.structure(0).unwrap().name() == "video/x-h264")
-            .expect("the multiplex carries H.264");
-        let video = video.structure(0).unwrap();
-        assert_eq!(video.get::<&str>("stream-format").unwrap(), "byte-stream");
-        assert_eq!(video.get::<&str>("alignment").unwrap(), "au");
+        assert!(
+            mux.sink_pads()
+                .iter()
+                .filter_map(|pad| pad.current_caps())
+                .any(|caps| caps.is_subset(&video)),
+            "the multiplex must carry H.264 access units in byte-stream"
+        );
     }
 }
