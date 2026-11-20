@@ -11,6 +11,7 @@
 
 use futures::StreamExt;
 
+use nd_capture::Requester;
 use nd_chromecast::file_server::MediaFile;
 use nd_chromecast::media::MediaItem;
 use nd_core::media::{MediaCommand, PlaybackStart};
@@ -153,16 +154,27 @@ impl Service {
     /// `source` is `monitor`, `window` or `virtual`; `monitor:DP-1` names
     /// one of [`Self::screens`]. `page_text` is for the browser page of a web
     /// share and may be empty; see [`crate::web_page_text`].
+    ///
+    /// A caller other than the window captures through the desktop portal,
+    /// which asks the person every time and cannot be told a screen.
     async fn cast(
         &self,
         id: &str,
         source: &str,
         page_text: Vec<(String, String)>,
+        #[zbus(header)] header: zbus::message::Header<'_>,
+        #[zbus(connection)] connection: &zbus::Connection,
     ) -> zbus::fdo::Result<()> {
         let (source, screen) = crate::wire::source_from_arg(source)
             .ok_or_else(|| zbus::fdo::Error::InvalidArgs(format!("unknown source `{source}`")))?;
+        let requester = crate::caller::requester(&header, connection).await;
+        if requester == Requester::Other && screen.is_some() {
+            return Err(zbus::fdo::Error::NotSupported(
+                crate::wire::refusal::SCREEN_NEEDS_WINDOW.into(),
+            ));
+        }
         self.engine
-            .cast(id.to_string(), source, screen, page_text)
+            .cast(id.to_string(), source, screen, requester, page_text)
             .await
             .map_err(zbus::fdo::Error::Failed)
     }
@@ -797,6 +809,57 @@ mod tests {
                 other => panic!("unexpected {other:?}"),
             }
         })
+    }
+
+    /// The test binary calls, and it is not the window.
+    #[tokio::test]
+    #[ignore = "requires BNS_TEST_PRIVATE_BUS=1 and a private dbus-run-session"]
+    async fn other_program_cast_asks_desktop() {
+        assert_eq!(std::env::var("BNS_TEST_PRIVATE_BUS").as_deref(), Ok("1"));
+        let (commands, mut incoming) = mpsc::channel(32);
+        let (_snapshots, receiver) = watch::channel(engine::Snapshot::initial(Settings::default()));
+        let service = serve(engine::Handle {
+            commands,
+            snapshots: receiver,
+        })
+        .await
+        .unwrap();
+        let client = zbus::Connection::session().await.unwrap();
+        let proxy = ServiceProxy::new(&client).await.unwrap();
+        let engine = tokio::spawn(async move {
+            match incoming.recv().await.unwrap() {
+                Command::Cast {
+                    id,
+                    source,
+                    screen,
+                    requester,
+                    reply,
+                    ..
+                } => {
+                    assert_eq!(id, "living-room");
+                    assert_eq!(source, nd_core::capture::SourceType::Monitor);
+                    assert_eq!(screen, None);
+                    assert_eq!(requester, Requester::Other);
+                    reply.send(Ok(())).unwrap();
+                }
+                other => panic!("unexpected {other:?}"),
+            }
+        });
+        tokio::time::timeout(Duration::from_secs(5), async {
+            let refused = proxy
+                .cast("living-room", "screen:DP-1", &[])
+                .await
+                .unwrap_err();
+            assert!(
+                matches!(&refused, zbus::Error::FDO(error) if matches!(**error, zbus::fdo::Error::NotSupported(_))),
+                "{refused:?}"
+            );
+            proxy.cast("living-room", "screen", &[]).await.unwrap();
+            engine.await.unwrap();
+        })
+        .await
+        .unwrap();
+        drop(service);
     }
 
     #[tokio::test]

@@ -203,6 +203,11 @@ pub mod refusal {
     pub const NDI_UNAVAILABLE: &str = "ndi-unavailable";
     pub const NDI_CPU_UNSUPPORTED: &str = "ndi-cpu-unsupported";
     pub const WEBRTC_UNAVAILABLE: &str = "webrtc-unavailable";
+    /// For a cast not started from the window, whose screen the desktop's
+    /// dialog chooses.
+    pub const SCREEN_NEEDS_WINDOW: &str = "a cast not started from the BigNetScreen window \
+        asks in the desktop's screen-sharing dialog, which cannot be told a screen: \
+        cast `screen` and choose it there";
     /// Appears in every error about creating or removing the sound card.
     pub const SOUND_CARD: &str = "virtual sound card";
 }

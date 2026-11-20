@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use tokio::sync::watch;
 
+use nd_capture::Requester;
 use nd_chromecast::media::{MediaItem, MediaSession};
 use nd_core::capture::SourceType;
 use nd_core::settings;
@@ -18,6 +19,7 @@ impl Engine {
         id: String,
         source: SourceType,
         screen: Option<String>,
+        requester: Requester,
         page_text: Vec<(String, String)>,
     ) -> Result<(), String> {
         if self.active_cast.is_some() || self.media_session.is_some() {
@@ -57,7 +59,14 @@ impl Engine {
             return Err(refusal::NOT_CASTABLE.into());
         }
 
-        tracing::info!(name = %sink_info.display_name, ?source, ?screen, "starting the stream");
+        // allow-noisy-log: once per cast, what was asked and by whom.
+        tracing::info!(
+            name = %sink_info.display_name,
+            ?source,
+            ?screen,
+            ?requester,
+            "starting the stream"
+        );
         self.status = Status::about(StatusKind::Connecting, sink_info.display_name.clone());
         self.operation_generation += 1;
         self.probing = false;
@@ -70,7 +79,8 @@ impl Engine {
 
         let events = self.events.clone();
         tokio::spawn(async move {
-            let outcome = crate::cast::run(sink, id.clone(), source, screen, cancelled).await;
+            let outcome =
+                crate::cast::run(sink, id.clone(), source, screen, requester, cancelled).await;
             let _ = events
                 .send(Event::CastFinished {
                     id,
