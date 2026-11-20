@@ -41,7 +41,7 @@ Use trusted networks only. A Chromecast is remembered by the device key it prove
 
 ## Build, improve, and share results
 
-The [architecture](ARCHITECTURE.md) maps the crates; the [contributor guide](CONTRIBUTING.md) explains how to submit a focused change with evidence. Protocol notes, tests and packaging instructions are in [docs](docs/).
+The [architecture](ARCHITECTURE.md) maps the crates; the [contributor guide](CONTRIBUTING.md) explains how to submit a focused change with evidence. Protocol notes, the [settings file](docs/configuration.md), tests and packaging instructions are in [docs](docs/).
 
 A useful contribution can be small: report your receiver and firmware with a reproducible result, improve a translation, or test repeated reconnections. If BigNetScreen solves a problem for you, star the repository and tell other Linux users about it.
 
