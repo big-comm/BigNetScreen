@@ -20,14 +20,14 @@ python3 po/extract.py
 # LangForge records absolute paths in the `#:` references, which would put the
 # developer's home directory into every catalogue committed to git.
 for file in po/*.po po/*.pot; do
-    [ -f "$file" ] || continue
-    sed -i "s|#: $PWD/|#: |g; s| $PWD/| |g" "$file"
+	[ -f "$file" ] || continue
+	sed -i "s|#: $PWD/|#: |g; s| $PWD/| |g" "$file"
 done
 echo "po/bignetscreen.pot updated"
 
 # Re-apply the template to the existing languages.
 while read -r lang; do
-    [ -f "po/$lang.po" ] || continue
-    msgmerge --quiet --update --backup=none "po/$lang.po" po/bignetscreen.pot
-    echo "  po/$lang.po updated"
-done < po/LINGUAS
+	[ -f "po/$lang.po" ] || continue
+	msgmerge --quiet --update --backup=none "po/$lang.po" po/bignetscreen.pot
+	echo "  po/$lang.po updated"
+done <po/LINGUAS
