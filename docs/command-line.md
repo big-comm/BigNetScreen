@@ -30,6 +30,7 @@ usage.
 | `status` | What the service is doing, in one line. |
 | `watch` | The status again at every change, until interrupted. |
 | `rescan` | Look for receivers again. |
+| `discovery on`, `discovery off` | Look for receivers on its own, or only when asked with `rescan`. |
 | `screens` | The screens a cast can name when the compositor streams them directly: connector and description. |
 | `cast <id> [source]` | Share with a receiver; `source` is `screen` (default), `screen:<connector>`, `window` or `virtual`. |
 | `stop` | End whatever is running. |

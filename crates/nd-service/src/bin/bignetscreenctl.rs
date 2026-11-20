@@ -1,7 +1,7 @@
 //! The command line client.
 //!
 //! Every word of it goes through the same D-Bus interface a panel applet would
-//! use, so every method has a caller and the interface gets exercised.
+//! use, so the interface is exercised without the window.
 //!
 //! Calling any command starts the service if it is not running (D-Bus
 //! activation), so `bignetscreenctl cast …` from a keyboard shortcut works on a
@@ -21,6 +21,7 @@ bignetscreenctl — share a screen from the command line
   status                   what the service is doing
   watch                    follow the status until interrupted
   rescan                   look for receivers again
+  discovery on|off         look for receivers on its own, or only on rescan
   screens                  screens a cast can name, when the compositor
                            streams them directly (connector, description)
   cast <id> [source]       start sharing; source is screen (default),
@@ -102,6 +103,14 @@ async fn run(args: &[String]) -> Result<(), String> {
             }
         }
         "rescan" => service.rescan().await.map_err(bus)?,
+        "discovery" => {
+            let on = match args.get(1).map(String::as_str) {
+                Some("on") => true,
+                Some("off") => false,
+                _ => return Err("discovery takes on or off".into()),
+            };
+            service.set_auto_discovery(on).await.map_err(bus)?;
+        }
         "cast" => {
             let id = args.get(1).ok_or("cast needs the id of a receiver")?;
             let source = args.get(2).map(String::as_str).unwrap_or("monitor");
