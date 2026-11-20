@@ -293,6 +293,29 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn header_count_capped() {
+        let with_headers = |count: usize| {
+            let headers: String = (0..count).map(|i| format!("X-{i}: v\r\n")).collect();
+            format!("OPTIONS * RTSP/1.0\r\n{headers}\r\n")
+        };
+        let at_cap = parse(&with_headers(MAX_HEADERS)).await.unwrap();
+        assert_eq!(at_cap.headers.len(), MAX_HEADERS);
+        assert!(parse(&with_headers(MAX_HEADERS + 1)).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn duplicate_header_refused() {
+        // A second CSeq or Content-Length would let the two ends disagree on
+        // which one counts.
+        for raw in [
+            "OPTIONS * RTSP/1.0\r\nCSeq: 1\r\nCSeq: 2\r\n\r\n",
+            "OPTIONS * RTSP/1.0\r\nContent-Length: 0\r\ncontent-length: 5\r\n\r\nhello",
+        ] {
+            assert!(parse(raw).await.is_err(), "accepted {raw:?}");
+        }
+    }
+
+    #[tokio::test]
     async fn closed_connection_is_an_error() {
         assert!(parse("").await.is_err());
     }

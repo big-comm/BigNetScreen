@@ -564,12 +564,7 @@ async fn probe_encoder(
     stream_cfg: &StreamConfig,
 ) -> Result<pipeline::MonitoredPipeline> {
     let encoder = stream_cfg.encoder;
-    // `BIGNETSCREEN_PIPELINE_LATENCY_MS` overrides it, for field measurement.
-    let latency = std::env::var("BIGNETSCREEN_PIPELINE_LATENCY_MS")
-        .ok()
-        .and_then(|v| v.parse::<u64>().ok())
-        .unwrap_or_else(|| stream_cfg.latency_ms());
-    let monitored = pipeline::build_monitored(desc, latency, encoder)?;
+    let monitored = pipeline::build_monitored(desc, stream_cfg.latency_ms(), encoder)?;
 
     let startup_guard = pipeline::PipelineGuard::new(monitored.pipeline.clone());
     if let Err(err) = monitored.pipeline.set_state(gst::State::Playing) {
