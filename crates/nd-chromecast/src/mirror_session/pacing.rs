@@ -45,9 +45,8 @@ pub(crate) const MAX_VIDEO_BITRATE_KBPS: u32 = MAX_BURST_BITRATE as u32 / 1000 /
 
 /// One bounded burst budget shared by audio, video, reports and repairs.
 /// The mutex protects only accounting; neither sleep nor send holds it.
-#[derive(Clone)]
 pub(super) struct BurstPacer {
-    budget: Arc<Mutex<BurstBudget>>,
+    budget: Mutex<BurstBudget>,
     pub(super) stop: Arc<AtomicBool>,
 }
 
@@ -75,10 +74,10 @@ impl BurstBudget {
 impl BurstPacer {
     pub(super) fn new(stop: Arc<AtomicBool>) -> Self {
         Self {
-            budget: Arc::new(Mutex::new(BurstBudget {
+            budget: Mutex::new(BurstBudget {
                 started: Instant::now(),
                 bytes: 0,
-            })),
+            }),
             stop,
         }
     }
@@ -203,13 +202,6 @@ mod tests {
 
     #[test]
     fn audio_bypasses_empty_video_window() {
-        // A clone shares the budget, which is what video's own senders want
-        // and what audio must not have.
-        let video = BurstPacer::new(Default::default());
-        assert!(Arc::ptr_eq(&video.clone().budget, &video.budget));
-        let audio = BurstPacer::new(Default::default());
-        assert!(!Arc::ptr_eq(&audio.budget, &video.budget));
-
         // A window holds about one average video frame (31250 bytes at 1080p60
         // and 15 Mbit), so an average frame very nearly empties it and
         // anything above average takes more than one window. Whatever shares
