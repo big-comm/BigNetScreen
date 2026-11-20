@@ -34,7 +34,7 @@ msgstr "Přenos již běží"
 msgid "A window"
 msgstr "Okno"
 
-#: crates/nd-gui/src/app/mod.rs:677
+#: crates/nd-gui/src/app/mod.rs:704
 msgid "About BigNetScreen"
 msgstr "O aplikaci BigNetScreen"
 
@@ -63,7 +63,7 @@ msgstr ""
 msgid "All computer sound"
 msgstr ""
 
-#: crates/nd-gui/src/pages/share.rs:278
+#: crates/nd-gui/src/pages/share.rs:282
 msgid ""
 "Any phone, tablet or computer on this network opens an address and enters a "
 "PIN"
@@ -73,7 +73,7 @@ msgstr ""
 msgid "Audio"
 msgstr "Zvuk"
 
-#: crates/nd-gui/src/app/dialogs.rs:181
+#: crates/nd-gui/src/app/dialogs.rs:182
 msgid ""
 "Authenticate when prompted. Downloading and building the package may take a "
 "few minutes. Keep the app open until installation finishes."
@@ -89,7 +89,7 @@ msgstr "Automaticky"
 msgid "Automatic discovery"
 msgstr "Automatické zjišťování"
 
-#: crates/nd-gui/src/app/wording.rs:24 crates/nd-gui/src/pages/mod.rs:291
+#: crates/nd-gui/src/app/wording.rs:24 crates/nd-gui/src/pages/mod.rs:306
 msgid "Automatic discovery is off"
 msgstr "Automatické zjišťování je vypnuté"
 
@@ -107,6 +107,12 @@ msgstr "Zpět o 10 sekund"
 msgid "Balanced"
 msgstr ""
 
+#: crates/nd-gui/src/pages/mod.rs:312
+msgid ""
+"BigNetScreen finds receivers and shares through its service, bignetscreend. "
+"Reinstall BigNetScreen to restore it."
+msgstr ""
+
 #: crates/nd-gui/src/pages/options.rs:295
 #, fuzzy
 msgid ""
@@ -117,8 +123,8 @@ msgstr ""
 "zpoždění. U Miracast se uplatňuje zde; u Chromecastu jde o požadavek, který "
 "přijímač může ignorovat."
 
-#: crates/nd-gui/src/app/dialogs.rs:100 crates/nd-gui/src/pages/settings.rs:222
-#: crates/nd-gui/src/pages/share.rs:409
+#: crates/nd-gui/src/app/dialogs.rs:101 crates/nd-gui/src/pages/settings.rs:222
+#: crates/nd-gui/src/pages/share.rs:419
 msgid "Cancel"
 msgstr ""
 
@@ -126,7 +132,7 @@ msgstr ""
 msgid "Changes are saved automatically"
 msgstr ""
 
-#: crates/nd-gui/src/pages/mod.rs:292
+#: crates/nd-gui/src/pages/mod.rs:307
 #, fuzzy
 msgid "Choose Search to look once."
 msgstr "Vyberte, na které zařízení chcete odeslat."
@@ -147,7 +153,7 @@ msgstr ""
 msgid "Chromecast"
 msgstr "Chromecast"
 
-#: crates/nd-gui/src/pages/share.rs:234
+#: crates/nd-gui/src/pages/share.rs:238
 msgid ""
 "Chromecast and DLNA receivers must be on the same network. For Miracast, "
 "open screen mirroring on the TV, then search again."
@@ -157,13 +163,13 @@ msgstr ""
 msgid "Clear queue"
 msgstr "Vymazat frontu"
 
-#: crates/nd-gui/src/app/dialogs.rs:60 crates/nd-gui/src/app/dialogs.rs:223
-#: crates/nd-gui/src/app/dialogs.rs:245 crates/nd-gui/src/pages/options.rs:884
-#: crates/nd-gui/src/pages/share.rs:457
+#: crates/nd-gui/src/app/dialogs.rs:61 crates/nd-gui/src/app/dialogs.rs:224
+#: crates/nd-gui/src/app/dialogs.rs:246 crates/nd-gui/src/pages/options.rs:884
+#: crates/nd-gui/src/pages/share.rs:467
 msgid "Close"
 msgstr "Zavřít"
 
-#: crates/nd-gui/src/app/dialogs.rs:163
+#: crates/nd-gui/src/app/dialogs.rs:164
 msgid "Close without saving"
 msgstr ""
 
@@ -171,18 +177,23 @@ msgstr ""
 msgid "Connected"
 msgstr "Připojeno"
 
-#: crates/nd-gui/src/app/mod.rs:306 crates/nd-gui/src/app/session.rs:92
+#: crates/nd-gui/src/pages/mod.rs:297
+#, fuzzy
+msgid "Connecting to the sharing service…"
+msgstr "Připojte se ke stejné síti"
+
+#: crates/nd-gui/src/app/mod.rs:314 crates/nd-gui/src/app/session.rs:95
 #: crates/nd-gui/src/app/wording.rs:25 crates/nd-gui/src/app/wording.rs:144
 #: crates/nd-gui/src/pages/mod.rs:169
 msgid "Connecting…"
 msgstr "Připojování…"
 
-#: crates/nd-gui/src/app/dialogs.rs:61
+#: crates/nd-gui/src/app/dialogs.rs:62
 #, fuzzy
 msgid "Copy details"
 msgstr "Kvalita připojení"
 
-#: crates/nd-gui/src/pages/share.rs:158
+#: crates/nd-gui/src/pages/share.rs:162
 msgid "Copy the address"
 msgstr ""
 
@@ -191,7 +202,7 @@ msgstr ""
 msgid "Could not connect. Make sure both devices are on the same network."
 msgstr "U Chromecastu připojte obě zařízení ke stejné síti Wi-Fi."
 
-#: crates/nd-gui/src/pages/share.rs:454
+#: crates/nd-gui/src/pages/share.rs:464
 msgid "Could not forget this receiver's identity"
 msgstr ""
 
@@ -201,8 +212,8 @@ msgid ""
 "try again."
 msgstr ""
 
-#: crates/nd-gui/src/app/dialogs.rs:130 crates/nd-gui/src/app/dialogs.rs:161
-#: crates/nd-gui/src/app/mod.rs:549 crates/nd-gui/src/app/wording.rs:68
+#: crates/nd-gui/src/app/dialogs.rs:131 crates/nd-gui/src/app/dialogs.rs:162
+#: crates/nd-gui/src/app/mod.rs:571 crates/nd-gui/src/app/wording.rs:68
 msgid "Could not save settings"
 msgstr ""
 
@@ -215,7 +226,7 @@ msgstr "Vlastní rozlišení"
 msgid "Delay"
 msgstr ""
 
-#: crates/nd-gui/src/app/mod.rs:220 crates/nd-gui/src/app/mod.rs:230
+#: crates/nd-gui/src/app/mod.rs:233 crates/nd-gui/src/app/mod.rs:243
 msgid "Details"
 msgstr ""
 
@@ -223,12 +234,12 @@ msgstr ""
 msgid "Device discovery is unavailable. Open Details to see why."
 msgstr ""
 
-#: crates/nd-gui/src/app/dialogs.rs:32
+#: crates/nd-gui/src/app/dialogs.rs:33
 #, fuzzy
 msgid "Device discovery problems"
 msgstr "Pouze zjišťování"
 
-#: crates/nd-gui/src/pages/share.rs:193
+#: crates/nd-gui/src/pages/share.rs:197
 #, fuzzy
 msgid "Devices nearby"
 msgstr "Zařízení"
@@ -278,7 +289,7 @@ msgstr "Přídavná obrazovka"
 msgid "Failed"
 msgstr "Selhalo"
 
-#: crates/nd-gui/src/pages/options.rs:47 crates/nd-gui/src/pages/share.rs:246
+#: crates/nd-gui/src/pages/options.rs:47 crates/nd-gui/src/pages/share.rs:250
 msgid "Files"
 msgstr ""
 
@@ -297,7 +308,7 @@ msgstr "Dokončeno"
 msgid "Fixed port"
 msgstr "Pevný port"
 
-#: crates/nd-gui/src/pages/share.rs:295
+#: crates/nd-gui/src/pages/share.rs:301
 msgid "For OBS and other video production software on the network"
 msgstr ""
 
@@ -321,7 +332,7 @@ msgstr "Vpřed o 10 sekund"
 msgid "Frames per second"
 msgstr "Vpřed o 10 sekund"
 
-#: crates/nd-gui/src/app/dialogs.rs:34
+#: crates/nd-gui/src/app/dialogs.rs:35
 msgid "Got it"
 msgstr "Rozumím"
 
@@ -337,11 +348,11 @@ msgstr "Výška (v pixelech)"
 msgid "High (1080p)"
 msgstr "Vysoké (1080p)"
 
-#: crates/nd-gui/src/app/dialogs.rs:248
+#: crates/nd-gui/src/app/dialogs.rs:249
 msgid "Install"
 msgstr "Instalovat"
 
-#: crates/nd-gui/src/app/dialogs.rs:202
+#: crates/nd-gui/src/app/dialogs.rs:203
 msgid ""
 "Installation failed or authentication was cancelled. You can try again or "
 "install the library manually."
@@ -349,7 +360,7 @@ msgstr ""
 "Instalace se nezdařila nebo bylo ověření zrušeno. Můžete to zkusit znovu "
 "nebo knihovnu nainstalovat ručně."
 
-#: crates/nd-gui/src/app/dialogs.rs:180
+#: crates/nd-gui/src/app/dialogs.rs:181
 msgid "Installing NDI…"
 msgstr "Instaluje se NDI…"
 
@@ -357,11 +368,11 @@ msgstr "Instaluje se NDI…"
 msgid "Item {position} of {total}"
 msgstr ""
 
-#: crates/nd-gui/src/app/dialogs.rs:145
+#: crates/nd-gui/src/app/dialogs.rs:146
 msgid "Keep Sharing"
 msgstr ""
 
-#: crates/nd-gui/src/app/dialogs.rs:162
+#: crates/nd-gui/src/app/dialogs.rs:163
 msgid "Keep open"
 msgstr ""
 
@@ -383,7 +394,7 @@ msgstr "Hledat přijímače ihned po spuštění aplikace"
 msgid "Looking for files…"
 msgstr "Hledání přijímačů…"
 
-#: crates/nd-gui/src/pages/mod.rs:283
+#: crates/nd-gui/src/pages/mod.rs:298
 msgid "Looking for receivers…"
 msgstr "Hledání přijímačů…"
 
@@ -396,7 +407,7 @@ msgstr ""
 msgid "Low (480p)"
 msgstr "Nízké (480p)"
 
-#: crates/nd-gui/src/app/mod.rs:195
+#: crates/nd-gui/src/app/mod.rs:205
 msgid "Main menu"
 msgstr ""
 
@@ -460,7 +471,7 @@ msgstr "Miracast není dostupný: tato Wi-Fi karta nepodporuje Wi-Fi Direct"
 msgid "Mix your voice into what is sent"
 msgstr "Smíchat váš hlas do odesílaného zvuku"
 
-#: crates/nd-gui/src/app/dialogs.rs:84
+#: crates/nd-gui/src/app/dialogs.rs:85
 msgid ""
 "More than one screen is connected. The receiver shows the one you choose."
 msgstr ""
@@ -469,19 +480,19 @@ msgstr ""
 msgid "Music"
 msgstr "Hudba"
 
-#: crates/nd-gui/src/pages/share.rs:294
+#: crates/nd-gui/src/pages/share.rs:300
 msgid "NDI"
 msgstr ""
 
-#: crates/nd-gui/src/app/dialogs.rs:201
+#: crates/nd-gui/src/app/dialogs.rs:202
 msgid "NDI installation did not finish"
 msgstr "Instalace NDI nebyla dokončena"
 
-#: crates/nd-gui/src/app/dialogs.rs:195
+#: crates/nd-gui/src/app/dialogs.rs:196
 msgid "NDI installed"
 msgstr "NDI je nainstalováno"
 
-#: crates/nd-gui/src/app/dialogs.rs:236
+#: crates/nd-gui/src/app/dialogs.rs:237
 msgid ""
 "NDI needs a proprietary library that is not included with BigNetScreen. "
 "Install ndi-sdk from the AUR and the required build tools? Your system will "
@@ -492,7 +503,7 @@ msgstr ""
 "požádá o ověření oprávnění správce. Ostatní způsoby sdílení fungují i bez "
 "této knihovny."
 
-#: crates/nd-gui/src/app/dialogs.rs:240
+#: crates/nd-gui/src/app/dialogs.rs:241
 msgid ""
 "NDI needs a proprietary library that is not included with BigNetScreen. "
 "Install the NDI 5 or 6 runtime for your distribution, then restart the app. "
@@ -502,11 +513,11 @@ msgstr ""
 "Nainstalujte běhové prostředí NDI 5 nebo 6 pro svou distribuci a poté "
 "aplikaci restartujte. Ostatní způsoby sdílení fungují i bez této knihovny."
 
-#: crates/nd-gui/src/app/dialogs.rs:244 crates/nd-gui/src/app/wording.rs:28
+#: crates/nd-gui/src/app/dialogs.rs:245 crates/nd-gui/src/app/wording.rs:28
 msgid "NDI runtime required"
 msgstr "Je vyžadováno běhové prostředí NDI"
 
-#: crates/nd-gui/src/app/dialogs.rs:255
+#: crates/nd-gui/src/app/dialogs.rs:256
 msgid "NDI setup"
 msgstr "Nastavení NDI"
 
@@ -533,7 +544,7 @@ msgstr "Ve složce Hudba nejsou žádné skladby. Použijte „Vybrat soubory“
 msgid "No photos in {}. Use “Select files” to pick them elsewhere."
 msgstr "Ve složce Obrázky nejsou žádné fotografie. Použijte „Vybrat soubory“."
 
-#: crates/nd-gui/src/app/wording.rs:23 crates/nd-gui/src/pages/mod.rs:285
+#: crates/nd-gui/src/app/wording.rs:23 crates/nd-gui/src/pages/mod.rs:300
 msgid "No receivers found"
 msgstr "Nebyli nalezeni žádní příjemci"
 
@@ -571,7 +582,7 @@ msgstr ""
 msgid "On"
 msgstr ""
 
-#: crates/nd-gui/src/pages/share.rs:138
+#: crates/nd-gui/src/pages/share.rs:142
 msgid "On the TV, phone or computer, open:"
 msgstr ""
 
@@ -579,7 +590,7 @@ msgstr ""
 msgid "Only chosen applications"
 msgstr ""
 
-#: crates/nd-gui/src/pages/share.rs:232
+#: crates/nd-gui/src/pages/share.rs:236
 msgid ""
 "Only receivers that play files are listed: Chromecast, DLNA televisions and "
 "Miracast."
@@ -601,7 +612,7 @@ msgstr ""
 msgid "Opening the firewall port…"
 msgstr "Otevírání portu brány firewall…"
 
-#: crates/nd-gui/src/pages/share.rs:261
+#: crates/nd-gui/src/pages/share.rs:265
 #, fuzzy
 msgid "Other ways to share"
 msgstr "Připraveno ke sdílení"
@@ -627,7 +638,7 @@ msgstr "Preferovaný protokol"
 msgid "Preparing the video…"
 msgstr "Příprava videa…"
 
-#: crates/nd-gui/src/pages/share.rs:305
+#: crates/nd-gui/src/pages/share.rs:313
 msgid "Publish with NDI"
 msgstr "Publikovat přes NDI"
 
@@ -639,7 +650,7 @@ msgstr ""
 msgid "Queue"
 msgstr "Fronta"
 
-#: crates/nd-gui/src/app/mod.rs:649 crates/nd-gui/src/pages/mod.rs:294
+#: crates/nd-gui/src/app/mod.rs:675 crates/nd-gui/src/pages/mod.rs:309
 msgid "Reconnecting to the sharing service…"
 msgstr ""
 
@@ -647,7 +658,7 @@ msgstr ""
 msgid "Remove from queue"
 msgstr "Odebrat z fronty"
 
-#: crates/nd-gui/src/app/dialogs.rs:196
+#: crates/nd-gui/src/app/dialogs.rs:197
 msgid "Restart BigNetScreen to use NDI."
 msgstr "Pro použití NDI restartujte BigNetScreen."
 
@@ -670,17 +681,17 @@ msgstr "Obnovit výchozí"
 msgid "Resume"
 msgstr "Pokračovat"
 
-#: crates/nd-gui/src/app/mod.rs:204
+#: crates/nd-gui/src/app/mod.rs:217
 #, fuzzy
 msgid "Search"
 msgstr "Hledání…"
 
-#: crates/nd-gui/src/app/mod.rs:200
+#: crates/nd-gui/src/app/mod.rs:213
 #, fuzzy
 msgid "Search for devices again (F5)"
 msgstr "Odeslat do zařízení"
 
-#: crates/nd-gui/src/app/mod.rs:520 crates/nd-gui/src/app/wording.rs:16
+#: crates/nd-gui/src/app/mod.rs:541 crates/nd-gui/src/app/wording.rs:16
 msgid "Searching…"
 msgstr "Hledání…"
 
@@ -688,7 +699,7 @@ msgstr "Hledání…"
 msgid "Select files"
 msgstr "Vybrat soubory"
 
-#: crates/nd-gui/src/pages/share.rs:473
+#: crates/nd-gui/src/pages/share.rs:483
 #, fuzzy
 msgid "Select files below first"
 msgstr "Vybrat soubory"
@@ -709,14 +720,14 @@ msgstr[2] "Najednou lze vybrat až 1000 souborů."
 msgid "Sending files…"
 msgstr "Odesílání souborů…"
 
-#: crates/nd-gui/src/app/dialogs.rs:120 crates/nd-gui/src/app/mod.rs:287
-#: crates/nd-gui/src/app/mod.rs:676
+#: crates/nd-gui/src/app/dialogs.rs:121 crates/nd-gui/src/app/mod.rs:485
+#: crates/nd-gui/src/app/mod.rs:703
 msgid "Settings"
 msgstr "Nastavení"
 
 #: crates/nd-gui/src/pages/device_row.rs:83
-#: crates/nd-gui/src/pages/options.rs:264 crates/nd-gui/src/pages/share.rs:287
-#: crates/nd-gui/src/pages/share.rs:304
+#: crates/nd-gui/src/pages/options.rs:264 crates/nd-gui/src/pages/share.rs:293
+#: crates/nd-gui/src/pages/share.rs:312
 #, fuzzy
 msgid "Share"
 msgstr "Sdílet média"
@@ -725,16 +736,16 @@ msgstr "Sdílet média"
 msgid "Share to {}"
 msgstr ""
 
-#: crates/nd-gui/src/pages/share.rs:288
+#: crates/nd-gui/src/pages/share.rs:294
 msgid "Share with a web browser"
 msgstr ""
 
-#: crates/nd-gui/src/app/dialogs.rs:269
+#: crates/nd-gui/src/app/dialogs.rs:270
 #, fuzzy
 msgid "Share your screen with TVs, projectors and web browsers"
 msgstr "Sdílejte obrazovku s televizí, projektorem nebo Chromecastem."
 
-#: crates/nd-gui/src/app/dialogs.rs:118
+#: crates/nd-gui/src/app/dialogs.rs:119
 msgid "Sharing could not be completed"
 msgstr ""
 
@@ -747,13 +758,17 @@ msgstr ""
 msgid "Sharing failed"
 msgstr "Odesílání souborů…"
 
+#: crates/nd-gui/src/app/mod.rs:672
+msgid "Sharing service not installed"
+msgstr ""
+
 #: crates/nd-gui/src/app/wording.rs:84
 msgid ""
 "Sharing with a web browser needs GStreamer's WebRTC plugins, which this "
 "system does not have."
 msgstr ""
 
-#: crates/nd-gui/src/app/mod.rs:183
+#: crates/nd-gui/src/app/mod.rs:193
 #, fuzzy
 msgid "Show the options"
 msgstr "Zobrazit postranní panel"
@@ -771,7 +786,7 @@ msgstr ""
 msgid "Sound settings"
 msgstr "Nastavení"
 
-#: crates/nd-gui/src/app/dialogs.rs:146
+#: crates/nd-gui/src/app/dialogs.rs:147
 msgid "Stop and Switch"
 msgstr ""
 
@@ -784,16 +799,16 @@ msgstr "Vymazat frontu"
 msgid "Stop sending"
 msgstr "Zastavit odesílání"
 
-#: crates/nd-gui/src/pages/share.rs:184
+#: crates/nd-gui/src/pages/share.rs:188
 #, fuzzy
 msgid "Stop sharing"
 msgstr "Zastavit odesílání"
 
-#: crates/nd-gui/src/app/dialogs.rs:142
+#: crates/nd-gui/src/app/dialogs.rs:143
 msgid "Stop the current sharing?"
 msgstr ""
 
-#: crates/nd-gui/src/app/mod.rs:514 crates/nd-gui/src/app/wording.rs:26
+#: crates/nd-gui/src/app/mod.rs:533 crates/nd-gui/src/app/wording.rs:26
 msgid "Stopping…"
 msgstr "Zastavování…"
 
@@ -825,13 +840,13 @@ msgid ""
 "not help."
 msgstr ""
 
-#: crates/nd-gui/src/app/dialogs.rs:131
+#: crates/nd-gui/src/app/dialogs.rs:132
 msgid ""
 "The changes apply until BigNetScreen closes. Check that your configuration "
 "folder can be written."
 msgstr ""
 
-#: crates/nd-gui/src/app/dialogs.rs:143
+#: crates/nd-gui/src/app/dialogs.rs:144
 msgid "The current sharing stops before the new one starts."
 msgstr ""
 
@@ -840,11 +855,11 @@ msgstr ""
 msgid "The default"
 msgstr "Obnovit výchozí"
 
-#: crates/nd-gui/src/app/mod.rs:533
+#: crates/nd-gui/src/app/mod.rs:555
 msgid "The details below say what went wrong."
 msgstr ""
 
-#: crates/nd-gui/src/pages/share.rs:447
+#: crates/nd-gui/src/pages/share.rs:457
 msgid "The device that answers on the next connection will be trusted"
 msgstr ""
 
@@ -854,7 +869,7 @@ msgid ""
 "models stay at 1080p and 30 frames per second."
 msgstr ""
 
-#: crates/nd-gui/src/pages/share.rs:403
+#: crates/nd-gui/src/pages/share.rs:413
 msgid ""
 "The next device that answers for this receiver will be trusted and "
 "remembered. Do this only if you replaced or reset it and nobody else can "
@@ -868,6 +883,10 @@ msgstr "Přijímač neodpovídá"
 
 #: crates/nd-gui/src/app/wording.rs:149
 msgid "The sharing has ended."
+msgstr ""
+
+#: crates/nd-gui/src/pages/mod.rs:311
+msgid "The sharing service is not installed"
 msgstr ""
 
 #: crates/nd-gui/src/pages/options.rs:271
@@ -902,11 +921,11 @@ msgid "Too many attempts. Wait half a minute and try again."
 msgstr ""
 
 #: crates/nd-gui/src/pages/device_row.rs:82
-#: crates/nd-gui/src/pages/share.rs:410
+#: crates/nd-gui/src/pages/share.rs:420
 msgid "Trust again"
 msgstr ""
 
-#: crates/nd-gui/src/pages/share.rs:402
+#: crates/nd-gui/src/pages/share.rs:412
 msgid "Trust this receiver again?"
 msgstr ""
 
@@ -914,7 +933,7 @@ msgstr ""
 msgid "Trust {} again"
 msgstr ""
 
-#: crates/nd-gui/src/pages/mod.rs:286
+#: crates/nd-gui/src/pages/mod.rs:301
 msgid ""
 "Turn on your TV or projector and open screen mirroring, or share with a web "
 "browser."
@@ -928,7 +947,7 @@ msgstr "Velmi vysoké (1440p)"
 msgid "Videos"
 msgstr "Videa"
 
-#: crates/nd-gui/src/app/dialogs.rs:253
+#: crates/nd-gui/src/app/dialogs.rs:254
 msgid "View ndi-sdk in the AUR"
 msgstr "Zobrazit ndi-sdk v AUR"
 
@@ -940,7 +959,7 @@ msgstr "Čekání na přijímač…"
 msgid "Watch"
 msgstr ""
 
-#: crates/nd-gui/src/pages/mod.rs:144 crates/nd-gui/src/pages/share.rs:277
+#: crates/nd-gui/src/pages/mod.rs:144 crates/nd-gui/src/pages/share.rs:281
 msgid "Web browser"
 msgstr ""
 
@@ -952,7 +971,7 @@ msgstr ""
 msgid "Which kind of receiver to look for"
 msgstr "Jaký druh přijímače hledat"
 
-#: crates/nd-gui/src/app/dialogs.rs:83
+#: crates/nd-gui/src/app/dialogs.rs:84
 #, fuzzy
 msgid "Which screen do you want to share?"
 msgstr "Co chcete sdílet?"
@@ -970,7 +989,7 @@ msgstr "Šířka (v pixelech)"
 msgid "Your voice, mixed into the sound that is sent."
 msgstr "Smíchat váš hlas do odesílaného zvuku"
 
-#: crates/nd-gui/src/pages/share.rs:163
+#: crates/nd-gui/src/pages/share.rs:167
 msgid "and enter the PIN"
 msgstr ""
 
@@ -993,7 +1012,7 @@ msgstr[0] "Nalezen {} přijímač"
 msgstr[1] "Nalezeny {} přijímače"
 msgstr[2] "Nalezeno {} přijímačů"
 
-#: crates/nd-gui/src/app/wording.rs:17 crates/nd-gui/src/pages/share.rs:215
+#: crates/nd-gui/src/app/wording.rs:17 crates/nd-gui/src/pages/share.rs:219
 msgid "{} receiver found"
 msgid_plural "{} receivers found"
 msgstr[0] "Nalezen {} přijímač"
@@ -1259,9 +1278,6 @@ msgstr[2] "Nalezeno {} přijímačů"
 #~ "Chromecasty se zobrazí samy. Televize nebo projektor se zobrazí pouze v "
 #~ "režimu zrcadlení obrazovky — u Fire TV v nabídce Nastavení › Displej a "
 #~ "zvuky › Zrcadlení displeje."
-
-#~ msgid "Connect to the same network"
-#~ msgstr "Připojte se ke stejné síti"
 
 #~ msgid "Excellent"
 #~ msgstr "Výborné"
