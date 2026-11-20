@@ -16,3 +16,14 @@ gst-launch-1.0 videotestsrc num-buffers=2 \
 ```
 
 and keep the bytes before the second access unit delimiter.
+
+`mpegtsmux-pat.ts` is one 188-byte PAT packet from `mpegtsmux` (GStreamer
+1.28.9): an adaptation field of stuffing (length 166) in front of program 1,
+whose PMT is on PID 0x20. Regenerate it with:
+
+```sh
+gst-launch-1.0 videotestsrc num-buffers=10 ! x264enc ! h264parse \
+  ! mpegtsmux ! filesink location=out.ts
+```
+
+and keep the first packet on PID 0.
