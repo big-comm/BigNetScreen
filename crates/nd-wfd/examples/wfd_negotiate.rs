@@ -37,9 +37,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let peer = peer.ok_or("no Miracast sink found")?;
 
     eprintln!("forming the Wi-Fi Direct group…");
-    let (_active, ip) = device
+    let (_active, link) = device
         .connect_and_wait(&peer, 4, Duration::from_secs(20))
         .await?;
+    let ip = link.ip;
     eprintln!("grupo formado; nosso IP: {ip}");
 
     let listener = TcpListener::bind((ip, RTSP_PORT)).await?;

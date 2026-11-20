@@ -184,14 +184,15 @@ async fn connect() -> Option<Connection> {
     }
 }
 
-/// Opens the WFD ports in the given interface's zone.
+/// Opens the WFD ports in the zone of `interface`, the P2P link's name (e.g.
+/// `p2p-wlan0-0`). Returns the "lease" to hand to [`release`].
 ///
-/// `interface` is the P2P link's name (e.g. `p2p-wlan0-0`); when `None`, the
-/// default zone is used. Returns the "lease" to hand to [`release`].
+/// # Errors
 ///
-/// A missing firewalld is not an error. It fails only on an error while
-/// applying a rule, after undoing the rules this call had applied.
-pub async fn ensure_ports_open(interface: Option<&str>) -> Result<FirewallLease> {
+/// A missing firewalld is not an error. It fails when firewalld cannot say
+/// which zone the interface is in, or on an error while applying a rule,
+/// after undoing the rules this call had applied.
+pub async fn ensure_ports_open(interface: &str) -> Result<FirewallLease> {
     let Some(conn) = connect().await else {
         return Ok(FirewallLease::noop());
     };
@@ -252,19 +253,15 @@ fn bound_zone(answer: zbus::Result<String>) -> Result<Option<String>> {
     }
 }
 
-/// The zone `interface` is in, or the default zone without an interface;
-/// `None` when firewalld is not there.
+/// The zone `interface` is in; `None` when firewalld is not there.
 ///
 /// An interface bound to no zone, as a freshly created one usually is, is in
 /// the default zone.
 async fn zone_of(
     conn: &Connection,
     zone_proxy: &FirewallZoneProxy<'_>,
-    interface: Option<&str>,
+    interface: &str,
 ) -> Result<Option<String>> {
-    let Some(interface) = interface else {
-        return default_zone(conn).await;
-    };
     match bound_zone(zone_proxy.get_zone_of_interface(interface).await)? {
         Some(zone) => Ok(Some(zone)),
         None => default_zone(conn).await,
@@ -380,7 +377,7 @@ mod tests {
     #[ignore = "requires explicit host firewall access"]
     async fn absent_firewalld_is_a_no_op() {
         // Most desktop users do not run firewalld.
-        let result = ensure_ports_open(Some("p2p-wlan0-0")).await;
+        let result = ensure_ports_open("p2p-wlan0-0").await;
         let lease = result.expect("firewall integration");
         release(lease).await;
     }

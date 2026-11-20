@@ -32,7 +32,7 @@ use nd_core::{NdError, Result};
 
 pub use crate::networkmanager::LanAddresses;
 use crate::networkmanager::{DeviceProxy, NetworkManagerProxy, WifiP2pPeerProxy, WifiP2pProxy};
-pub use group::ActiveState;
+pub use group::{ActiveState, LinkAddress};
 pub use neighbours::peers_on_link;
 
 /// The WFD Information Elements advertising this PC as a Wi-Fi Display
