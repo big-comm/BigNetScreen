@@ -1,7 +1,5 @@
-//! ScreenCast Start adapter for properties not exposed by ashpd 0.13.
-//!
-//! Keep the documented `(u, a{sv})` response intact. In particular, converting
-//! through ashpd::Stream first would discard portal v6's `pipewire-serial`.
+//! ScreenCast Start, read as the documented `(u, a{sv})` response, portal v6's
+//! `pipewire-serial` included.
 //! https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.ScreenCast.html
 
 use std::collections::HashMap;

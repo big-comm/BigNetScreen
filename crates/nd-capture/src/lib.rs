@@ -193,8 +193,7 @@ impl PortalBackend {
             .response()
             .map_err(cap_err)?;
 
-        // ashpd 0.13 drops unknown stream properties during deserialization.
-        // Read Start's documented dictionary so pipewire-serial survives.
+        // Start is read as its documented dictionary, pipewire-serial included.
         let streams = portal_start::start(proxy, &session)
             .await
             .inspect_err(|_| {
