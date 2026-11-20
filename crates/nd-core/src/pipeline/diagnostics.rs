@@ -14,23 +14,21 @@ use gstreamer as gst;
 
 use super::{CAPTURE_SOURCE_NAME, ENCODER_NAME};
 
-/// Asks a playing pipeline for the minimum latency it can sustain, and logs it.
+/// Logs the minimum latency a playing pipeline can sustain, when it answers.
 ///
 /// A pipeline latency set below this makes sinks drop every buffer as late.
-pub fn query_min_latency_ms(pipeline: &gst::Pipeline) -> Option<u64> {
+pub fn log_min_latency(pipeline: &gst::Pipeline) {
     let mut query = gst::query::Latency::new();
     if !pipeline.query(&mut query) {
-        return None;
+        return;
     }
     let (live, min, max) = query.result();
-    let min_ms = min.mseconds();
     tracing::info!(
         live,
-        min_ms,
+        min_ms = min.mseconds(),
         max_ms = max.map(|m| m.mseconds()),
         "minimum latency the pipeline can sustain"
     );
-    Some(min_ms)
 }
 
 /// Logs, once a second, the frame rate arriving from the compositor and
