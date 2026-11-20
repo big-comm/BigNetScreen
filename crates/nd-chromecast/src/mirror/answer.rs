@@ -409,6 +409,47 @@ mod tests {
     }
 
     #[test]
+    fn answer_checked_against_offer() {
+        let (_, offer) =
+            super::super::build_offer(&super::super::MirrorConfig::default(), 1).unwrap();
+        let video = offer.streams.iter().find(|s| s.is_video).unwrap();
+        let audio = offer.streams.iter().find(|s| !s.is_video).unwrap();
+        let unoffered = offer.streams.iter().map(|s| s.index).max().unwrap() + 1;
+        for (send_indexes, ssrcs, refusal) in [
+            (vec![video.index, audio.index], vec![100_002, 100_004], None),
+            (vec![video.index], vec![100_002], None),
+            (
+                vec![video.index, unoffered],
+                vec![100_002, 100_004],
+                Some("not offered"),
+            ),
+            (
+                vec![video.index],
+                vec![video.ssrc],
+                Some("reused a sender SSRC"),
+            ),
+            (
+                vec![video.index, audio.index],
+                vec![100_002, audio.ssrc],
+                Some("reused a sender SSRC"),
+            ),
+            (vec![audio.index], vec![100_004], Some("no video stream")),
+        ] {
+            let mut answer = parse_answer(&answer_json(1), 1).unwrap();
+            answer.send_indexes = send_indexes.clone();
+            answer.ssrcs = ssrcs.clone();
+            let result = answer.check_against(&offer);
+            match refusal {
+                None => assert!(result.is_ok(), "{send_indexes:?} {ssrcs:?}: {result:?}"),
+                Some(key) => {
+                    let err = result.unwrap_err().to_string();
+                    assert!(err.contains(key), "{send_indexes:?} {ssrcs:?}: {err}");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn parses_fractional_frame_rate_limits() {
         assert_eq!(parse_frame_rate(&json!(30)).unwrap(), 30.0);
         assert!((parse_frame_rate(&json!("60000/1001")).unwrap() - 59.94005994).abs() < 0.00001);
