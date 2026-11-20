@@ -14,7 +14,7 @@ nd-core.workspace = true
 tracing.workspace = true
 futures.workspace = true
 tokio.workspace = true
-zbus = { version = "6", default-features = false, features = ["tokio", "proxy"] }
+zbus = { version = "6", default-features = false, features = ["tokio", "proxy", "tracing"] }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
