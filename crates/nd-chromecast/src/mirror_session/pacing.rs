@@ -2,7 +2,7 @@
 //! [`BURST_INTERVAL`], as Open Screen's sender paces them.
 //!
 //! Every send in [`super::sender`] goes through a [`BurstPacer`]; video and
-//! its repairs share one, audio has its own (see [`super::stream`]).
+//! its repairs share one, audio has its own (see [`super::track_senders`]).
 
 use std::net::UdpSocket;
 use std::sync::atomic::{AtomicBool, Ordering};
