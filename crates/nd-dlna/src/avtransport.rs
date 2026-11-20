@@ -105,10 +105,13 @@ pub async fn pause(control: &Service) -> Result<()> {
     Ok(())
 }
 
-/// Flags for a whole file served with byte ranges: streaming transfer,
-/// background transfer, connection stalling (so a pause may simply stop
-/// reading) and DLNA 1.5. The same as two open media servers use.
-pub const FILE_FLAGS: &str = "01700000000000000000000000000000";
+/// The DLNA features of a whole file served with byte ranges, for
+/// `protocolInfo` and `contentFeatures.dlna.org` alike: byte seeking, no
+/// conversion, and flags for streaming transfer, background transfer,
+/// connection stalling (so a pause may simply stop reading) and DLNA 1.5.
+/// The same as two open media servers use.
+pub const FILE_FEATURES: &str =
+    "DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000";
 
 /// Hands the renderer a file it fetches and plays itself.
 ///
@@ -153,8 +156,7 @@ fn file_didl(
          <item id=\"0\" parentID=\"0\" restricted=\"1\">\
          <dc:title>{title}</dc:title>\
          <upnp:class>{class}</upnp:class>\
-         <res protocolInfo=\"http-get:*:{content_type}:DLNA.ORG_OP=01;DLNA.ORG_CI=0;\
-         DLNA.ORG_FLAGS={FILE_FLAGS}\"{attributes}>{url}</res>\
+         <res protocolInfo=\"http-get:*:{content_type}:{FILE_FEATURES}\"{attributes}>{url}</res>\
          </item></DIDL-Lite>",
         title = upnp::escape(title),
         class = upnp::escape(class),
