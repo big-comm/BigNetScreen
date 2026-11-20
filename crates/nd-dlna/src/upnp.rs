@@ -201,11 +201,8 @@ async fn read_response<R: AsyncRead + Unpin>(stream: &mut R) -> Result<String> {
 
     loop {
         let have = raw.len() - (head_end + 4);
-        match want {
-            Some(length) if have >= length => break,
-            // No length: the device really does mean to frame by EOF.
-            None if raw.len() > MAX_RESPONSE_BYTES => break,
-            _ => {}
+        if want.is_some_and(|length| have >= length) {
+            break;
         }
         let read = stream.read(&mut chunk).await.map_err(NdError::network)?;
         if read == 0 {
