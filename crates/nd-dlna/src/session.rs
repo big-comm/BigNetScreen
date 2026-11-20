@@ -397,8 +397,11 @@ async fn start_picture(
     pipeline: &gst::Pipeline,
     cancel: &mut tokio::sync::watch::Receiver<bool>,
 ) -> Result<bool> {
-    pipeline
-        .set_state(gst::State::Playing)
+    // `pipewiresrc` can hold this state change while it connects to the stream.
+    let starting = pipeline.clone();
+    tokio::task::spawn_blocking(move || starting.set_state(gst::State::Playing))
+        .await
+        .map_err(|e| NdError::Gst(e.to_string()))?
         .map_err(|e| NdError::Gst(e.to_string()))?;
     let deadline = tokio::time::Instant::now() + PICTURE_START_TIMEOUT;
     while pipeline::negotiated_video_size(pipeline).is_none()
