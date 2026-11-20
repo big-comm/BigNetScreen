@@ -24,7 +24,7 @@ msgstr ""
 
 #: crates/nd-gui/src/pages/options.rs:479
 msgid "A new screen beside yours, to use as a second monitor"
-msgstr ""
+msgstr "Uusi näyttö omasi viereen, käytettäväksi toisena näyttönä"
 
 #: crates/nd-gui/src/app/wording.rs:88
 msgid "A stream is already running"
@@ -39,17 +39,16 @@ msgid "About BigNetScreen"
 msgstr "Tietoja BigNetScreenistä"
 
 #: crates/nd-gui/src/pages/media/mod.rs:121
-#, fuzzy
 msgid "Add a folder"
-msgstr "Lähetä kansio"
+msgstr "Lisää kansio"
 
 #: crates/nd-gui/src/pages/options.rs:533
 msgid "Adds a “BigNetScreen” output: only what you send to it is shared"
-msgstr ""
+msgstr "Lisää ”BigNetScreen”-ulostulon: vain sinne lähettämäsi sisältö jaetaan"
 
 #: crates/nd-gui/src/pages/settings.rs:117
 msgid "Advanced"
-msgstr ""
+msgstr "Lisäasetukset"
 
 #: crates/nd-gui/src/pages/mod.rs:145
 msgid "AirPlay"
@@ -57,17 +56,19 @@ msgstr "AirPlay"
 
 #: crates/nd-gui/src/pages/options.rs:557
 msgid "All"
-msgstr ""
+msgstr "Kaikki"
 
 #: crates/nd-gui/src/pages/options.rs:527
 msgid "All computer sound"
-msgstr ""
+msgstr "Kaikki tietokoneen äänet"
 
 #: crates/nd-gui/src/pages/share.rs:282
 msgid ""
 "Any phone, tablet or computer on this network opens an address and enters a "
 "PIN"
 msgstr ""
+"Mikä tahansa tämän verkon puhelin, tabletti tai tietokone avaa osoitteen ja "
+"syöttää PIN-koodin"
 
 #: crates/nd-gui/src/pages/options.rs:215
 msgid "Audio"
@@ -105,37 +106,36 @@ msgstr "10 sekuntia taaksepäin"
 #: crates/nd-gui/src/pages/options.rs:254
 #: crates/nd-gui/src/pages/options.rs:434
 msgid "Balanced"
-msgstr ""
+msgstr "Tasapainoinen"
 
 #: crates/nd-gui/src/pages/mod.rs:312
 msgid ""
 "BigNetScreen finds receivers and shares through its service, bignetscreend. "
 "Reinstall BigNetScreen to restore it."
 msgstr ""
+"BigNetScreen etsii vastaanottimia ja jakaa bignetscreend-palvelunsa kautta. "
+"Asenna BigNetScreen uudelleen palauttaaksesi palvelun."
 
 #: crates/nd-gui/src/pages/options.rs:295
-#, fuzzy
 msgid ""
 "Buffering smooths uneven playback and delays everything, the pointer "
 "included. Chromecast may ignore it."
 msgstr ""
-"Puskuroi kuvan, jotta video toistuu sujuvasti viiveen kustannuksella. "
-"Miracastissa tätä sovelletaan täällä; Chromecastissa tämä on pyyntö, jonka "
-"vastaanotin voi ohittaa."
+"Puskurointi tasoittaa epätasaista toistoa ja viivästää kaikkea, myös "
+"osoitinta. Chromecast saattaa ohittaa sen."
 
 #: crates/nd-gui/src/app/dialogs.rs:101 crates/nd-gui/src/pages/settings.rs:222
 #: crates/nd-gui/src/pages/share.rs:419
 msgid "Cancel"
-msgstr ""
+msgstr "Peru"
 
 #: crates/nd-gui/src/pages/settings.rs:165
 msgid "Changes are saved automatically"
-msgstr ""
+msgstr "Muutokset tallennetaan automaattisesti"
 
 #: crates/nd-gui/src/pages/mod.rs:307
-#, fuzzy
 msgid "Choose Search to look once."
-msgstr "Valitse laite, jolle lähetetään."
+msgstr "Valitse ”Etsi” etsiäksesi kerran."
 
 #: crates/nd-gui/src/pages/media/library.rs:122
 msgid "Choose a folder"
@@ -147,7 +147,7 @@ msgstr "Valitse tiedostot"
 
 #: crates/nd-gui/src/pages/options.rs:558
 msgid "Chosen apps"
-msgstr ""
+msgstr "Valitut sovellukset"
 
 #: crates/nd-gui/src/pages/mod.rs:139
 msgid "Chromecast"
@@ -158,6 +158,8 @@ msgid ""
 "Chromecast and DLNA receivers must be on the same network. For Miracast, "
 "open screen mirroring on the TV, then search again."
 msgstr ""
+"Chromecast- ja DLNA-vastaanottimien on oltava samassa verkossa. Miracastia "
+"varten avaa television näytön peilaus ja etsi sitten uudelleen."
 
 #: crates/nd-gui/src/pages/media/mod.rs:167
 msgid "Clear queue"
@@ -171,16 +173,15 @@ msgstr "Sulje"
 
 #: crates/nd-gui/src/app/dialogs.rs:164
 msgid "Close without saving"
-msgstr ""
+msgstr "Sulje tallentamatta"
 
 #: crates/nd-gui/src/app/wording.rs:37 crates/nd-gui/src/pages/mod.rs:93
 msgid "Connected"
 msgstr "Yhdistetty"
 
 #: crates/nd-gui/src/pages/mod.rs:297
-#, fuzzy
 msgid "Connecting to the sharing service…"
-msgstr "Yhdistä samaan verkkoon"
+msgstr "Yhdistetään jakopalveluun…"
 
 #: crates/nd-gui/src/app/mod.rs:314 crates/nd-gui/src/app/session.rs:95
 #: crates/nd-gui/src/app/wording.rs:25 crates/nd-gui/src/app/wording.rs:144
@@ -189,64 +190,63 @@ msgid "Connecting…"
 msgstr "Yhdistetään…"
 
 #: crates/nd-gui/src/app/dialogs.rs:62
-#, fuzzy
 msgid "Copy details"
-msgstr "Yhteyden laatu"
+msgstr "Kopioi tiedot"
 
 #: crates/nd-gui/src/pages/share.rs:162
 msgid "Copy the address"
-msgstr ""
+msgstr "Kopioi osoite"
 
 #: crates/nd-gui/src/app/wording.rs:147
-#, fuzzy
 msgid "Could not connect. Make sure both devices are on the same network."
-msgstr "Yhdistä Chromecastia varten molemmat laitteet samaan Wi-Fi-verkkoon."
+msgstr ""
+"Yhdistäminen epäonnistui. Varmista, että molemmat laitteet ovat samassa "
+"verkossa."
 
 #: crates/nd-gui/src/pages/share.rs:464
 msgid "Could not forget this receiver's identity"
-msgstr ""
+msgstr "Tämän vastaanottimen tunnistetta ei voitu unohtaa"
 
 #: crates/nd-gui/src/app/wording.rs:63
 msgid ""
 "Could not prepare the BigNetScreen sound output. Check the Sound option and "
 "try again."
 msgstr ""
+"BigNetScreenin äänilähtöä ei voitu valmistella. Tarkista Ääni-asetus ja "
+"yritä uudelleen."
 
 #: crates/nd-gui/src/app/dialogs.rs:131 crates/nd-gui/src/app/dialogs.rs:162
 #: crates/nd-gui/src/app/mod.rs:571 crates/nd-gui/src/app/wording.rs:68
 msgid "Could not save settings"
-msgstr ""
+msgstr "Asetuksia ei voitu tallentaa"
 
 #: crates/nd-gui/src/pages/options.rs:850
-#, fuzzy
 msgid "Custom size"
-msgstr "Mukautettu resoluutio"
+msgstr "Mukautettu koko"
 
 #: crates/nd-gui/src/pages/options.rs:294
 msgid "Delay"
-msgstr ""
+msgstr "Viive"
 
 #: crates/nd-gui/src/app/mod.rs:233 crates/nd-gui/src/app/mod.rs:243
 msgid "Details"
-msgstr ""
+msgstr "Tiedot"
 
 #: crates/nd-gui/src/app/wording.rs:125
 msgid "Device discovery is unavailable. Open Details to see why."
-msgstr ""
+msgstr "Laitteiden etsintä ei ole käytettävissä. Avaa Tiedot nähdäksesi syyn."
 
 #: crates/nd-gui/src/app/dialogs.rs:33
-#, fuzzy
 msgid "Device discovery problems"
-msgstr "Vain etsintä"
+msgstr "Laitteiden etsinnän ongelmat"
 
 #: crates/nd-gui/src/pages/share.rs:197
-#, fuzzy
 msgid "Devices nearby"
-msgstr "Laitteet"
+msgstr "Lähellä olevat laitteet"
 
 #: crates/nd-gui/src/pages/device_row.rs:158
 msgid "Did not prove it is the same device used before"
-msgstr ""
+msgstr "Ei osoittanut olevansa sama laite kuin aiemmin"
 
 #: crates/nd-gui/src/pages/settings.rs:75
 msgid "Discovery and devices"
@@ -261,25 +261,29 @@ msgid ""
 "Encode on the graphics card, which is faster and uses far less processor. "
 "Turn it off if the picture arrives wrong, broken or not at all."
 msgstr ""
+"Koodaa näytönohjaimella, mikä on nopeampaa ja kuormittaa suoritinta paljon "
+"vähemmän. Poista käytöstä, jos kuva saapuu väärin, rikkinäisenä tai ei "
+"lainkaan."
 
 #: crates/nd-gui/src/app/wording.rs:133
 msgid "Enter the PIN shown on the computer that is sharing."
-msgstr ""
+msgstr "Syötä jakavan tietokoneen näytöllä näkyvä PIN-koodi."
 
 #: crates/nd-gui/src/pages/settings.rs:218
 msgid ""
 "Every setting returns to its default, including this computer's name and the "
 "fixed port."
 msgstr ""
+"Kaikki asetukset palautuvat oletusarvoihinsa, myös tämän tietokoneen nimi ja "
+"kiinteä portti."
 
 #: crates/nd-gui/src/pages/options.rs:471
-#, fuzzy
 msgid "Everything on your screen, as you see it"
-msgstr "Kaikki näytölläsi"
+msgstr "Kaikki näytölläsi, sellaisena kuin näet sen"
 
 #: crates/nd-gui/src/pages/options.rs:528
 msgid "Everything this computer plays, notifications included"
-msgstr ""
+msgstr "Kaikki, mitä tämä tietokone toistaa, myös ilmoitukset"
 
 #: crates/nd-gui/src/pages/options.rs:46
 msgid "Extra screen"
@@ -291,13 +295,12 @@ msgstr "Epäonnistui"
 
 #: crates/nd-gui/src/pages/options.rs:47 crates/nd-gui/src/pages/share.rs:250
 msgid "Files"
-msgstr ""
+msgstr "Tiedostot"
 
 #: crates/nd-gui/src/pages/options.rs:255
 #: crates/nd-gui/src/pages/options.rs:435
-#, fuzzy
 msgid "Film"
-msgstr "Elokuvatila"
+msgstr "Elokuva"
 
 #: crates/nd-gui/src/pages/media/mod.rs:530
 msgid "Finished"
@@ -310,17 +313,18 @@ msgstr "Kiinteä portti"
 
 #: crates/nd-gui/src/pages/share.rs:301
 msgid "For OBS and other video production software on the network"
-msgstr ""
+msgstr "OBS:lle ja muille verkon videotuotanto-ohjelmille"
 
 #: crates/nd-gui/src/pages/options.rs:252
 msgid "For using the computer on the big screen"
-msgstr ""
+msgstr "Tietokoneen käyttämiseen isolla näytöllä"
 
 #: crates/nd-gui/src/pages/device_row.rs:90
 msgid ""
 "Forget the device remembered for this receiver and trust the one that "
 "answers next"
 msgstr ""
+"Unohda tälle vastaanottimelle muistettu laite ja luota seuraavaksi vastaavaan"
 
 #: crates/nd-gui/src/pages/media/mod.rs:243
 #: crates/nd-gui/src/pages/media/mod.rs:727
@@ -328,9 +332,8 @@ msgid "Forward 10 seconds"
 msgstr "10 sekuntia eteenpäin"
 
 #: crates/nd-gui/src/pages/options.rs:656
-#, fuzzy
 msgid "Frames per second"
-msgstr "10 sekuntia eteenpäin"
+msgstr "Kuvaa sekunnissa"
 
 #: crates/nd-gui/src/app/dialogs.rs:35
 msgid "Got it"
@@ -338,7 +341,7 @@ msgstr "Selvä"
 
 #: crates/nd-gui/src/pages/settings.rs:121
 msgid "Hardware acceleration"
-msgstr ""
+msgstr "Laitteistokiihdytys"
 
 #: crates/nd-gui/src/pages/options.rs:639
 msgid "Height (pixels)"
@@ -366,33 +369,31 @@ msgstr "Asennetaan NDI…"
 
 #: crates/nd-gui/src/pages/media/mod.rs:539
 msgid "Item {position} of {total}"
-msgstr ""
+msgstr "Kohde {position}/{total}"
 
 #: crates/nd-gui/src/app/dialogs.rs:146
 msgid "Keep Sharing"
-msgstr ""
+msgstr "Jatka jakamista"
 
 #: crates/nd-gui/src/app/dialogs.rs:163
 msgid "Keep open"
-msgstr ""
+msgstr "Pidä auki"
 
 #: crates/nd-gui/src/app/wording.rs:123
-#, fuzzy
 msgid "Local network discovery is unavailable. Check your network connection."
-msgstr "Lähiverkon etsintä ei ole käytettävissä"
+msgstr "Lähiverkon etsintä ei ole käytettävissä. Tarkista verkkoyhteytesi."
 
 #: crates/nd-gui/src/pages/settings.rs:86
 msgid "Local network only (Chromecast, DLNA, AirPlay)"
-msgstr ""
+msgstr "Vain lähiverkko (Chromecast, DLNA, AirPlay)"
 
 #: crates/nd-gui/src/pages/settings.rs:100
 msgid "Look for receivers as soon as the app starts"
 msgstr "Etsi vastaanottimia heti, kun sovellus käynnistyy"
 
 #: crates/nd-gui/src/pages/media/mod.rs:492
-#, fuzzy
 msgid "Looking for files…"
-msgstr "Etsitään vastaanottimia…"
+msgstr "Etsitään tiedostoja…"
 
 #: crates/nd-gui/src/pages/mod.rs:298
 msgid "Looking for receivers…"
@@ -401,7 +402,7 @@ msgstr "Etsitään vastaanottimia…"
 #: crates/nd-gui/src/pages/options.rs:251
 #: crates/nd-gui/src/pages/options.rs:433
 msgid "Low"
-msgstr ""
+msgstr "Matala"
 
 #: crates/nd-gui/src/pages/options.rs:849
 msgid "Low (480p)"
@@ -409,7 +410,7 @@ msgstr "Matala (480p)"
 
 #: crates/nd-gui/src/app/mod.rs:205
 msgid "Main menu"
-msgstr ""
+msgstr "Päävalikko"
 
 #: crates/nd-gui/src/pages/options.rs:845
 msgid "Maximum (2160p)"
@@ -424,9 +425,8 @@ msgid "Medium (720p)"
 msgstr "Keskitaso (720p)"
 
 #: crates/nd-gui/src/pages/options.rs:276
-#, fuzzy
 msgid "Microphone"
-msgstr "Mikrofonin äänenvoimakkuus"
+msgstr "Mikrofoni"
 
 #: crates/nd-gui/src/pages/options.rs:584
 #: crates/nd-gui/src/pages/options.rs:590
@@ -449,6 +449,8 @@ msgid ""
 "Miracast is unavailable. Check that Wi-Fi is enabled, or share with a web "
 "browser."
 msgstr ""
+"Miracast ei ole käytettävissä. Tarkista, että Wi-Fi on päällä, tai jaa "
+"verkkoselaimeen."
 
 #: crates/nd-gui/src/app/wording.rs:110
 msgid ""
@@ -474,6 +476,7 @@ msgstr "Sekoita äänesi lähetettävään sisältöön"
 msgid ""
 "More than one screen is connected. The receiver shows the one you choose."
 msgstr ""
+"Useampi kuin yksi näyttö on kytketty. Vastaanotin näyttää valitsemasi näytön."
 
 #: crates/nd-gui/src/pages/media/mod.rs:295
 msgid "Music"
@@ -481,7 +484,7 @@ msgstr "Musiikki"
 
 #: crates/nd-gui/src/pages/share.rs:300
 msgid "NDI"
-msgstr ""
+msgstr "NDI"
 
 #: crates/nd-gui/src/app/dialogs.rs:202
 msgid "NDI installation did not finish"
@@ -523,10 +526,11 @@ msgstr "NDI-määritys"
 #: crates/nd-gui/src/app/wording.rs:79
 msgid "NDI support could not be loaded. Reinstall BigNetScreen to restore it."
 msgstr ""
+"NDI-tukea ei voitu ladata. Asenna BigNetScreen uudelleen palauttaaksesi sen."
 
 #: crates/nd-gui/src/pages/mod.rs:220
 msgid "Network response: {} ms. This is not the picture delay."
-msgstr ""
+msgstr "Verkon vasteaika: {} ms. Tämä ei ole kuvan viive."
 
 #: crates/nd-gui/src/pages/media/mod.rs:250
 #: crates/nd-gui/src/pages/media/mod.rs:728
@@ -534,38 +538,38 @@ msgid "Next file"
 msgstr "Seuraava tiedosto"
 
 #: crates/nd-gui/src/pages/media/mod.rs:500
-#, fuzzy
 msgid "No music in {}. Use “Select files” to pick them elsewhere."
-msgstr "Musiikki-kansiossa ei ole musiikkia. Käytä ”Valitse tiedostot”."
+msgstr ""
+"Kansiossa {} ei ole musiikkia. Valitse tiedostoja muualta painikkeella "
+"”Valitse tiedostot”."
 
 #: crates/nd-gui/src/pages/media/mod.rs:498
-#, fuzzy
 msgid "No photos in {}. Use “Select files” to pick them elsewhere."
-msgstr "Kuvat-kansiossa ei ole valokuvia. Käytä ”Valitse tiedostot”."
+msgstr ""
+"Kansiossa {} ei ole kuvia. Valitse tiedostoja muualta painikkeella ”Valitse "
+"tiedostot”."
 
 #: crates/nd-gui/src/app/wording.rs:23 crates/nd-gui/src/pages/mod.rs:300
 msgid "No receivers found"
 msgstr "Ei löytynyt vastaanottimia"
 
 #: crates/nd-gui/src/pages/mod.rs:128
-#, fuzzy
 msgid "No receivers yet"
-msgstr "Ei löytynyt vastaanottimia"
+msgstr "Ei vielä vastaanottimia"
 
 #: crates/nd-gui/src/pages/options.rs:524
-#, fuzzy
 msgid "No sound"
-msgstr "Laitteita ei löytynyt"
+msgstr "Ei ääntä"
 
 #: crates/nd-gui/src/pages/media/mod.rs:499
-#, fuzzy
 msgid "No videos in {}. Use “Select files” to pick them elsewhere."
-msgstr "Videot-kansiossa ei ole videoita. Käytä ”Valitse tiedostot”."
+msgstr ""
+"Kansiossa {} ei ole videoita. Valitse tiedostoja muualta painikkeella "
+"”Valitse tiedostot”."
 
 #: crates/nd-gui/src/pages/options.rs:710
-#, fuzzy
 msgid "Not used for files"
-msgstr "Valitse tiedostot"
+msgstr "Ei käytössä tiedostoille"
 
 #: crates/nd-gui/src/pages/media/mod.rs:213
 msgid "Now playing"
@@ -575,46 +579,47 @@ msgstr "Toistetaan nyt"
 #: crates/nd-gui/src/pages/options.rs:574
 #: crates/nd-gui/src/pages/options.rs:608
 msgid "Off"
-msgstr ""
+msgstr "Pois"
 
 #: crates/nd-gui/src/pages/options.rs:575
 msgid "On"
-msgstr ""
+msgstr "Päällä"
 
 #: crates/nd-gui/src/pages/share.rs:142
 msgid "On the TV, phone or computer, open:"
-msgstr ""
+msgstr "Avaa televisiossa, puhelimessa tai tietokoneessa:"
 
 #: crates/nd-gui/src/pages/options.rs:532
 msgid "Only chosen applications"
-msgstr ""
+msgstr "Vain valitut sovellukset"
 
 #: crates/nd-gui/src/pages/share.rs:236
 msgid ""
 "Only receivers that play files are listed: Chromecast, DLNA televisions and "
 "Miracast."
 msgstr ""
+"Vain tiedostoja toistavat vastaanottimet näytetään: Chromecast, DLNA-"
+"televisiot ja Miracast."
 
 #: crates/nd-gui/src/pages/options.rs:475
 msgid "Only the window you pick; the rest stays private"
-msgstr ""
+msgstr "Vain valitsemasi ikkuna; muu pysyy yksityisenä"
 
 #: crates/nd-gui/src/pages/options.rs:539
 msgid "Open sound settings"
-msgstr ""
+msgstr "Avaa ääniasetukset"
 
 #: crates/nd-gui/src/pages/options.rs:870
 msgid "Open your desktop's sound settings to choose the BigNetScreen output."
-msgstr ""
+msgstr "Avaa työpöytäsi ääniasetukset ja valitse BigNetScreen-ulostulo."
 
 #: crates/nd-gui/src/pages/mod.rs:170
 msgid "Opening the firewall port…"
 msgstr "Avataan palomuurin portti…"
 
 #: crates/nd-gui/src/pages/share.rs:265
-#, fuzzy
 msgid "Other ways to share"
-msgstr "Valmiina jakamaan"
+msgstr "Muita jakamistapoja"
 
 #: crates/nd-gui/src/pages/media/mod.rs:236
 msgid "Pause"
@@ -625,9 +630,8 @@ msgid "Photos"
 msgstr "Valokuvat"
 
 #: crates/nd-gui/src/pages/options.rs:483
-#, fuzzy
 msgid "Photos, videos and music, played by the receiver"
-msgstr "Valokuvat, videot ja musiikki"
+msgstr "Kuvat, videot ja musiikki vastaanottimen toistamina"
 
 #: crates/nd-gui/src/pages/settings.rs:79
 msgid "Preferred protocol"
@@ -643,7 +647,7 @@ msgstr "Julkaise NDI:n kautta"
 
 #: crates/nd-gui/src/pages/options.rs:285
 msgid "Quality"
-msgstr ""
+msgstr "Laatu"
 
 #: crates/nd-gui/src/pages/media/mod.rs:157
 msgid "Queue"
@@ -651,7 +655,7 @@ msgstr "Jono"
 
 #: crates/nd-gui/src/app/mod.rs:675 crates/nd-gui/src/pages/mod.rs:309
 msgid "Reconnecting to the sharing service…"
-msgstr ""
+msgstr "Yhdistetään uudelleen jakopalveluun…"
 
 #: crates/nd-gui/src/pages/media/queue.rs:79
 msgid "Remove from queue"
@@ -662,14 +666,12 @@ msgid "Restart BigNetScreen to use NDI."
 msgstr "Käynnistä BigNetScreen uudelleen, jotta voit käyttää NDI:tä."
 
 #: crates/nd-gui/src/pages/settings.rs:223
-#, fuzzy
 msgid "Restore"
-msgstr "Palauta oletusasetukset"
+msgstr "Palauta"
 
 #: crates/nd-gui/src/pages/settings.rs:217
-#, fuzzy
 msgid "Restore default settings?"
-msgstr "Palauta oletusasetukset"
+msgstr "Palautetaanko oletusasetukset?"
 
 #: crates/nd-gui/src/pages/settings.rs:175
 msgid "Restore defaults"
@@ -681,14 +683,12 @@ msgid "Resume"
 msgstr "Jatka"
 
 #: crates/nd-gui/src/app/mod.rs:217
-#, fuzzy
 msgid "Search"
-msgstr "Haetaan…"
+msgstr "Etsi"
 
 #: crates/nd-gui/src/app/mod.rs:213
-#, fuzzy
 msgid "Search for devices again (F5)"
-msgstr "Lähetä laitteeseen"
+msgstr "Etsi laitteita uudelleen (F5)"
 
 #: crates/nd-gui/src/app/mod.rs:541 crates/nd-gui/src/app/wording.rs:16
 msgid "Searching…"
@@ -699,20 +699,18 @@ msgid "Select files"
 msgstr "Valitse tiedostot"
 
 #: crates/nd-gui/src/pages/share.rs:483
-#, fuzzy
 msgid "Select files below first"
-msgstr "Valitse tiedostot"
+msgstr "Valitse ensin tiedostot alta"
 
 #: crates/nd-gui/src/pages/media/mod.rs:509
 msgid "Select files, then choose Share on a device above."
-msgstr ""
+msgstr "Valitse tiedostot ja valitse sitten yllä olevan laitteen kohdalla Jaa."
 
 #: crates/nd-gui/src/pages/media/library.rs:56
-#, fuzzy
 msgid "Select up to {} file at a time."
 msgid_plural "Select up to {} files at a time."
-msgstr[0] "Valitse enintään 1000 tiedostoa kerrallaan."
-msgstr[1] "Valitse enintään 1000 tiedostoa kerrallaan."
+msgstr[0] "Valitse enintään {} tiedosto kerrallaan."
+msgstr[1] "Valitse enintään {} tiedostoa kerrallaan."
 
 #: crates/nd-gui/src/app/wording.rs:27
 msgid "Sending files…"
@@ -726,85 +724,80 @@ msgstr "Asetukset"
 #: crates/nd-gui/src/pages/device_row.rs:83
 #: crates/nd-gui/src/pages/options.rs:264 crates/nd-gui/src/pages/share.rs:293
 #: crates/nd-gui/src/pages/share.rs:312
-#, fuzzy
 msgid "Share"
-msgstr "Jaa media"
+msgstr "Jaa"
 
 #: crates/nd-gui/src/pages/device_row.rs:98
 msgid "Share to {}"
-msgstr ""
+msgstr "Jaa kohteeseen {}"
 
 #: crates/nd-gui/src/pages/share.rs:294
 msgid "Share with a web browser"
-msgstr ""
+msgstr "Jaa verkkoselaimeen"
 
 #: crates/nd-gui/src/app/dialogs.rs:270
-#, fuzzy
 msgid "Share your screen with TVs, projectors and web browsers"
-msgstr "Jaa näyttösi televisioon, projektoriin tai Chromecastiin."
+msgstr "Jaa näyttösi televisioihin, projektoreihin ja verkkoselaimiin"
 
 #: crates/nd-gui/src/app/dialogs.rs:119
 msgid "Sharing could not be completed"
-msgstr ""
+msgstr "Jakamista ei voitu suorittaa loppuun"
 
 #: crates/nd-gui/src/app/wording.rs:57 crates/nd-gui/src/app/wording.rs:205
 msgid "Sharing could not be completed. Open Details to see why."
-msgstr ""
+msgstr "Jakamista ei voitu suorittaa loppuun. Avaa Tiedot nähdäksesi syyn."
 
 #: crates/nd-gui/src/app/wording.rs:29
-#, fuzzy
 msgid "Sharing failed"
-msgstr "Lähetetään tiedostoja…"
+msgstr "Jakaminen epäonnistui"
 
 #: crates/nd-gui/src/app/mod.rs:672
 msgid "Sharing service not installed"
-msgstr ""
+msgstr "Jakopalvelua ei ole asennettu"
 
 #: crates/nd-gui/src/app/wording.rs:84
 msgid ""
 "Sharing with a web browser needs GStreamer's WebRTC plugins, which this "
 "system does not have."
 msgstr ""
+"Verkkoselaimeen jakaminen vaatii GStreamerin WebRTC-liitännäiset, joita "
+"tässä järjestelmässä ei ole."
 
 #: crates/nd-gui/src/app/mod.rs:193
-#, fuzzy
 msgid "Show the options"
-msgstr "Näytä sivupalkki"
+msgstr "Näytä asetukset"
 
 #: crates/nd-gui/src/pages/options.rs:255
 msgid "Smoothest, for watching"
-msgstr ""
+msgstr "Sujuvin, katseluun"
 
 #: crates/nd-gui/src/pages/options.rs:270
 msgid "Sound"
-msgstr ""
+msgstr "Ääni"
 
 #: crates/nd-gui/src/pages/options.rs:883
-#, fuzzy
 msgid "Sound settings"
-msgstr "Asetukset"
+msgstr "Ääniasetukset"
 
 #: crates/nd-gui/src/app/dialogs.rs:147
 msgid "Stop and Switch"
-msgstr ""
+msgstr "Lopeta ja vaihda"
 
 #: crates/nd-gui/src/pages/media/mod.rs:165
-#, fuzzy
 msgid "Stop and clear queue"
-msgstr "Tyhjennä jono"
+msgstr "Lopeta ja tyhjennä jono"
 
 #: crates/nd-gui/src/pages/media/mod.rs:258
 msgid "Stop sending"
 msgstr "Lopeta lähetys"
 
 #: crates/nd-gui/src/pages/share.rs:188
-#, fuzzy
 msgid "Stop sharing"
-msgstr "Lopeta lähetys"
+msgstr "Lopeta jakaminen"
 
 #: crates/nd-gui/src/app/dialogs.rs:143
 msgid "Stop the current sharing?"
-msgstr ""
+msgstr "Lopetetaanko nykyinen jakaminen?"
 
 #: crates/nd-gui/src/app/mod.rs:533 crates/nd-gui/src/app/wording.rs:26
 msgid "Stopping…"
@@ -816,7 +809,7 @@ msgstr "Suoratoisto"
 
 #: crates/nd-gui/src/app/wording.rs:152
 msgid "Tap or click the picture for full screen."
-msgstr ""
+msgstr "Napauta tai napsauta kuvaa koko näytön tilaa varten."
 
 #: crates/nd-gui/src/pages/mod.rs:147
 msgid "Test"
@@ -824,48 +817,52 @@ msgstr "Testi"
 
 #: crates/nd-gui/src/app/wording.rs:138
 msgid "That PIN is not right. Check the computer's screen."
-msgstr ""
+msgstr "PIN-koodi on väärä. Tarkista tietokoneen näyttö."
 
 #: crates/nd-gui/src/app/wording.rs:73
-#, fuzzy
 msgid ""
 "That device is no longer available. Search for devices and pick it again."
-msgstr "Tämä laite ei ole enää käytettävissä"
+msgstr ""
+"Laite ei ole enää käytettävissä. Etsi laitteita ja valitse se uudelleen."
 
 #: crates/nd-gui/src/app/wording.rs:81
 msgid ""
 "The NDI runtime does not support this processor, so installing it again will "
 "not help."
 msgstr ""
+"NDI-ajoympäristö ei tue tätä suoritinta, joten uudelleenasennus ei auta."
 
 #: crates/nd-gui/src/app/dialogs.rs:132
 msgid ""
 "The changes apply until BigNetScreen closes. Check that your configuration "
 "folder can be written."
 msgstr ""
+"Muutokset ovat voimassa, kunnes BigNetScreen suljetaan. Tarkista, että "
+"asetuskansioon voi kirjoittaa."
 
 #: crates/nd-gui/src/app/dialogs.rs:144
 msgid "The current sharing stops before the new one starts."
-msgstr ""
+msgstr "Nykyinen jakaminen päättyy ennen uuden alkamista."
 
 #: crates/nd-gui/src/pages/options.rs:254
-#, fuzzy
 msgid "The default"
-msgstr "Palauta oletusasetukset"
+msgstr "Oletus"
 
 #: crates/nd-gui/src/app/mod.rs:555
 msgid "The details below say what went wrong."
-msgstr ""
+msgstr "Alla olevat tiedot kertovat, mikä meni vikaan."
 
 #: crates/nd-gui/src/pages/share.rs:457
 msgid "The device that answers on the next connection will be trusted"
-msgstr ""
+msgstr "Seuraavalla yhteyskerralla vastaavaan laitteeseen luotetaan"
 
 #: crates/nd-gui/src/pages/options.rs:286
 msgid ""
 "The largest picture sent; a smaller screen is sent as it is. Many Chromecast "
 "models stay at 1080p and 30 frames per second."
 msgstr ""
+"Suurin lähetettävä kuva; pienempi näyttö lähetetään sellaisenaan. Monet "
+"Chromecast-mallit pysyvät 1080p:ssä ja 30 kuvassa sekunnissa."
 
 #: crates/nd-gui/src/pages/share.rs:413
 msgid ""
@@ -873,37 +870,38 @@ msgid ""
 "remembered. Do this only if you replaced or reset it and nobody else can "
 "reach this network."
 msgstr ""
+"Seuraavaan tälle vastaanottimelle vastaavaan laitteeseen luotetaan ja se "
+"muistetaan. Tee näin vain, jos olet vaihtanut tai nollannut laitteen eikä "
+"kukaan muu pääse tähän verkkoon."
 
 #: crates/nd-gui/src/pages/mod.rs:217
-#, fuzzy
 msgid "The receiver did not answer the connection check"
-msgstr "Vastaanotin ei vastaa"
+msgstr "Vastaanotin ei vastannut yhteystarkistukseen"
 
 #: crates/nd-gui/src/app/wording.rs:149
 msgid "The sharing has ended."
-msgstr ""
+msgstr "Jakaminen on päättynyt."
 
 #: crates/nd-gui/src/pages/mod.rs:311
 msgid "The sharing service is not installed"
-msgstr ""
+msgstr "Jakopalvelua ei ole asennettu"
 
 #: crates/nd-gui/src/pages/options.rs:271
 msgid "The sound that goes with the picture."
-msgstr ""
+msgstr "Kuvaan kuuluva ääni."
 
 #: crates/nd-gui/src/pages/settings.rs:108
 msgid "This computer's name"
 msgstr "Tämän tietokoneen nimi"
 
 #: crates/nd-gui/src/pages/options.rs:490
-#, fuzzy
 msgid "This desktop cannot create an extra screen."
-msgstr "Tämä työpöytä ei voi luoda lisänäyttöä (se vaatii GNOME:n natiivina)"
+msgstr "Tämä työpöytäympäristö ei voi luoda lisänäyttöä."
 
 #: crates/nd-gui/src/app/wording.rs:76
 msgid ""
 "This device can be found on the network, but BigNetScreen cannot share to it."
-msgstr ""
+msgstr "Laite löytyy verkosta, mutta BigNetScreen ei voi jakaa siihen."
 
 #: crates/nd-gui/src/app/wording.rs:89
 msgid ""
@@ -911,29 +909,34 @@ msgid ""
 "was not sent. Someone on the network may be impersonating it. If you "
 "replaced or reset the device, choose Trust again on its row."
 msgstr ""
+"Tämä vastaanotin ei osoittanut olevansa sama laite kuin aiemmin, joten "
+"näyttöä ei lähetetty. Joku verkossa saattaa esiintyä sen nimissä. Jos olet "
+"vaihtanut tai nollannut laitteen, valitse sen rivillä Luota uudelleen."
 
 #: crates/nd-gui/src/app/wording.rs:142
 msgid "Too many attempts. Wait half a minute and try again."
-msgstr ""
+msgstr "Liian monta yritystä. Odota puoli minuuttia ja yritä uudelleen."
 
 #: crates/nd-gui/src/pages/device_row.rs:82
 #: crates/nd-gui/src/pages/share.rs:420
 msgid "Trust again"
-msgstr ""
+msgstr "Luota uudelleen"
 
 #: crates/nd-gui/src/pages/share.rs:412
 msgid "Trust this receiver again?"
-msgstr ""
+msgstr "Luotetaanko tähän vastaanottimeen uudelleen?"
 
 #: crates/nd-gui/src/pages/device_row.rs:97
 msgid "Trust {} again"
-msgstr ""
+msgstr "Luota uudelleen kohteeseen {}"
 
 #: crates/nd-gui/src/pages/mod.rs:301
 msgid ""
 "Turn on your TV or projector and open screen mirroring, or share with a web "
 "browser."
 msgstr ""
+"Käynnistä televisio tai projektori ja avaa näytön peilaus, tai jaa "
+"verkkoselaimeen."
 
 #: crates/nd-gui/src/pages/options.rs:846
 msgid "Very high (1440p)"
@@ -953,24 +956,23 @@ msgstr "Odotetaan vastaanotinta…"
 
 #: crates/nd-gui/src/app/wording.rs:135
 msgid "Watch"
-msgstr ""
+msgstr "Katso"
 
 #: crates/nd-gui/src/pages/mod.rs:144 crates/nd-gui/src/pages/share.rs:281
 msgid "Web browser"
-msgstr ""
+msgstr "Verkkoselain"
 
 #: crates/nd-gui/src/pages/options.rs:265
 msgid "What the receiver shows. Choose before picking where to share."
-msgstr ""
+msgstr "Mitä vastaanotin näyttää. Valitse ennen kuin päätät, minne jaat."
 
 #: crates/nd-gui/src/pages/settings.rs:82
 msgid "Which kind of receiver to look for"
 msgstr "Minkä tyyppistä vastaanotinta etsitään"
 
 #: crates/nd-gui/src/app/dialogs.rs:84
-#, fuzzy
 msgid "Which screen do you want to share?"
-msgstr "Mitä haluat jakaa?"
+msgstr "Minkä näytön haluat jakaa?"
 
 #: crates/nd-gui/src/pages/options.rs:44
 msgid "Whole screen"
@@ -981,17 +983,16 @@ msgid "Width (pixels)"
 msgstr "Leveys (pikseleinä)"
 
 #: crates/nd-gui/src/pages/options.rs:277
-#, fuzzy
 msgid "Your voice, mixed into the sound that is sent."
-msgstr "Sekoita äänesi lähetettävään sisältöön"
+msgstr "Äänesi sekoitettuna lähetettävään ääneen."
 
 #: crates/nd-gui/src/pages/share.rs:167
 msgid "and enter the PIN"
-msgstr ""
+msgstr "ja syötä PIN-koodi"
 
 #: crates/nd-gui/src/pages/mod.rs:183
 msgid "delayed a few seconds"
-msgstr ""
+msgstr "muutaman sekunnin viiveellä"
 
 #: crates/nd-gui/src/pages/media/mod.rs:512
 msgid "{} file selected"
@@ -1000,11 +1001,10 @@ msgstr[0] "{} tiedosto valittu"
 msgstr[1] "{} tiedostoa valittu"
 
 #: crates/nd-gui/src/pages/mod.rs:131
-#, fuzzy
 msgid "{} receiver"
 msgid_plural "{} receivers"
-msgstr[0] "{} vastaanotin löytynyt"
-msgstr[1] "{} vastaanotinta löytynyt"
+msgstr[0] "{} vastaanotin"
+msgstr[1] "{} vastaanotinta"
 
 #: crates/nd-gui/src/app/wording.rs:17 crates/nd-gui/src/pages/share.rs:219
 msgid "{} receiver found"
