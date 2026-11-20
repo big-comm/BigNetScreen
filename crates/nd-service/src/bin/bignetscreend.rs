@@ -5,7 +5,38 @@
 //! work; `--foreground` only changes whether it exits when idle.
 
 use futures::StreamExt;
+use std::process::ExitCode;
 use std::time::Duration;
+
+const USAGE: &str = "\
+Usage: bignetscreend [--foreground]
+
+The BigNetScreen session service. D-Bus starts it when a client asks.
+
+  --foreground  stay running when idle instead of exiting
+  -h, --help    show this help
+  -V, --version show the version";
+
+/// What the command line asks for.
+#[derive(Debug, PartialEq)]
+enum Invocation {
+    Serve { foreground: bool },
+    Help,
+    Version,
+}
+
+fn parse(args: impl IntoIterator<Item = String>) -> Result<Invocation, String> {
+    let mut foreground = false;
+    for arg in args {
+        match arg.as_str() {
+            "--foreground" => foreground = true,
+            "-h" | "--help" => return Ok(Invocation::Help),
+            "-V" | "--version" => return Ok(Invocation::Version),
+            other => return Err(format!("unknown argument `{}`", other.escape_debug())),
+        }
+    }
+    Ok(Invocation::Serve { foreground })
+}
 
 /// How long to stay after the last session ends.
 ///
@@ -13,8 +44,33 @@ use std::time::Duration;
 /// fresh start; short enough that a forgotten service is not a resident cost.
 const IDLE_GRACE: Duration = Duration::from_secs(180);
 
+fn main() -> ExitCode {
+    let foreground = match parse(std::env::args().skip(1)) {
+        Ok(Invocation::Serve { foreground }) => foreground,
+        Ok(Invocation::Help) => {
+            println!("{USAGE}");
+            return ExitCode::SUCCESS;
+        }
+        Ok(Invocation::Version) => {
+            println!("bignetscreend {}", nd_service::VERSION);
+            return ExitCode::SUCCESS;
+        }
+        Err(message) => {
+            eprintln!("bignetscreend: {message}\n\n{USAGE}");
+            return ExitCode::from(2);
+        }
+    };
+    match serve(foreground) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(err) => {
+            eprintln!("bignetscreend: {err}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
+async fn serve(foreground: bool) -> Result<(), Box<dyn std::error::Error>> {
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()
@@ -22,8 +78,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         )
         .with_writer(std::io::stderr)
         .init();
-
-    let foreground = std::env::args().any(|arg| arg == "--foreground");
 
     // Useful in a bug report, and cheap: which encoder this machine will use.
     let driver = nd_core::pipeline::GpuDriver::detect();
@@ -75,4 +129,29 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Keep Tokio alive until the engine's session owners finish STOP/CLOSE.
     while snapshots.changed().await.is_ok() {}
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parsed(args: &[&str]) -> Result<Invocation, String> {
+        parse(args.iter().map(|arg| arg.to_string()))
+    }
+
+    #[test]
+    fn arguments_parsed_or_refused() {
+        assert_eq!(parsed(&[]), Ok(Invocation::Serve { foreground: false }));
+        assert_eq!(
+            parsed(&["--foreground"]),
+            Ok(Invocation::Serve { foreground: true })
+        );
+        assert_eq!(parsed(&["--help"]), Ok(Invocation::Help));
+        assert_eq!(parsed(&["-h"]), Ok(Invocation::Help));
+        assert_eq!(parsed(&["--version"]), Ok(Invocation::Version));
+        assert_eq!(parsed(&["-V"]), Ok(Invocation::Version));
+        for refused in [&["--forground"][..], &["serve"], &["--foreground", "-x"]] {
+            assert!(parsed(refused).is_err(), "{refused:?}");
+        }
+    }
 }

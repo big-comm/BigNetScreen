@@ -24,7 +24,7 @@ cd BigNetScreen
 cargo run --locked -p nd-service --bin bignetscreend -- --foreground
 ```
 
-`--foreground` keeps it from exiting when idle. In a second terminal, compile the translations and open the window:
+`--foreground` keeps it from exiting when idle; the [command-line reference](command-line.md) lists every option of the service and of `bignetscreenctl`. In a second terminal, compile the translations and open the window:
 
 ```sh
 make run
