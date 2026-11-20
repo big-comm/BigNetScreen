@@ -19,12 +19,12 @@ msgid ""
 "0 lets the system choose. Set one only if you opened a port on your firewall "
 "by hand."
 msgstr ""
-"0 faz o sistema escolher. Defina um valor apenas se você abriu uma porta no "
-"seu firewall manualmente."
+"0 deixa o sistema escolher. Defina um valor apenas se tiver aberto "
+"manualmente uma porta na sua firewall."
 
 #: crates/nd-gui/src/pages/options.rs:479
 msgid "A new screen beside yours, to use as a second monitor"
-msgstr ""
+msgstr "Um novo ecrã ao lado do seu, para usar como segundo monitor"
 
 #: crates/nd-gui/src/app/wording.rs:88
 msgid "A stream is already running"
@@ -34,22 +34,21 @@ msgstr "Já está em execução uma transmissão"
 msgid "A window"
 msgstr "Uma janela"
 
-#: crates/nd-gui/src/app/mod.rs:704
+#: crates/nd-gui/src/app/mod.rs:709
 msgid "About BigNetScreen"
 msgstr "Sobre o BigNetScreen"
 
 #: crates/nd-gui/src/pages/media/mod.rs:121
-#, fuzzy
 msgid "Add a folder"
-msgstr "Enviar uma pasta"
+msgstr "Adicionar uma pasta"
 
 #: crates/nd-gui/src/pages/options.rs:533
 msgid "Adds a “BigNetScreen” output: only what you send to it is shared"
-msgstr ""
+msgstr "Adiciona uma saída «BigNetScreen»: só é partilhado o que lhe enviar"
 
 #: crates/nd-gui/src/pages/settings.rs:117
 msgid "Advanced"
-msgstr ""
+msgstr "Avançado"
 
 #: crates/nd-gui/src/pages/mod.rs:145
 msgid "AirPlay"
@@ -57,17 +56,19 @@ msgstr "AirPlay"
 
 #: crates/nd-gui/src/pages/options.rs:557
 msgid "All"
-msgstr ""
+msgstr "Tudo"
 
 #: crates/nd-gui/src/pages/options.rs:527
 msgid "All computer sound"
-msgstr ""
+msgstr "Todo o som do computador"
 
 #: crates/nd-gui/src/pages/share.rs:282
 msgid ""
 "Any phone, tablet or computer on this network opens an address and enters a "
 "PIN"
 msgstr ""
+"Qualquer telemóvel, tablet ou computador desta rede abre um endereço e "
+"introduz um PIN"
 
 #: crates/nd-gui/src/pages/options.rs:215
 msgid "Audio"
@@ -88,11 +89,11 @@ msgstr "Automático"
 
 #: crates/nd-gui/src/pages/settings.rs:98
 msgid "Automatic discovery"
-msgstr "Descoberta automática"
+msgstr "Deteção automática"
 
 #: crates/nd-gui/src/app/wording.rs:24 crates/nd-gui/src/pages/mod.rs:306
 msgid "Automatic discovery is off"
-msgstr "A descoberta automática está desativada"
+msgstr "A deteção automática está desativada"
 
 #: crates/nd-gui/src/pages/mod.rs:96
 msgid "Available"
@@ -106,49 +107,48 @@ msgstr "Voltar 10 segundos"
 #: crates/nd-gui/src/pages/options.rs:254
 #: crates/nd-gui/src/pages/options.rs:434
 msgid "Balanced"
-msgstr ""
+msgstr "Equilibrado"
 
 #: crates/nd-gui/src/pages/mod.rs:312
 msgid ""
 "BigNetScreen finds receivers and shares through its service, bignetscreend. "
 "Reinstall BigNetScreen to restore it."
 msgstr ""
+"O BigNetScreen encontra recetores e partilha através do seu serviço, "
+"bignetscreend. Reinstale o BigNetScreen para o repor."
 
 #: crates/nd-gui/src/pages/options.rs:295
-#, fuzzy
 msgid ""
 "Buffering smooths uneven playback and delays everything, the pointer "
 "included. Chromecast may ignore it."
 msgstr ""
-"Armazena a imagem em memória para que o vídeo seja reproduzido sem "
-"interrupções, ao custo de atraso. No Miracast, é aplicado aqui; no "
-"Chromecast, é um pedido que o recetor pode ignorar."
+"A memória intermédia suaviza a reprodução irregular e atrasa tudo, incluindo "
+"o ponteiro. O Chromecast pode ignorá-la."
 
 #: crates/nd-gui/src/app/dialogs.rs:101 crates/nd-gui/src/pages/settings.rs:222
 #: crates/nd-gui/src/pages/share.rs:419
 msgid "Cancel"
-msgstr ""
+msgstr "Cancelar"
 
 #: crates/nd-gui/src/pages/settings.rs:165
 msgid "Changes are saved automatically"
-msgstr ""
+msgstr "As alterações são guardadas automaticamente"
 
 #: crates/nd-gui/src/pages/mod.rs:307
-#, fuzzy
 msgid "Choose Search to look once."
-msgstr "Escolha para qual dispositivo enviar."
+msgstr "Escolha Procurar para fazer uma única procura."
 
 #: crates/nd-gui/src/pages/media/library.rs:122
 msgid "Choose a folder"
-msgstr "Escolha uma pasta"
+msgstr "Escolher uma pasta"
 
 #: crates/nd-gui/src/pages/media/library.rs:124
 msgid "Choose files"
-msgstr "Escolha arquivos"
+msgstr "Escolher ficheiros"
 
 #: crates/nd-gui/src/pages/options.rs:558
 msgid "Chosen apps"
-msgstr ""
+msgstr "Aplicações escolhidas"
 
 #: crates/nd-gui/src/pages/mod.rs:139
 msgid "Chromecast"
@@ -159,128 +159,133 @@ msgid ""
 "Chromecast and DLNA receivers must be on the same network. For Miracast, "
 "open screen mirroring on the TV, then search again."
 msgstr ""
+"Os recetores Chromecast e DLNA têm de estar na mesma rede. Para o Miracast, "
+"abra o espelhamento de ecrã na TV e volte a procurar."
 
 #: crates/nd-gui/src/pages/media/mod.rs:167
 msgid "Clear queue"
 msgstr "Limpar fila"
 
-#: crates/nd-gui/src/app/dialogs.rs:61 crates/nd-gui/src/app/dialogs.rs:224
-#: crates/nd-gui/src/app/dialogs.rs:246 crates/nd-gui/src/pages/options.rs:884
+#: crates/nd-gui/src/app/dialogs.rs:61 crates/nd-gui/src/app/dialogs.rs:233
+#: crates/nd-gui/src/app/dialogs.rs:255 crates/nd-gui/src/pages/options.rs:884
 #: crates/nd-gui/src/pages/share.rs:467
 msgid "Close"
 msgstr "Fechar"
 
 #: crates/nd-gui/src/app/dialogs.rs:164
 msgid "Close without saving"
-msgstr ""
+msgstr "Fechar sem guardar"
 
 #: crates/nd-gui/src/app/wording.rs:37 crates/nd-gui/src/pages/mod.rs:93
 msgid "Connected"
-msgstr "Conectado"
+msgstr "Ligado"
 
 #: crates/nd-gui/src/pages/mod.rs:297
-#, fuzzy
 msgid "Connecting to the sharing service…"
-msgstr "Ligue-se à mesma rede"
+msgstr "A ligar ao serviço de partilha…"
 
 #: crates/nd-gui/src/app/mod.rs:314 crates/nd-gui/src/app/session.rs:95
 #: crates/nd-gui/src/app/wording.rs:25 crates/nd-gui/src/app/wording.rs:144
 #: crates/nd-gui/src/pages/mod.rs:169
 msgid "Connecting…"
-msgstr "Conectando…"
+msgstr "A ligar…"
 
 #: crates/nd-gui/src/app/dialogs.rs:62
-#, fuzzy
 msgid "Copy details"
-msgstr "Qualidade da conexão"
+msgstr "Copiar detalhes"
 
 #: crates/nd-gui/src/pages/share.rs:162
 msgid "Copy the address"
-msgstr ""
+msgstr "Copiar o endereço"
 
 #: crates/nd-gui/src/app/wording.rs:147
-#, fuzzy
 msgid "Could not connect. Make sure both devices are on the same network."
-msgstr "Para o Chromecast, ligue ambos os dispositivos à mesma rede Wi-Fi."
+msgstr ""
+"Não foi possível ligar. Certifique-se de que ambos os dispositivos estão na "
+"mesma rede."
 
 #: crates/nd-gui/src/pages/share.rs:464
 msgid "Could not forget this receiver's identity"
-msgstr ""
+msgstr "Não foi possível esquecer a identidade deste recetor"
 
 #: crates/nd-gui/src/app/wording.rs:63
 msgid ""
 "Could not prepare the BigNetScreen sound output. Check the Sound option and "
 "try again."
 msgstr ""
+"Não foi possível preparar a saída de som do BigNetScreen. Verifique a opção "
+"Som e tente novamente."
 
 #: crates/nd-gui/src/app/dialogs.rs:131 crates/nd-gui/src/app/dialogs.rs:162
 #: crates/nd-gui/src/app/mod.rs:571 crates/nd-gui/src/app/wording.rs:68
 msgid "Could not save settings"
-msgstr ""
+msgstr "Não foi possível guardar as definições"
 
 #: crates/nd-gui/src/pages/options.rs:850
-#, fuzzy
 msgid "Custom size"
-msgstr "Resolução personalizada"
+msgstr "Tamanho personalizado"
 
 #: crates/nd-gui/src/pages/options.rs:294
 msgid "Delay"
-msgstr ""
+msgstr "Atraso"
 
 #: crates/nd-gui/src/app/mod.rs:233 crates/nd-gui/src/app/mod.rs:243
 msgid "Details"
-msgstr ""
+msgstr "Detalhes"
 
 #: crates/nd-gui/src/app/wording.rs:125
 msgid "Device discovery is unavailable. Open Details to see why."
 msgstr ""
+"A deteção de dispositivos está indisponível. Abra os Detalhes para ver o "
+"motivo."
 
 #: crates/nd-gui/src/app/dialogs.rs:33
-#, fuzzy
 msgid "Device discovery problems"
-msgstr "Somente descoberta"
+msgstr "Problemas na deteção de dispositivos"
 
 #: crates/nd-gui/src/pages/share.rs:197
-#, fuzzy
 msgid "Devices nearby"
-msgstr "Dispositivos"
+msgstr "Dispositivos próximos"
 
 #: crates/nd-gui/src/pages/device_row.rs:158
 msgid "Did not prove it is the same device used before"
-msgstr ""
+msgstr "Não provou ser o mesmo dispositivo utilizado anteriormente"
 
 #: crates/nd-gui/src/pages/settings.rs:75
 msgid "Discovery and devices"
-msgstr "Descoberta e dispositivos"
+msgstr "Deteção e dispositivos"
 
 #: crates/nd-gui/src/pages/mod.rs:97 crates/nd-gui/src/pages/mod.rs:265
 msgid "Discovery only"
-msgstr "Somente descoberta"
+msgstr "Apenas deteção"
 
 #: crates/nd-gui/src/pages/settings.rs:123
 msgid ""
 "Encode on the graphics card, which is faster and uses far less processor. "
 "Turn it off if the picture arrives wrong, broken or not at all."
 msgstr ""
+"Codificar na placa gráfica, que é mais rápido e usa muito menos processador. "
+"Desative se a imagem chegar errada, danificada ou não chegar de todo."
 
 #: crates/nd-gui/src/app/wording.rs:133
 msgid "Enter the PIN shown on the computer that is sharing."
-msgstr ""
+msgstr "Introduza o PIN apresentado no computador que está a partilhar."
 
 #: crates/nd-gui/src/pages/settings.rs:218
 msgid ""
 "Every setting returns to its default, including this computer's name and the "
 "fixed port."
 msgstr ""
+"Todas as definições voltam aos valores predefinidos, incluindo o nome deste "
+"computador e a porta fixa."
 
 #: crates/nd-gui/src/pages/options.rs:471
-#, fuzzy
 msgid "Everything on your screen, as you see it"
-msgstr "Tudo no seu ecrã"
+msgstr "Tudo o que está no seu ecrã, tal como o vê"
 
 #: crates/nd-gui/src/pages/options.rs:528
 msgid "Everything this computer plays, notifications included"
-msgstr ""
+msgstr "Tudo o que este computador reproduz, incluindo notificações"
 
 #: crates/nd-gui/src/pages/options.rs:46
 msgid "Extra screen"
@@ -292,13 +297,12 @@ msgstr "Falhou"
 
 #: crates/nd-gui/src/pages/options.rs:47 crates/nd-gui/src/pages/share.rs:250
 msgid "Files"
-msgstr ""
+msgstr "Ficheiros"
 
 #: crates/nd-gui/src/pages/options.rs:255
 #: crates/nd-gui/src/pages/options.rs:435
-#, fuzzy
 msgid "Film"
-msgstr "Modo filme"
+msgstr "Filme"
 
 #: crates/nd-gui/src/pages/media/mod.rs:530
 msgid "Finished"
@@ -311,17 +315,19 @@ msgstr "Porta fixa"
 
 #: crates/nd-gui/src/pages/share.rs:301
 msgid "For OBS and other video production software on the network"
-msgstr ""
+msgstr "Para o OBS e outros programas de produção de vídeo na rede"
 
 #: crates/nd-gui/src/pages/options.rs:252
 msgid "For using the computer on the big screen"
-msgstr ""
+msgstr "Para usar o computador no ecrã grande"
 
 #: crates/nd-gui/src/pages/device_row.rs:90
 msgid ""
 "Forget the device remembered for this receiver and trust the one that "
 "answers next"
 msgstr ""
+"Esquecer o dispositivo memorizado para este recetor e confiar no que "
+"responder a seguir"
 
 #: crates/nd-gui/src/pages/media/mod.rs:243
 #: crates/nd-gui/src/pages/media/mod.rs:727
@@ -329,17 +335,16 @@ msgid "Forward 10 seconds"
 msgstr "Avançar 10 segundos"
 
 #: crates/nd-gui/src/pages/options.rs:656
-#, fuzzy
 msgid "Frames per second"
-msgstr "Avançar 10 segundos"
+msgstr "Fotogramas por segundo"
 
 #: crates/nd-gui/src/app/dialogs.rs:35
 msgid "Got it"
-msgstr "Entendi"
+msgstr "Entendido"
 
 #: crates/nd-gui/src/pages/settings.rs:121
 msgid "Hardware acceleration"
-msgstr ""
+msgstr "Aceleração por hardware"
 
 #: crates/nd-gui/src/pages/options.rs:639
 msgid "Height (pixels)"
@@ -349,11 +354,11 @@ msgstr "Altura (pixels)"
 msgid "High (1080p)"
 msgstr "Alta (1080p)"
 
-#: crates/nd-gui/src/app/dialogs.rs:249
+#: crates/nd-gui/src/app/dialogs.rs:258
 msgid "Install"
 msgstr "Instalar"
 
-#: crates/nd-gui/src/app/dialogs.rs:203
+#: crates/nd-gui/src/app/dialogs.rs:212
 msgid ""
 "Installation failed or authentication was cancelled. You can try again or "
 "install the library manually."
@@ -367,42 +372,41 @@ msgstr "A instalar o NDI…"
 
 #: crates/nd-gui/src/pages/media/mod.rs:539
 msgid "Item {position} of {total}"
-msgstr ""
+msgstr "Item {position} de {total}"
 
 #: crates/nd-gui/src/app/dialogs.rs:146
 msgid "Keep Sharing"
-msgstr ""
+msgstr "Continuar a partilhar"
 
 #: crates/nd-gui/src/app/dialogs.rs:163
 msgid "Keep open"
-msgstr ""
+msgstr "Manter aberta"
 
 #: crates/nd-gui/src/app/wording.rs:123
-#, fuzzy
 msgid "Local network discovery is unavailable. Check your network connection."
-msgstr "Descoberta de rede local indisponível"
+msgstr ""
+"A deteção na rede local está indisponível. Verifique a sua ligação de rede."
 
 #: crates/nd-gui/src/pages/settings.rs:86
 msgid "Local network only (Chromecast, DLNA, AirPlay)"
-msgstr ""
+msgstr "Apenas rede local (Chromecast, DLNA, AirPlay)"
 
 #: crates/nd-gui/src/pages/settings.rs:100
 msgid "Look for receivers as soon as the app starts"
-msgstr "Procurar receptores assim que o aplicativo iniciar"
+msgstr "Procurar recetores assim que a aplicação iniciar"
 
 #: crates/nd-gui/src/pages/media/mod.rs:492
-#, fuzzy
 msgid "Looking for files…"
-msgstr "Procurando receptores…"
+msgstr "A procurar ficheiros…"
 
 #: crates/nd-gui/src/pages/mod.rs:298
 msgid "Looking for receivers…"
-msgstr "Procurando receptores…"
+msgstr "A procurar recetores…"
 
 #: crates/nd-gui/src/pages/options.rs:251
 #: crates/nd-gui/src/pages/options.rs:433
 msgid "Low"
-msgstr ""
+msgstr "Baixo"
 
 #: crates/nd-gui/src/pages/options.rs:849
 msgid "Low (480p)"
@@ -410,24 +414,23 @@ msgstr "Baixa (480p)"
 
 #: crates/nd-gui/src/app/mod.rs:205
 msgid "Main menu"
-msgstr ""
+msgstr "Menu principal"
 
 #: crates/nd-gui/src/pages/options.rs:845
 msgid "Maximum (2160p)"
-msgstr "Máximo (2160p)"
+msgstr "Máxima (2160p)"
 
 #: crates/nd-gui/src/pages/mod.rs:222
 msgid "Measuring…"
-msgstr "Medindo…"
+msgstr "A medir…"
 
 #: crates/nd-gui/src/pages/options.rs:848
 msgid "Medium (720p)"
 msgstr "Média (720p)"
 
 #: crates/nd-gui/src/pages/options.rs:276
-#, fuzzy
 msgid "Microphone"
-msgstr "Volume do microfone"
+msgstr "Microfone"
 
 #: crates/nd-gui/src/pages/options.rs:584
 #: crates/nd-gui/src/pages/options.rs:590
@@ -451,6 +454,8 @@ msgid ""
 "Miracast is unavailable. Check that Wi-Fi is enabled, or share with a web "
 "browser."
 msgstr ""
+"O Miracast está indisponível. Verifique se o Wi-Fi está ligado ou partilhe "
+"com um navegador web."
 
 #: crates/nd-gui/src/app/wording.rs:110
 msgid ""
@@ -462,7 +467,7 @@ msgstr ""
 
 #: crates/nd-gui/src/pages/settings.rs:85
 msgid "Miracast only"
-msgstr "Somente Miracast"
+msgstr "Apenas Miracast"
 
 #: crates/nd-gui/src/app/wording.rs:116
 msgid "Miracast unavailable: this Wi-Fi card does not support Wi-Fi Direct"
@@ -470,12 +475,12 @@ msgstr "Miracast indisponível: esta placa Wi-Fi não suporta Wi-Fi Direct"
 
 #: crates/nd-gui/src/pages/options.rs:575
 msgid "Mix your voice into what is sent"
-msgstr "Misturar sua voz no que é enviado"
+msgstr "Misturar a sua voz no que é enviado"
 
 #: crates/nd-gui/src/app/dialogs.rs:85
 msgid ""
 "More than one screen is connected. The receiver shows the one you choose."
-msgstr ""
+msgstr "Está ligado mais de um ecrã. O recetor mostra o que escolher."
 
 #: crates/nd-gui/src/pages/media/mod.rs:295
 msgid "Music"
@@ -483,17 +488,17 @@ msgstr "Música"
 
 #: crates/nd-gui/src/pages/share.rs:300
 msgid "NDI"
-msgstr ""
+msgstr "NDI"
 
-#: crates/nd-gui/src/app/dialogs.rs:202
+#: crates/nd-gui/src/app/dialogs.rs:211
 msgid "NDI installation did not finish"
 msgstr "A instalação do NDI não foi concluída"
 
-#: crates/nd-gui/src/app/dialogs.rs:196
+#: crates/nd-gui/src/app/dialogs.rs:206
 msgid "NDI installed"
 msgstr "NDI instalado"
 
-#: crates/nd-gui/src/app/dialogs.rs:237
+#: crates/nd-gui/src/app/dialogs.rs:246
 msgid ""
 "NDI needs a proprietary library that is not included with BigNetScreen. "
 "Install ndi-sdk from the AUR and the required build tools? Your system will "
@@ -504,7 +509,7 @@ msgstr ""
 "necessárias? O sistema irá pedir autenticação de administrador. Os outros "
 "métodos de partilha funcionam sem esta biblioteca."
 
-#: crates/nd-gui/src/app/dialogs.rs:241
+#: crates/nd-gui/src/app/dialogs.rs:250
 msgid ""
 "NDI needs a proprietary library that is not included with BigNetScreen. "
 "Install the NDI 5 or 6 runtime for your distribution, then restart the app. "
@@ -515,21 +520,23 @@ msgstr ""
 "distribuição e, em seguida, reinicie a aplicação. Os outros métodos de "
 "partilha funcionam sem esta biblioteca."
 
-#: crates/nd-gui/src/app/dialogs.rs:245 crates/nd-gui/src/app/wording.rs:28
+#: crates/nd-gui/src/app/dialogs.rs:254 crates/nd-gui/src/app/wording.rs:28
 msgid "NDI runtime required"
 msgstr "É necessário o ambiente de execução do NDI"
 
-#: crates/nd-gui/src/app/dialogs.rs:256
+#: crates/nd-gui/src/app/dialogs.rs:265
 msgid "NDI setup"
 msgstr "Configuração do NDI"
 
 #: crates/nd-gui/src/app/wording.rs:79
 msgid "NDI support could not be loaded. Reinstall BigNetScreen to restore it."
 msgstr ""
+"Não foi possível carregar o suporte para NDI. Reinstale o BigNetScreen para "
+"o repor."
 
 #: crates/nd-gui/src/pages/mod.rs:220
 msgid "Network response: {} ms. This is not the picture delay."
-msgstr ""
+msgstr "Resposta da rede: {} ms. Este não é o atraso da imagem."
 
 #: crates/nd-gui/src/pages/media/mod.rs:250
 #: crates/nd-gui/src/pages/media/mod.rs:728
@@ -537,87 +544,89 @@ msgid "Next file"
 msgstr "Ficheiro seguinte"
 
 #: crates/nd-gui/src/pages/media/mod.rs:500
-#, fuzzy
 msgid "No music in {}. Use “Select files” to pick them elsewhere."
-msgstr "Nenhuma música na sua pasta Música. Use “Selecionar arquivos”."
+msgstr ""
+"Nenhuma música em {}. Use «Selecionar ficheiros» para as escolher noutro "
+"local."
 
 #: crates/nd-gui/src/pages/media/mod.rs:498
-#, fuzzy
 msgid "No photos in {}. Use “Select files” to pick them elsewhere."
-msgstr "Nenhuma foto na sua pasta Imagens. Use “Selecionar arquivos”."
+msgstr ""
+"Nenhuma fotografia em {}. Use «Selecionar ficheiros» para as escolher noutro "
+"local."
 
 #: crates/nd-gui/src/app/wording.rs:23 crates/nd-gui/src/pages/mod.rs:300
 msgid "No receivers found"
 msgstr "Nenhum recetor encontrado"
 
 #: crates/nd-gui/src/pages/mod.rs:128
-#, fuzzy
 msgid "No receivers yet"
-msgstr "Nenhum recetor encontrado"
+msgstr "Ainda não há recetores"
 
 #: crates/nd-gui/src/pages/options.rs:524
-#, fuzzy
 msgid "No sound"
-msgstr "Nenhum dispositivo encontrado"
+msgstr "Sem som"
 
 #: crates/nd-gui/src/pages/media/mod.rs:499
-#, fuzzy
 msgid "No videos in {}. Use “Select files” to pick them elsewhere."
-msgstr "Nenhum vídeo na sua pasta Vídeos. Use “Selecionar arquivos”."
+msgstr ""
+"Nenhum vídeo em {}. Use «Selecionar ficheiros» para os escolher noutro local."
 
 #: crates/nd-gui/src/pages/options.rs:710
-#, fuzzy
 msgid "Not used for files"
-msgstr "Escolha arquivos"
+msgstr "Não se aplica a ficheiros"
 
 #: crates/nd-gui/src/pages/media/mod.rs:213
 msgid "Now playing"
-msgstr "Reproduzindo agora"
+msgstr "A reproduzir"
 
 #: crates/nd-gui/src/pages/options.rs:556
 #: crates/nd-gui/src/pages/options.rs:574
 #: crates/nd-gui/src/pages/options.rs:608
 msgid "Off"
-msgstr ""
+msgstr "Desligado"
 
 #: crates/nd-gui/src/pages/options.rs:575
 msgid "On"
-msgstr ""
+msgstr "Ligado"
 
 #: crates/nd-gui/src/pages/share.rs:142
 msgid "On the TV, phone or computer, open:"
-msgstr ""
+msgstr "Na TV, no telemóvel ou no computador, abra:"
 
 #: crates/nd-gui/src/pages/options.rs:532
 msgid "Only chosen applications"
-msgstr ""
+msgstr "Apenas as aplicações escolhidas"
 
 #: crates/nd-gui/src/pages/share.rs:236
 msgid ""
 "Only receivers that play files are listed: Chromecast, DLNA televisions and "
 "Miracast."
 msgstr ""
+"Só são listados os recetores que reproduzem ficheiros: Chromecast, "
+"televisores DLNA e Miracast."
 
 #: crates/nd-gui/src/pages/options.rs:475
 msgid "Only the window you pick; the rest stays private"
-msgstr ""
+msgstr "Apenas a janela que escolher; o resto mantém-se privado"
 
 #: crates/nd-gui/src/pages/options.rs:539
 msgid "Open sound settings"
-msgstr ""
+msgstr "Abrir definições de som"
 
 #: crates/nd-gui/src/pages/options.rs:870
 msgid "Open your desktop's sound settings to choose the BigNetScreen output."
 msgstr ""
+"Abra as definições de som do ambiente de trabalho para escolher a saída "
+"BigNetScreen."
 
 #: crates/nd-gui/src/pages/mod.rs:170
 msgid "Opening the firewall port…"
-msgstr "Abrindo a porta do firewall…"
+msgstr "A abrir a porta na firewall…"
 
 #: crates/nd-gui/src/pages/share.rs:265
-#, fuzzy
 msgid "Other ways to share"
-msgstr "Pronto para compartilhar"
+msgstr "Outras formas de partilhar"
 
 #: crates/nd-gui/src/pages/media/mod.rs:236
 msgid "Pause"
@@ -628,9 +637,8 @@ msgid "Photos"
 msgstr "Fotos"
 
 #: crates/nd-gui/src/pages/options.rs:483
-#, fuzzy
 msgid "Photos, videos and music, played by the receiver"
-msgstr "Fotografias, vídeos e música"
+msgstr "Fotografias, vídeos e música, reproduzidos pelo recetor"
 
 #: crates/nd-gui/src/pages/settings.rs:79
 msgid "Preferred protocol"
@@ -638,7 +646,7 @@ msgstr "Protocolo preferido"
 
 #: crates/nd-gui/src/pages/mod.rs:172
 msgid "Preparing the video…"
-msgstr "Preparando o vídeo…"
+msgstr "A preparar o vídeo…"
 
 #: crates/nd-gui/src/pages/share.rs:313
 msgid "Publish with NDI"
@@ -646,37 +654,31 @@ msgstr "Publicar com NDI"
 
 #: crates/nd-gui/src/pages/options.rs:285
 msgid "Quality"
-msgstr ""
+msgstr "Qualidade"
 
 #: crates/nd-gui/src/pages/media/mod.rs:157
 msgid "Queue"
 msgstr "Fila"
 
-#: crates/nd-gui/src/app/mod.rs:675 crates/nd-gui/src/pages/mod.rs:309
+#: crates/nd-gui/src/app/mod.rs:680 crates/nd-gui/src/pages/mod.rs:309
 msgid "Reconnecting to the sharing service…"
-msgstr ""
+msgstr "A restabelecer a ligação ao serviço de partilha…"
 
 #: crates/nd-gui/src/pages/media/queue.rs:79
 msgid "Remove from queue"
 msgstr "Remover da fila"
 
-#: crates/nd-gui/src/app/dialogs.rs:197
-msgid "Restart BigNetScreen to use NDI."
-msgstr "Reinicie o BigNetScreen para utilizar o NDI."
-
 #: crates/nd-gui/src/pages/settings.rs:223
-#, fuzzy
 msgid "Restore"
-msgstr "Restaurar padrões"
+msgstr "Repor"
 
 #: crates/nd-gui/src/pages/settings.rs:217
-#, fuzzy
 msgid "Restore default settings?"
-msgstr "Restaurar padrões"
+msgstr "Repor as definições predefinidas?"
 
 #: crates/nd-gui/src/pages/settings.rs:175
 msgid "Restore defaults"
-msgstr "Restaurar padrões"
+msgstr "Repor predefinições"
 
 #: crates/nd-gui/src/pages/media/mod.rs:236
 #: crates/nd-gui/src/pages/media/mod.rs:725
@@ -684,14 +686,12 @@ msgid "Resume"
 msgstr "Retomar"
 
 #: crates/nd-gui/src/app/mod.rs:217
-#, fuzzy
 msgid "Search"
-msgstr "A procurar…"
+msgstr "Procurar"
 
 #: crates/nd-gui/src/app/mod.rs:213
-#, fuzzy
 msgid "Search for devices again (F5)"
-msgstr "Enviar para o dispositivo"
+msgstr "Procurar dispositivos novamente (F5)"
 
 #: crates/nd-gui/src/app/mod.rs:541 crates/nd-gui/src/app/wording.rs:16
 msgid "Searching…"
@@ -699,115 +699,109 @@ msgstr "A procurar…"
 
 #: crates/nd-gui/src/pages/media/mod.rs:112
 msgid "Select files"
-msgstr "Selecionar arquivos"
+msgstr "Selecionar ficheiros"
 
 #: crates/nd-gui/src/pages/share.rs:483
-#, fuzzy
 msgid "Select files below first"
-msgstr "Selecionar arquivos"
+msgstr "Selecione primeiro os ficheiros abaixo"
 
 #: crates/nd-gui/src/pages/media/mod.rs:509
 msgid "Select files, then choose Share on a device above."
-msgstr ""
+msgstr "Selecione os ficheiros e escolha Partilhar num dispositivo acima."
 
 #: crates/nd-gui/src/pages/media/library.rs:56
-#, fuzzy
 msgid "Select up to {} file at a time."
 msgid_plural "Select up to {} files at a time."
-msgstr[0] "Selecione até 1000 ficheiros de cada vez."
-msgstr[1] "Selecione até 1000 ficheiros de cada vez."
+msgstr[0] "Selecione até {} ficheiro de cada vez."
+msgstr[1] "Selecione até {} ficheiros de cada vez."
 
 #: crates/nd-gui/src/app/wording.rs:27
 msgid "Sending files…"
-msgstr "Enviando arquivos…"
+msgstr "A enviar ficheiros…"
 
 #: crates/nd-gui/src/app/dialogs.rs:121 crates/nd-gui/src/app/mod.rs:485
-#: crates/nd-gui/src/app/mod.rs:703
+#: crates/nd-gui/src/app/mod.rs:708
 msgid "Settings"
-msgstr "Configurações"
+msgstr "Definições"
 
 #: crates/nd-gui/src/pages/device_row.rs:83
 #: crates/nd-gui/src/pages/options.rs:264 crates/nd-gui/src/pages/share.rs:293
 #: crates/nd-gui/src/pages/share.rs:312
-#, fuzzy
 msgid "Share"
-msgstr "Compartilhar mídia"
+msgstr "Partilhar"
 
 #: crates/nd-gui/src/pages/device_row.rs:98
 msgid "Share to {}"
-msgstr ""
+msgstr "Partilhar com {}"
 
 #: crates/nd-gui/src/pages/share.rs:294
 msgid "Share with a web browser"
-msgstr ""
+msgstr "Partilhar com um navegador web"
 
-#: crates/nd-gui/src/app/dialogs.rs:270
-#, fuzzy
+#: crates/nd-gui/src/app/dialogs.rs:279
 msgid "Share your screen with TVs, projectors and web browsers"
-msgstr "Partilhe o seu ecrã com uma TV, projetor ou Chromecast."
+msgstr "Partilhe o seu ecrã com TVs, projetores e navegadores web"
 
 #: crates/nd-gui/src/app/dialogs.rs:119
 msgid "Sharing could not be completed"
-msgstr ""
+msgstr "Não foi possível concluir a partilha"
 
 #: crates/nd-gui/src/app/wording.rs:57 crates/nd-gui/src/app/wording.rs:205
 msgid "Sharing could not be completed. Open Details to see why."
 msgstr ""
+"Não foi possível concluir a partilha. Abra os Detalhes para ver o motivo."
 
 #: crates/nd-gui/src/app/wording.rs:29
-#, fuzzy
 msgid "Sharing failed"
-msgstr "Enviando arquivos…"
+msgstr "A partilha falhou"
 
-#: crates/nd-gui/src/app/mod.rs:672
+#: crates/nd-gui/src/app/mod.rs:677
 msgid "Sharing service not installed"
-msgstr ""
+msgstr "Serviço de partilha não instalado"
 
 #: crates/nd-gui/src/app/wording.rs:84
 msgid ""
 "Sharing with a web browser needs GStreamer's WebRTC plugins, which this "
 "system does not have."
 msgstr ""
+"Partilhar com um navegador web requer os plugins WebRTC do GStreamer, que "
+"este sistema não tem."
 
 #: crates/nd-gui/src/app/mod.rs:193
-#, fuzzy
 msgid "Show the options"
-msgstr "Mostrar a barra lateral"
+msgstr "Mostrar as opções"
 
 #: crates/nd-gui/src/pages/options.rs:255
 msgid "Smoothest, for watching"
-msgstr ""
+msgstr "O mais suave, para ver"
 
 #: crates/nd-gui/src/pages/options.rs:270
 msgid "Sound"
-msgstr ""
+msgstr "Som"
 
 #: crates/nd-gui/src/pages/options.rs:883
-#, fuzzy
 msgid "Sound settings"
-msgstr "Configurações"
+msgstr "Definições de som"
 
 #: crates/nd-gui/src/app/dialogs.rs:147
 msgid "Stop and Switch"
-msgstr ""
+msgstr "Parar e trocar"
 
 #: crates/nd-gui/src/pages/media/mod.rs:165
-#, fuzzy
 msgid "Stop and clear queue"
-msgstr "Limpar fila"
+msgstr "Parar e limpar a fila"
 
 #: crates/nd-gui/src/pages/media/mod.rs:258
 msgid "Stop sending"
 msgstr "Parar envio"
 
 #: crates/nd-gui/src/pages/share.rs:188
-#, fuzzy
 msgid "Stop sharing"
-msgstr "Parar envio"
+msgstr "Parar a partilha"
 
 #: crates/nd-gui/src/app/dialogs.rs:143
 msgid "Stop the current sharing?"
-msgstr ""
+msgstr "Parar a partilha atual?"
 
 #: crates/nd-gui/src/app/mod.rs:533 crates/nd-gui/src/app/wording.rs:26
 msgid "Stopping…"
@@ -815,11 +809,11 @@ msgstr "A parar…"
 
 #: crates/nd-gui/src/pages/mod.rs:173
 msgid "Streaming"
-msgstr "Transmitindo"
+msgstr "A transmitir"
 
 #: crates/nd-gui/src/app/wording.rs:152
 msgid "Tap or click the picture for full screen."
-msgstr ""
+msgstr "Toque ou clique na imagem para ecrã inteiro."
 
 #: crates/nd-gui/src/pages/mod.rs:147
 msgid "Test"
@@ -827,48 +821,55 @@ msgstr "Teste"
 
 #: crates/nd-gui/src/app/wording.rs:138
 msgid "That PIN is not right. Check the computer's screen."
-msgstr ""
+msgstr "Esse PIN não está correto. Verifique o ecrã do computador."
 
 #: crates/nd-gui/src/app/wording.rs:73
-#, fuzzy
 msgid ""
 "That device is no longer available. Search for devices and pick it again."
-msgstr "Esse dispositivo já não está disponível"
+msgstr ""
+"Esse dispositivo já não está disponível. Procure dispositivos e escolha-o "
+"novamente."
 
 #: crates/nd-gui/src/app/wording.rs:81
 msgid ""
 "The NDI runtime does not support this processor, so installing it again will "
 "not help."
 msgstr ""
+"O ambiente de execução do NDI não suporta este processador, por isso "
+"reinstalá-lo não resolve."
 
 #: crates/nd-gui/src/app/dialogs.rs:132
 msgid ""
 "The changes apply until BigNetScreen closes. Check that your configuration "
 "folder can be written."
 msgstr ""
+"As alterações aplicam-se até o BigNetScreen ser fechado. Verifique se a sua "
+"pasta de configuração permite escrita."
 
 #: crates/nd-gui/src/app/dialogs.rs:144
 msgid "The current sharing stops before the new one starts."
-msgstr ""
+msgstr "A partilha atual para antes de a nova começar."
 
 #: crates/nd-gui/src/pages/options.rs:254
-#, fuzzy
 msgid "The default"
-msgstr "Restaurar padrões"
+msgstr "O predefinido"
 
 #: crates/nd-gui/src/app/mod.rs:555
 msgid "The details below say what went wrong."
-msgstr ""
+msgstr "Os detalhes abaixo indicam o que correu mal."
 
 #: crates/nd-gui/src/pages/share.rs:457
 msgid "The device that answers on the next connection will be trusted"
 msgstr ""
+"O dispositivo que responder na próxima ligação será considerado fidedigno"
 
 #: crates/nd-gui/src/pages/options.rs:286
 msgid ""
 "The largest picture sent; a smaller screen is sent as it is. Many Chromecast "
 "models stay at 1080p and 30 frames per second."
 msgstr ""
+"A maior imagem enviada; um ecrã mais pequeno é enviado tal como está. Muitos "
+"modelos de Chromecast ficam pelos 1080p e 30 fotogramas por segundo."
 
 #: crates/nd-gui/src/pages/share.rs:413
 msgid ""
@@ -876,39 +877,40 @@ msgid ""
 "remembered. Do this only if you replaced or reset it and nobody else can "
 "reach this network."
 msgstr ""
+"O próximo dispositivo que responder por este recetor será considerado "
+"fidedigno e memorizado. Faça isto apenas se o substituiu ou repôs e mais "
+"ninguém tem acesso a esta rede."
 
 #: crates/nd-gui/src/pages/mod.rs:217
-#, fuzzy
 msgid "The receiver did not answer the connection check"
-msgstr "O recetor não está a responder"
+msgstr "O recetor não respondeu à verificação da ligação"
 
 #: crates/nd-gui/src/app/wording.rs:149
 msgid "The sharing has ended."
-msgstr ""
+msgstr "A partilha terminou."
 
 #: crates/nd-gui/src/pages/mod.rs:311
 msgid "The sharing service is not installed"
-msgstr ""
+msgstr "O serviço de partilha não está instalado"
 
 #: crates/nd-gui/src/pages/options.rs:271
 msgid "The sound that goes with the picture."
-msgstr ""
+msgstr "O som que acompanha a imagem."
 
 #: crates/nd-gui/src/pages/settings.rs:108
 msgid "This computer's name"
 msgstr "Nome deste computador"
 
 #: crates/nd-gui/src/pages/options.rs:490
-#, fuzzy
 msgid "This desktop cannot create an extra screen."
-msgstr ""
-"Este ambiente de trabalho não pode criar um ecrã extra (é necessário o GNOME "
-"a correr nativamente)"
+msgstr "Este ambiente de trabalho não consegue criar um ecrã adicional."
 
 #: crates/nd-gui/src/app/wording.rs:76
 msgid ""
 "This device can be found on the network, but BigNetScreen cannot share to it."
 msgstr ""
+"Este dispositivo aparece na rede, mas o BigNetScreen não consegue partilhar "
+"com ele."
 
 #: crates/nd-gui/src/app/wording.rs:89
 msgid ""
@@ -916,66 +918,71 @@ msgid ""
 "was not sent. Someone on the network may be impersonating it. If you "
 "replaced or reset the device, choose Trust again on its row."
 msgstr ""
+"Este recetor não provou ser o mesmo dispositivo utilizado anteriormente, por "
+"isso o ecrã não foi enviado. Alguém na rede pode estar a fazer-se passar por "
+"ele. Se substituiu ou repôs o dispositivo, escolha Voltar a confiar na "
+"respetiva linha."
 
 #: crates/nd-gui/src/app/wording.rs:142
 msgid "Too many attempts. Wait half a minute and try again."
-msgstr ""
+msgstr "Demasiadas tentativas. Aguarde meio minuto e tente novamente."
 
 #: crates/nd-gui/src/pages/device_row.rs:82
 #: crates/nd-gui/src/pages/share.rs:420
 msgid "Trust again"
-msgstr ""
+msgstr "Voltar a confiar"
 
 #: crates/nd-gui/src/pages/share.rs:412
 msgid "Trust this receiver again?"
-msgstr ""
+msgstr "Voltar a confiar neste recetor?"
 
 #: crates/nd-gui/src/pages/device_row.rs:97
 msgid "Trust {} again"
-msgstr ""
+msgstr "Voltar a confiar em {}"
 
 #: crates/nd-gui/src/pages/mod.rs:301
 msgid ""
 "Turn on your TV or projector and open screen mirroring, or share with a web "
 "browser."
 msgstr ""
+"Ligue a TV ou o projetor e abra o espelhamento de ecrã, ou partilhe com um "
+"navegador web."
 
 #: crates/nd-gui/src/pages/options.rs:846
 msgid "Very high (1440p)"
-msgstr "Muito alto (1440p)"
+msgstr "Muito alta (1440p)"
 
 #: crates/nd-gui/src/pages/media/mod.rs:295
 msgid "Videos"
 msgstr "Vídeos"
 
-#: crates/nd-gui/src/app/dialogs.rs:254
+#: crates/nd-gui/src/app/dialogs.rs:263
 msgid "View ndi-sdk in the AUR"
 msgstr "Ver ndi-sdk no AUR"
 
 #: crates/nd-gui/src/pages/mod.rs:171
 msgid "Waiting for the receiver…"
-msgstr "Aguardando o receptor…"
+msgstr "A aguardar o recetor…"
 
 #: crates/nd-gui/src/app/wording.rs:135
 msgid "Watch"
-msgstr ""
+msgstr "Ver"
 
 #: crates/nd-gui/src/pages/mod.rs:144 crates/nd-gui/src/pages/share.rs:281
 msgid "Web browser"
-msgstr ""
+msgstr "Navegador web"
 
 #: crates/nd-gui/src/pages/options.rs:265
 msgid "What the receiver shows. Choose before picking where to share."
-msgstr ""
+msgstr "O que o recetor mostra. Escolha antes de decidir onde partilhar."
 
 #: crates/nd-gui/src/pages/settings.rs:82
 msgid "Which kind of receiver to look for"
-msgstr "Que tipo de receptor procurar"
+msgstr "Que tipo de recetor procurar"
 
 #: crates/nd-gui/src/app/dialogs.rs:84
-#, fuzzy
 msgid "Which screen do you want to share?"
-msgstr "O que deseja partilhar?"
+msgstr "Que ecrã quer partilhar?"
 
 #: crates/nd-gui/src/pages/options.rs:44
 msgid "Whole screen"
@@ -985,18 +992,25 @@ msgstr "Ecrã inteiro"
 msgid "Width (pixels)"
 msgstr "Largura (pixels)"
 
+#: crates/nd-gui/src/app/dialogs.rs:204
+msgid "You can now publish with NDI."
+msgstr "Já pode publicar com NDI."
+
+#: crates/nd-gui/src/app/dialogs.rs:202
+msgid "You can publish with NDI as soon as the current sharing ends."
+msgstr "Poderá publicar com NDI assim que a partilha atual terminar."
+
 #: crates/nd-gui/src/pages/options.rs:277
-#, fuzzy
 msgid "Your voice, mixed into the sound that is sent."
-msgstr "Misturar sua voz no que é enviado"
+msgstr "A sua voz, misturada no som enviado."
 
 #: crates/nd-gui/src/pages/share.rs:167
 msgid "and enter the PIN"
-msgstr ""
+msgstr "e introduza o PIN"
 
 #: crates/nd-gui/src/pages/mod.rs:183
 msgid "delayed a few seconds"
-msgstr ""
+msgstr "com alguns segundos de atraso"
 
 #: crates/nd-gui/src/pages/media/mod.rs:512
 msgid "{} file selected"
@@ -1005,17 +1019,19 @@ msgstr[0] "{} ficheiro selecionado"
 msgstr[1] "{} ficheiros selecionados"
 
 #: crates/nd-gui/src/pages/mod.rs:131
-#, fuzzy
 msgid "{} receiver"
 msgid_plural "{} receivers"
-msgstr[0] "{} receptor encontrado"
-msgstr[1] "{} receptores encontrados"
+msgstr[0] "{} recetor"
+msgstr[1] "{} recetores"
 
 #: crates/nd-gui/src/app/wording.rs:17 crates/nd-gui/src/pages/share.rs:219
 msgid "{} receiver found"
 msgid_plural "{} receivers found"
-msgstr[0] "{} receptor encontrado"
-msgstr[1] "{} receptores encontrados"
+msgstr[0] "{} recetor encontrado"
+msgstr[1] "{} recetores encontrados"
+
+#~ msgid "Restart BigNetScreen to use NDI."
+#~ msgstr "Reinicie o BigNetScreen para utilizar o NDI."
 
 #, fuzzy
 #~ msgid "Before sharing"

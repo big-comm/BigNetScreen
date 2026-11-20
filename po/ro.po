@@ -25,7 +25,7 @@ msgstr ""
 
 #: crates/nd-gui/src/pages/options.rs:479
 msgid "A new screen beside yours, to use as a second monitor"
-msgstr ""
+msgstr "Un ecran nou lângă al dvs., de folosit ca al doilea monitor"
 
 #: crates/nd-gui/src/app/wording.rs:88
 msgid "A stream is already running"
@@ -35,22 +35,22 @@ msgstr "Un flux rulează deja"
 msgid "A window"
 msgstr "O fereastră"
 
-#: crates/nd-gui/src/app/mod.rs:704
+#: crates/nd-gui/src/app/mod.rs:709
 msgid "About BigNetScreen"
 msgstr "Despre BigNetScreen"
 
 #: crates/nd-gui/src/pages/media/mod.rs:121
-#, fuzzy
 msgid "Add a folder"
-msgstr "Trimiteți un folder"
+msgstr "Adaugă un folder"
 
 #: crates/nd-gui/src/pages/options.rs:533
 msgid "Adds a “BigNetScreen” output: only what you send to it is shared"
 msgstr ""
+"Adaugă o ieșire „BigNetScreen”: se partajează doar ce trimiteți către ea"
 
 #: crates/nd-gui/src/pages/settings.rs:117
 msgid "Advanced"
-msgstr ""
+msgstr "Avansat"
 
 #: crates/nd-gui/src/pages/mod.rs:145
 msgid "AirPlay"
@@ -58,17 +58,19 @@ msgstr "AirPlay"
 
 #: crates/nd-gui/src/pages/options.rs:557
 msgid "All"
-msgstr ""
+msgstr "Tot"
 
 #: crates/nd-gui/src/pages/options.rs:527
 msgid "All computer sound"
-msgstr ""
+msgstr "Tot sunetul computerului"
 
 #: crates/nd-gui/src/pages/share.rs:282
 msgid ""
 "Any phone, tablet or computer on this network opens an address and enters a "
 "PIN"
 msgstr ""
+"Orice telefon, tabletă sau computer din această rețea deschide o adresă și "
+"introduce un PIN"
 
 #: crates/nd-gui/src/pages/options.rs:215
 msgid "Audio"
@@ -107,37 +109,36 @@ msgstr "Înapoi cu 10 secunde"
 #: crates/nd-gui/src/pages/options.rs:254
 #: crates/nd-gui/src/pages/options.rs:434
 msgid "Balanced"
-msgstr ""
+msgstr "Echilibrată"
 
 #: crates/nd-gui/src/pages/mod.rs:312
 msgid ""
 "BigNetScreen finds receivers and shares through its service, bignetscreend. "
 "Reinstall BigNetScreen to restore it."
 msgstr ""
+"BigNetScreen găsește receptoarele și partajează prin serviciul său, "
+"bignetscreend. Reinstalați BigNetScreen pentru a-l restabili."
 
 #: crates/nd-gui/src/pages/options.rs:295
-#, fuzzy
 msgid ""
 "Buffering smooths uneven playback and delays everything, the pointer "
 "included. Chromecast may ignore it."
 msgstr ""
-"Bufferizează imaginea pentru ca video-ul să se redare fluid, în detrimentul "
-"întârzierii. Pe Miracast se aplică aici; pe Chromecast este o cerere pe care "
-"receptorul o poate ignora."
+"Memoria tampon netezește redarea neuniformă și întârzie totul, inclusiv "
+"cursorul. Chromecast o poate ignora."
 
 #: crates/nd-gui/src/app/dialogs.rs:101 crates/nd-gui/src/pages/settings.rs:222
 #: crates/nd-gui/src/pages/share.rs:419
 msgid "Cancel"
-msgstr ""
+msgstr "Anulează"
 
 #: crates/nd-gui/src/pages/settings.rs:165
 msgid "Changes are saved automatically"
-msgstr ""
+msgstr "Modificările se salvează automat"
 
 #: crates/nd-gui/src/pages/mod.rs:307
-#, fuzzy
 msgid "Choose Search to look once."
-msgstr "Alege dispozitivul către care să trimiți."
+msgstr "Alegeți Caută pentru o singură căutare."
 
 #: crates/nd-gui/src/pages/media/library.rs:122
 msgid "Choose a folder"
@@ -149,7 +150,7 @@ msgstr "Alege fișiere"
 
 #: crates/nd-gui/src/pages/options.rs:558
 msgid "Chosen apps"
-msgstr ""
+msgstr "Aplicații alese"
 
 #: crates/nd-gui/src/pages/mod.rs:139
 msgid "Chromecast"
@@ -160,29 +161,30 @@ msgid ""
 "Chromecast and DLNA receivers must be on the same network. For Miracast, "
 "open screen mirroring on the TV, then search again."
 msgstr ""
+"Receptoarele Chromecast și DLNA trebuie să fie în aceeași rețea. Pentru "
+"Miracast, deschideți oglindirea ecranului pe televizor, apoi căutați din nou."
 
 #: crates/nd-gui/src/pages/media/mod.rs:167
 msgid "Clear queue"
 msgstr "Golește coada"
 
-#: crates/nd-gui/src/app/dialogs.rs:61 crates/nd-gui/src/app/dialogs.rs:224
-#: crates/nd-gui/src/app/dialogs.rs:246 crates/nd-gui/src/pages/options.rs:884
+#: crates/nd-gui/src/app/dialogs.rs:61 crates/nd-gui/src/app/dialogs.rs:233
+#: crates/nd-gui/src/app/dialogs.rs:255 crates/nd-gui/src/pages/options.rs:884
 #: crates/nd-gui/src/pages/share.rs:467
 msgid "Close"
 msgstr "Închide"
 
 #: crates/nd-gui/src/app/dialogs.rs:164
 msgid "Close without saving"
-msgstr ""
+msgstr "Închide fără salvare"
 
 #: crates/nd-gui/src/app/wording.rs:37 crates/nd-gui/src/pages/mod.rs:93
 msgid "Connected"
 msgstr "Conectat"
 
 #: crates/nd-gui/src/pages/mod.rs:297
-#, fuzzy
 msgid "Connecting to the sharing service…"
-msgstr "Conectați-vă la aceeași rețea"
+msgstr "Se conectează la serviciul de partajare…"
 
 #: crates/nd-gui/src/app/mod.rs:314 crates/nd-gui/src/app/session.rs:95
 #: crates/nd-gui/src/app/wording.rs:25 crates/nd-gui/src/app/wording.rs:144
@@ -191,65 +193,65 @@ msgid "Connecting…"
 msgstr "Se conectează…"
 
 #: crates/nd-gui/src/app/dialogs.rs:62
-#, fuzzy
 msgid "Copy details"
-msgstr "Calitatea conexiunii"
+msgstr "Copiază detaliile"
 
 #: crates/nd-gui/src/pages/share.rs:162
 msgid "Copy the address"
-msgstr ""
+msgstr "Copiază adresa"
 
 #: crates/nd-gui/src/app/wording.rs:147
-#, fuzzy
 msgid "Could not connect. Make sure both devices are on the same network."
 msgstr ""
-"Pentru Chromecast, conectați ambele dispozitive la aceeași rețea Wi-Fi."
+"Nu s-a putut realiza conexiunea. Asigurați-vă că ambele dispozitive sunt în "
+"aceeași rețea."
 
 #: crates/nd-gui/src/pages/share.rs:464
 msgid "Could not forget this receiver's identity"
-msgstr ""
+msgstr "Identitatea acestui receptor nu a putut fi uitată"
 
 #: crates/nd-gui/src/app/wording.rs:63
 msgid ""
 "Could not prepare the BigNetScreen sound output. Check the Sound option and "
 "try again."
 msgstr ""
+"Ieșirea de sunet BigNetScreen nu a putut fi pregătită. Verificați opțiunea "
+"Sunet și încercați din nou."
 
 #: crates/nd-gui/src/app/dialogs.rs:131 crates/nd-gui/src/app/dialogs.rs:162
 #: crates/nd-gui/src/app/mod.rs:571 crates/nd-gui/src/app/wording.rs:68
 msgid "Could not save settings"
-msgstr ""
+msgstr "Setările nu au putut fi salvate"
 
 #: crates/nd-gui/src/pages/options.rs:850
-#, fuzzy
 msgid "Custom size"
-msgstr "Rezoluție personalizată"
+msgstr "Dimensiune personalizată"
 
 #: crates/nd-gui/src/pages/options.rs:294
 msgid "Delay"
-msgstr ""
+msgstr "Întârziere"
 
 #: crates/nd-gui/src/app/mod.rs:233 crates/nd-gui/src/app/mod.rs:243
 msgid "Details"
-msgstr ""
+msgstr "Detalii"
 
 #: crates/nd-gui/src/app/wording.rs:125
 msgid "Device discovery is unavailable. Open Details to see why."
 msgstr ""
+"Descoperirea dispozitivelor nu este disponibilă. Deschideți Detalii pentru a "
+"vedea motivul."
 
 #: crates/nd-gui/src/app/dialogs.rs:33
-#, fuzzy
 msgid "Device discovery problems"
-msgstr "Doar detectare"
+msgstr "Probleme la descoperirea dispozitivelor"
 
 #: crates/nd-gui/src/pages/share.rs:197
-#, fuzzy
 msgid "Devices nearby"
-msgstr "Dispozitive"
+msgstr "Dispozitive din apropiere"
 
 #: crates/nd-gui/src/pages/device_row.rs:158
 msgid "Did not prove it is the same device used before"
-msgstr ""
+msgstr "Nu a dovedit că este același dispozitiv folosit anterior"
 
 #: crates/nd-gui/src/pages/settings.rs:75
 msgid "Discovery and devices"
@@ -257,32 +259,36 @@ msgstr "Descoperire și dispozitive"
 
 #: crates/nd-gui/src/pages/mod.rs:97 crates/nd-gui/src/pages/mod.rs:265
 msgid "Discovery only"
-msgstr "Doar detectare"
+msgstr "Doar descoperire"
 
 #: crates/nd-gui/src/pages/settings.rs:123
 msgid ""
 "Encode on the graphics card, which is faster and uses far less processor. "
 "Turn it off if the picture arrives wrong, broken or not at all."
 msgstr ""
+"Codifică pe placa grafică, ceea ce este mai rapid și solicită mult mai puțin "
+"procesorul. Dezactivați opțiunea dacă imaginea ajunge greșit, deteriorată "
+"sau deloc."
 
 #: crates/nd-gui/src/app/wording.rs:133
 msgid "Enter the PIN shown on the computer that is sharing."
-msgstr ""
+msgstr "Introduceți PIN-ul afișat pe computerul care partajează."
 
 #: crates/nd-gui/src/pages/settings.rs:218
 msgid ""
 "Every setting returns to its default, including this computer's name and the "
 "fixed port."
 msgstr ""
+"Toate setările revin la valorile implicite, inclusiv numele acestui computer "
+"și portul fix."
 
 #: crates/nd-gui/src/pages/options.rs:471
-#, fuzzy
 msgid "Everything on your screen, as you see it"
-msgstr "Tot ce este pe ecranul dumneavoastră"
+msgstr "Tot ce este pe ecranul dvs., așa cum îl vedeți"
 
 #: crates/nd-gui/src/pages/options.rs:528
 msgid "Everything this computer plays, notifications included"
-msgstr ""
+msgstr "Tot ce redă acest computer, inclusiv notificările"
 
 #: crates/nd-gui/src/pages/options.rs:46
 msgid "Extra screen"
@@ -294,13 +300,12 @@ msgstr "Eșuat"
 
 #: crates/nd-gui/src/pages/options.rs:47 crates/nd-gui/src/pages/share.rs:250
 msgid "Files"
-msgstr ""
+msgstr "Fișiere"
 
 #: crates/nd-gui/src/pages/options.rs:255
 #: crates/nd-gui/src/pages/options.rs:435
-#, fuzzy
 msgid "Film"
-msgstr "Mod film"
+msgstr "Film"
 
 #: crates/nd-gui/src/pages/media/mod.rs:530
 msgid "Finished"
@@ -313,17 +318,19 @@ msgstr "Port fix"
 
 #: crates/nd-gui/src/pages/share.rs:301
 msgid "For OBS and other video production software on the network"
-msgstr ""
+msgstr "Pentru OBS și alte programe de producție video din rețea"
 
 #: crates/nd-gui/src/pages/options.rs:252
 msgid "For using the computer on the big screen"
-msgstr ""
+msgstr "Pentru folosirea computerului pe ecranul mare"
 
 #: crates/nd-gui/src/pages/device_row.rs:90
 msgid ""
 "Forget the device remembered for this receiver and trust the one that "
 "answers next"
 msgstr ""
+"Uitați dispozitivul memorat pentru acest receptor și acordați încredere "
+"celui care răspunde următorul"
 
 #: crates/nd-gui/src/pages/media/mod.rs:243
 #: crates/nd-gui/src/pages/media/mod.rs:727
@@ -331,9 +338,8 @@ msgid "Forward 10 seconds"
 msgstr "Înainte cu 10 secunde"
 
 #: crates/nd-gui/src/pages/options.rs:656
-#, fuzzy
 msgid "Frames per second"
-msgstr "Înainte cu 10 secunde"
+msgstr "Cadre pe secundă"
 
 #: crates/nd-gui/src/app/dialogs.rs:35
 msgid "Got it"
@@ -341,7 +347,7 @@ msgstr "Am înțeles"
 
 #: crates/nd-gui/src/pages/settings.rs:121
 msgid "Hardware acceleration"
-msgstr ""
+msgstr "Accelerare hardware"
 
 #: crates/nd-gui/src/pages/options.rs:639
 msgid "Height (pixels)"
@@ -351,11 +357,11 @@ msgstr "Înălțime (în pixeli)"
 msgid "High (1080p)"
 msgstr "Ridicat (1080p)"
 
-#: crates/nd-gui/src/app/dialogs.rs:249
+#: crates/nd-gui/src/app/dialogs.rs:258
 msgid "Install"
-msgstr "Instalați"
+msgstr "Instalează"
 
-#: crates/nd-gui/src/app/dialogs.rs:203
+#: crates/nd-gui/src/app/dialogs.rs:212
 msgid ""
 "Installation failed or authentication was cancelled. You can try again or "
 "install the library manually."
@@ -369,33 +375,33 @@ msgstr "Se instalează NDI…"
 
 #: crates/nd-gui/src/pages/media/mod.rs:539
 msgid "Item {position} of {total}"
-msgstr ""
+msgstr "Elementul {position} din {total}"
 
 #: crates/nd-gui/src/app/dialogs.rs:146
 msgid "Keep Sharing"
-msgstr ""
+msgstr "Continuă partajarea"
 
 #: crates/nd-gui/src/app/dialogs.rs:163
 msgid "Keep open"
-msgstr ""
+msgstr "Păstrează deschisă"
 
 #: crates/nd-gui/src/app/wording.rs:123
-#, fuzzy
 msgid "Local network discovery is unavailable. Check your network connection."
-msgstr "Descoperirea rețelei locale indisponibilă"
+msgstr ""
+"Descoperirea în rețeaua locală nu este disponibilă. Verificați conexiunea la "
+"rețea."
 
 #: crates/nd-gui/src/pages/settings.rs:86
 msgid "Local network only (Chromecast, DLNA, AirPlay)"
-msgstr ""
+msgstr "Doar rețeaua locală (Chromecast, DLNA, AirPlay)"
 
 #: crates/nd-gui/src/pages/settings.rs:100
 msgid "Look for receivers as soon as the app starts"
 msgstr "Caută receptoare imediat ce pornește aplicația"
 
 #: crates/nd-gui/src/pages/media/mod.rs:492
-#, fuzzy
 msgid "Looking for files…"
-msgstr "Se caută receptoare…"
+msgstr "Se caută fișiere…"
 
 #: crates/nd-gui/src/pages/mod.rs:298
 msgid "Looking for receivers…"
@@ -404,7 +410,7 @@ msgstr "Se caută receptoare…"
 #: crates/nd-gui/src/pages/options.rs:251
 #: crates/nd-gui/src/pages/options.rs:433
 msgid "Low"
-msgstr ""
+msgstr "Redusă"
 
 #: crates/nd-gui/src/pages/options.rs:849
 msgid "Low (480p)"
@@ -412,7 +418,7 @@ msgstr "Redus (480p)"
 
 #: crates/nd-gui/src/app/mod.rs:205
 msgid "Main menu"
-msgstr ""
+msgstr "Meniu principal"
 
 #: crates/nd-gui/src/pages/options.rs:845
 msgid "Maximum (2160p)"
@@ -427,9 +433,8 @@ msgid "Medium (720p)"
 msgstr "Mediu (720p)"
 
 #: crates/nd-gui/src/pages/options.rs:276
-#, fuzzy
 msgid "Microphone"
-msgstr "Volum microfon"
+msgstr "Microfon"
 
 #: crates/nd-gui/src/pages/options.rs:584
 #: crates/nd-gui/src/pages/options.rs:590
@@ -453,6 +458,8 @@ msgid ""
 "Miracast is unavailable. Check that Wi-Fi is enabled, or share with a web "
 "browser."
 msgstr ""
+"Miracast nu este disponibil. Verificați dacă Wi-Fi este activat sau "
+"partajați cu un browser web."
 
 #: crates/nd-gui/src/app/wording.rs:110
 msgid ""
@@ -472,12 +479,14 @@ msgstr "Miracast indisponibil: această placă Wi-Fi nu acceptă Wi-Fi Direct"
 
 #: crates/nd-gui/src/pages/options.rs:575
 msgid "Mix your voice into what is sent"
-msgstr "Amestecă vocea ta în ceea ce este trimis"
+msgstr "Amestecă vocea în ceea ce se trimite"
 
 #: crates/nd-gui/src/app/dialogs.rs:85
 msgid ""
 "More than one screen is connected. The receiver shows the one you choose."
 msgstr ""
+"Sunt conectate mai multe ecrane. Receptorul îl afișează pe cel pe care îl "
+"alegeți."
 
 #: crates/nd-gui/src/pages/media/mod.rs:295
 msgid "Music"
@@ -485,17 +494,17 @@ msgstr "Muzică"
 
 #: crates/nd-gui/src/pages/share.rs:300
 msgid "NDI"
-msgstr ""
+msgstr "NDI"
 
-#: crates/nd-gui/src/app/dialogs.rs:202
+#: crates/nd-gui/src/app/dialogs.rs:211
 msgid "NDI installation did not finish"
 msgstr "Instalarea NDI nu s-a încheiat"
 
-#: crates/nd-gui/src/app/dialogs.rs:196
+#: crates/nd-gui/src/app/dialogs.rs:206
 msgid "NDI installed"
 msgstr "NDI a fost instalat"
 
-#: crates/nd-gui/src/app/dialogs.rs:237
+#: crates/nd-gui/src/app/dialogs.rs:246
 msgid ""
 "NDI needs a proprietary library that is not included with BigNetScreen. "
 "Install ndi-sdk from the AUR and the required build tools? Your system will "
@@ -506,7 +515,7 @@ msgstr ""
 "construire? Sistemul va solicita autentificarea administratorului. Celelalte "
 "metode de partajare funcționează și fără această bibliotecă."
 
-#: crates/nd-gui/src/app/dialogs.rs:241
+#: crates/nd-gui/src/app/dialogs.rs:250
 msgid ""
 "NDI needs a proprietary library that is not included with BigNetScreen. "
 "Install the NDI 5 or 6 runtime for your distribution, then restart the app. "
@@ -517,21 +526,23 @@ msgstr ""
 "reporniți aplicația. Celelalte metode de partajare funcționează și fără "
 "această bibliotecă."
 
-#: crates/nd-gui/src/app/dialogs.rs:245 crates/nd-gui/src/app/wording.rs:28
+#: crates/nd-gui/src/app/dialogs.rs:254 crates/nd-gui/src/app/wording.rs:28
 msgid "NDI runtime required"
 msgstr "Este necesar mediul de execuție NDI"
 
-#: crates/nd-gui/src/app/dialogs.rs:256
+#: crates/nd-gui/src/app/dialogs.rs:265
 msgid "NDI setup"
 msgstr "Configurare NDI"
 
 #: crates/nd-gui/src/app/wording.rs:79
 msgid "NDI support could not be loaded. Reinstall BigNetScreen to restore it."
 msgstr ""
+"Suportul NDI nu a putut fi încărcat. Reinstalați BigNetScreen pentru a-l "
+"restabili."
 
 #: crates/nd-gui/src/pages/mod.rs:220
 msgid "Network response: {} ms. This is not the picture delay."
-msgstr ""
+msgstr "Răspunsul rețelei: {} ms. Aceasta nu este întârzierea imaginii."
 
 #: crates/nd-gui/src/pages/media/mod.rs:250
 #: crates/nd-gui/src/pages/media/mod.rs:728
@@ -539,40 +550,38 @@ msgid "Next file"
 msgstr "Fișierul următor"
 
 #: crates/nd-gui/src/pages/media/mod.rs:500
-#, fuzzy
 msgid "No music in {}. Use “Select files” to pick them elsewhere."
-msgstr "Nu există muzică în folderul Muzică. Folosește „Selectare fișiere”."
+msgstr ""
+"Nu există muzică în {}. Folosiți „Selectează fișiere” pentru a o alege din "
+"altă parte."
 
 #: crates/nd-gui/src/pages/media/mod.rs:498
-#, fuzzy
 msgid "No photos in {}. Use “Select files” to pick them elsewhere."
 msgstr ""
-"Nu există fotografii în folderul Imagini. Folosește „Selectare fișiere”."
+"Nu există fotografii în {}. Folosiți „Selectează fișiere” pentru a le alege "
+"din altă parte."
 
 #: crates/nd-gui/src/app/wording.rs:23 crates/nd-gui/src/pages/mod.rs:300
 msgid "No receivers found"
 msgstr "Nu s-au găsit receptoare"
 
 #: crates/nd-gui/src/pages/mod.rs:128
-#, fuzzy
 msgid "No receivers yet"
-msgstr "Nu s-au găsit receptoare"
+msgstr "Încă nu există receptoare"
 
 #: crates/nd-gui/src/pages/options.rs:524
-#, fuzzy
 msgid "No sound"
-msgstr "Niciun dispozitiv găsit"
+msgstr "Fără sunet"
 
 #: crates/nd-gui/src/pages/media/mod.rs:499
-#, fuzzy
 msgid "No videos in {}. Use “Select files” to pick them elsewhere."
 msgstr ""
-"Nu există videoclipuri în folderul Video. Folosește „Selectare fișiere”."
+"Nu există videoclipuri în {}. Folosiți „Selectează fișiere” pentru a le "
+"alege din altă parte."
 
 #: crates/nd-gui/src/pages/options.rs:710
-#, fuzzy
 msgid "Not used for files"
-msgstr "Alege fișiere"
+msgstr "Nu se aplică fișierelor"
 
 #: crates/nd-gui/src/pages/media/mod.rs:213
 msgid "Now playing"
@@ -582,59 +591,61 @@ msgstr "Redare curentă"
 #: crates/nd-gui/src/pages/options.rs:574
 #: crates/nd-gui/src/pages/options.rs:608
 msgid "Off"
-msgstr ""
+msgstr "Oprit"
 
 #: crates/nd-gui/src/pages/options.rs:575
 msgid "On"
-msgstr ""
+msgstr "Pornit"
 
 #: crates/nd-gui/src/pages/share.rs:142
 msgid "On the TV, phone or computer, open:"
-msgstr ""
+msgstr "Pe televizor, telefon sau computer, deschideți:"
 
 #: crates/nd-gui/src/pages/options.rs:532
 msgid "Only chosen applications"
-msgstr ""
+msgstr "Doar aplicațiile alese"
 
 #: crates/nd-gui/src/pages/share.rs:236
 msgid ""
 "Only receivers that play files are listed: Chromecast, DLNA televisions and "
 "Miracast."
 msgstr ""
+"Sunt afișate doar receptoarele care redau fișiere: Chromecast, televizoare "
+"DLNA și Miracast."
 
 #: crates/nd-gui/src/pages/options.rs:475
 msgid "Only the window you pick; the rest stays private"
-msgstr ""
+msgstr "Doar fereastra aleasă; restul rămâne privat"
 
 #: crates/nd-gui/src/pages/options.rs:539
 msgid "Open sound settings"
-msgstr ""
+msgstr "Deschide setările de sunet"
 
 #: crates/nd-gui/src/pages/options.rs:870
 msgid "Open your desktop's sound settings to choose the BigNetScreen output."
 msgstr ""
+"Deschideți setările de sunet ale desktopului pentru a alege ieșirea "
+"BigNetScreen."
 
 #: crates/nd-gui/src/pages/mod.rs:170
 msgid "Opening the firewall port…"
 msgstr "Se deschide portul firewall…"
 
 #: crates/nd-gui/src/pages/share.rs:265
-#, fuzzy
 msgid "Other ways to share"
-msgstr "Gata de partajare"
+msgstr "Alte moduri de partajare"
 
 #: crates/nd-gui/src/pages/media/mod.rs:236
 msgid "Pause"
-msgstr "Pauzează"
+msgstr "Pauză"
 
 #: crates/nd-gui/src/pages/media/mod.rs:295
 msgid "Photos"
 msgstr "Fotografii"
 
 #: crates/nd-gui/src/pages/options.rs:483
-#, fuzzy
 msgid "Photos, videos and music, played by the receiver"
-msgstr "Fotografii, videoclipuri și muzică"
+msgstr "Fotografii, videoclipuri și muzică, redate de receptor"
 
 #: crates/nd-gui/src/pages/settings.rs:79
 msgid "Preferred protocol"
@@ -650,33 +661,27 @@ msgstr "Publică prin NDI"
 
 #: crates/nd-gui/src/pages/options.rs:285
 msgid "Quality"
-msgstr ""
+msgstr "Calitate"
 
 #: crates/nd-gui/src/pages/media/mod.rs:157
 msgid "Queue"
 msgstr "Coadă"
 
-#: crates/nd-gui/src/app/mod.rs:675 crates/nd-gui/src/pages/mod.rs:309
+#: crates/nd-gui/src/app/mod.rs:680 crates/nd-gui/src/pages/mod.rs:309
 msgid "Reconnecting to the sharing service…"
-msgstr ""
+msgstr "Se reconectează la serviciul de partajare…"
 
 #: crates/nd-gui/src/pages/media/queue.rs:79
 msgid "Remove from queue"
 msgstr "Elimină din coadă"
 
-#: crates/nd-gui/src/app/dialogs.rs:197
-msgid "Restart BigNetScreen to use NDI."
-msgstr "Reporniți BigNetScreen pentru a utiliza NDI."
-
 #: crates/nd-gui/src/pages/settings.rs:223
-#, fuzzy
 msgid "Restore"
-msgstr "Restabilește valorile implicite"
+msgstr "Restabilește"
 
 #: crates/nd-gui/src/pages/settings.rs:217
-#, fuzzy
 msgid "Restore default settings?"
-msgstr "Restabilește valorile implicite"
+msgstr "Restabiliți setările implicite?"
 
 #: crates/nd-gui/src/pages/settings.rs:175
 msgid "Restore defaults"
@@ -688,14 +693,12 @@ msgid "Resume"
 msgstr "Reia"
 
 #: crates/nd-gui/src/app/mod.rs:217
-#, fuzzy
 msgid "Search"
-msgstr "Se caută…"
+msgstr "Caută"
 
 #: crates/nd-gui/src/app/mod.rs:213
-#, fuzzy
 msgid "Search for devices again (F5)"
-msgstr "Trimiteți către dispozitiv"
+msgstr "Caută din nou dispozitive (F5)"
 
 #: crates/nd-gui/src/app/mod.rs:541 crates/nd-gui/src/app/wording.rs:16
 msgid "Searching…"
@@ -703,116 +706,112 @@ msgstr "Se caută…"
 
 #: crates/nd-gui/src/pages/media/mod.rs:112
 msgid "Select files"
-msgstr "Selectați fișiere"
+msgstr "Selectează fișiere"
 
 #: crates/nd-gui/src/pages/share.rs:483
-#, fuzzy
 msgid "Select files below first"
-msgstr "Selectați fișiere"
+msgstr "Mai întâi selectați fișiere mai jos"
 
 #: crates/nd-gui/src/pages/media/mod.rs:509
 msgid "Select files, then choose Share on a device above."
 msgstr ""
+"Selectați fișiere, apoi alegeți Partajează pe un dispozitiv de mai sus."
 
 #: crates/nd-gui/src/pages/media/library.rs:56
-#, fuzzy
 msgid "Select up to {} file at a time."
 msgid_plural "Select up to {} files at a time."
-msgstr[0] "Selectează până la 1000 de fișiere odată."
-msgstr[1] "Selectează până la 1000 de fișiere odată."
-msgstr[2] "Selectează până la 1000 de fișiere odată."
+msgstr[0] "Selectați cel mult {} fișier odată."
+msgstr[1] "Selectați cel mult {} fișiere odată."
+msgstr[2] "Selectați cel mult {} de fișiere odată."
 
 #: crates/nd-gui/src/app/wording.rs:27
 msgid "Sending files…"
-msgstr "Se trimit fișiere..."
+msgstr "Se trimit fișiere…"
 
 #: crates/nd-gui/src/app/dialogs.rs:121 crates/nd-gui/src/app/mod.rs:485
-#: crates/nd-gui/src/app/mod.rs:703
+#: crates/nd-gui/src/app/mod.rs:708
 msgid "Settings"
 msgstr "Setări"
 
 #: crates/nd-gui/src/pages/device_row.rs:83
 #: crates/nd-gui/src/pages/options.rs:264 crates/nd-gui/src/pages/share.rs:293
 #: crates/nd-gui/src/pages/share.rs:312
-#, fuzzy
 msgid "Share"
-msgstr "Partajați media"
+msgstr "Partajează"
 
 #: crates/nd-gui/src/pages/device_row.rs:98
 msgid "Share to {}"
-msgstr ""
+msgstr "Partajează cu {}"
 
 #: crates/nd-gui/src/pages/share.rs:294
 msgid "Share with a web browser"
-msgstr ""
+msgstr "Partajează cu un browser web"
 
-#: crates/nd-gui/src/app/dialogs.rs:270
-#, fuzzy
+#: crates/nd-gui/src/app/dialogs.rs:279
 msgid "Share your screen with TVs, projectors and web browsers"
-msgstr "Partajează-ți ecranul cu un televizor, proiector sau Chromecast."
+msgstr "Partajați ecranul cu televizoare, proiectoare și browsere web"
 
 #: crates/nd-gui/src/app/dialogs.rs:119
 msgid "Sharing could not be completed"
-msgstr ""
+msgstr "Partajarea nu a putut fi finalizată"
 
 #: crates/nd-gui/src/app/wording.rs:57 crates/nd-gui/src/app/wording.rs:205
 msgid "Sharing could not be completed. Open Details to see why."
 msgstr ""
+"Partajarea nu a putut fi finalizată. Deschideți Detalii pentru a vedea "
+"motivul."
 
 #: crates/nd-gui/src/app/wording.rs:29
-#, fuzzy
 msgid "Sharing failed"
-msgstr "Se trimit fișiere..."
+msgstr "Partajarea a eșuat"
 
-#: crates/nd-gui/src/app/mod.rs:672
+#: crates/nd-gui/src/app/mod.rs:677
 msgid "Sharing service not installed"
-msgstr ""
+msgstr "Serviciul de partajare nu este instalat"
 
 #: crates/nd-gui/src/app/wording.rs:84
 msgid ""
 "Sharing with a web browser needs GStreamer's WebRTC plugins, which this "
 "system does not have."
 msgstr ""
+"Partajarea cu un browser web necesită pluginurile WebRTC ale GStreamer, care "
+"lipsesc din acest sistem."
 
 #: crates/nd-gui/src/app/mod.rs:193
-#, fuzzy
 msgid "Show the options"
-msgstr "Arată bara laterală"
+msgstr "Arată opțiunile"
 
 #: crates/nd-gui/src/pages/options.rs:255
 msgid "Smoothest, for watching"
-msgstr ""
+msgstr "Cea mai fluidă, pentru vizionare"
 
 #: crates/nd-gui/src/pages/options.rs:270
 msgid "Sound"
-msgstr ""
+msgstr "Sunet"
 
 #: crates/nd-gui/src/pages/options.rs:883
-#, fuzzy
 msgid "Sound settings"
-msgstr "Setări"
+msgstr "Setări de sunet"
 
 #: crates/nd-gui/src/app/dialogs.rs:147
 msgid "Stop and Switch"
-msgstr ""
+msgstr "Oprește și comută"
 
 #: crates/nd-gui/src/pages/media/mod.rs:165
-#, fuzzy
 msgid "Stop and clear queue"
-msgstr "Golește coada"
+msgstr "Oprește și golește coada"
 
 #: crates/nd-gui/src/pages/media/mod.rs:258
 msgid "Stop sending"
 msgstr "Oprește trimiterea"
 
 #: crates/nd-gui/src/pages/share.rs:188
-#, fuzzy
 msgid "Stop sharing"
-msgstr "Oprește trimiterea"
+msgstr "Oprește partajarea"
 
 #: crates/nd-gui/src/app/dialogs.rs:143
 msgid "Stop the current sharing?"
-msgstr ""
+msgstr "Opriți partajarea curentă?"
 
 #: crates/nd-gui/src/app/mod.rs:533 crates/nd-gui/src/app/wording.rs:26
 msgid "Stopping…"
@@ -824,7 +823,7 @@ msgstr "Transmisie în flux"
 
 #: crates/nd-gui/src/app/wording.rs:152
 msgid "Tap or click the picture for full screen."
-msgstr ""
+msgstr "Atingeți sau faceți clic pe imagine pentru ecran complet."
 
 #: crates/nd-gui/src/pages/mod.rs:147
 msgid "Test"
@@ -832,48 +831,56 @@ msgstr "Test"
 
 #: crates/nd-gui/src/app/wording.rs:138
 msgid "That PIN is not right. Check the computer's screen."
-msgstr ""
+msgstr "PIN-ul nu este corect. Verificați ecranul computerului."
 
 #: crates/nd-gui/src/app/wording.rs:73
-#, fuzzy
 msgid ""
 "That device is no longer available. Search for devices and pick it again."
-msgstr "Dispozitivul respectiv nu mai este disponibil"
+msgstr ""
+"Dispozitivul nu mai este disponibil. Căutați dispozitive și alegeți-l din "
+"nou."
 
 #: crates/nd-gui/src/app/wording.rs:81
 msgid ""
 "The NDI runtime does not support this processor, so installing it again will "
 "not help."
 msgstr ""
+"Mediul de execuție NDI nu acceptă acest procesor, așa că reinstalarea nu va "
+"ajuta."
 
 #: crates/nd-gui/src/app/dialogs.rs:132
 msgid ""
 "The changes apply until BigNetScreen closes. Check that your configuration "
 "folder can be written."
 msgstr ""
+"Modificările se aplică până la închiderea BigNetScreen. Verificați dacă "
+"folderul de configurare permite scrierea."
 
 #: crates/nd-gui/src/app/dialogs.rs:144
 msgid "The current sharing stops before the new one starts."
-msgstr ""
+msgstr "Partajarea curentă se oprește înainte să înceapă cea nouă."
 
 #: crates/nd-gui/src/pages/options.rs:254
-#, fuzzy
 msgid "The default"
-msgstr "Restabilește valorile implicite"
+msgstr "Implicită"
 
 #: crates/nd-gui/src/app/mod.rs:555
 msgid "The details below say what went wrong."
-msgstr ""
+msgstr "Detaliile de mai jos arată ce nu a funcționat."
 
 #: crates/nd-gui/src/pages/share.rs:457
 msgid "The device that answers on the next connection will be trusted"
 msgstr ""
+"Dispozitivul care răspunde la următoarea conexiune va fi considerat de "
+"încredere"
 
 #: crates/nd-gui/src/pages/options.rs:286
 msgid ""
 "The largest picture sent; a smaller screen is sent as it is. Many Chromecast "
 "models stay at 1080p and 30 frames per second."
 msgstr ""
+"Cea mai mare imagine trimisă; un ecran mai mic este trimis așa cum este. "
+"Multe modele Chromecast se limitează la 1080p și 30 de cadre pe secundă."
 
 #: crates/nd-gui/src/pages/share.rs:413
 msgid ""
@@ -881,39 +888,40 @@ msgid ""
 "remembered. Do this only if you replaced or reset it and nobody else can "
 "reach this network."
 msgstr ""
+"Următorul dispozitiv care răspunde pentru acest receptor va fi considerat de "
+"încredere și memorat. Faceți acest lucru doar dacă l-ați înlocuit sau "
+"resetat și nimeni altcineva nu are acces la această rețea."
 
 #: crates/nd-gui/src/pages/mod.rs:217
-#, fuzzy
 msgid "The receiver did not answer the connection check"
-msgstr "Receptorul nu răspunde"
+msgstr "Receptorul nu a răspuns la verificarea conexiunii"
 
 #: crates/nd-gui/src/app/wording.rs:149
 msgid "The sharing has ended."
-msgstr ""
+msgstr "Partajarea s-a încheiat."
 
 #: crates/nd-gui/src/pages/mod.rs:311
 msgid "The sharing service is not installed"
-msgstr ""
+msgstr "Serviciul de partajare nu este instalat"
 
 #: crates/nd-gui/src/pages/options.rs:271
 msgid "The sound that goes with the picture."
-msgstr ""
+msgstr "Sunetul care însoțește imaginea."
 
 #: crates/nd-gui/src/pages/settings.rs:108
 msgid "This computer's name"
 msgstr "Numele acestui computer"
 
 #: crates/nd-gui/src/pages/options.rs:490
-#, fuzzy
 msgid "This desktop cannot create an extra screen."
-msgstr ""
-"Acest desktop nu poate crea un ecran suplimentar (necesită GNOME rulând "
-"nativ)"
+msgstr "Acest desktop nu poate crea un ecran suplimentar."
 
 #: crates/nd-gui/src/app/wording.rs:76
 msgid ""
 "This device can be found on the network, but BigNetScreen cannot share to it."
 msgstr ""
+"Acest dispozitiv este vizibil în rețea, dar BigNetScreen nu poate partaja "
+"către el."
 
 #: crates/nd-gui/src/app/wording.rs:89
 msgid ""
@@ -921,29 +929,36 @@ msgid ""
 "was not sent. Someone on the network may be impersonating it. If you "
 "replaced or reset the device, choose Trust again on its row."
 msgstr ""
+"Acest receptor nu a dovedit că este același dispozitiv folosit anterior, așa "
+"că ecranul nu a fost trimis. Este posibil ca cineva din rețea să se dea "
+"drept el. Dacă ați înlocuit sau resetat dispozitivul, alegeți Acordă din nou "
+"încredere pe rândul său."
 
 #: crates/nd-gui/src/app/wording.rs:142
 msgid "Too many attempts. Wait half a minute and try again."
 msgstr ""
+"Prea multe încercări. Așteptați jumătate de minut și încercați din nou."
 
 #: crates/nd-gui/src/pages/device_row.rs:82
 #: crates/nd-gui/src/pages/share.rs:420
 msgid "Trust again"
-msgstr ""
+msgstr "Acordă din nou încredere"
 
 #: crates/nd-gui/src/pages/share.rs:412
 msgid "Trust this receiver again?"
-msgstr ""
+msgstr "Acordați din nou încredere acestui receptor?"
 
 #: crates/nd-gui/src/pages/device_row.rs:97
 msgid "Trust {} again"
-msgstr ""
+msgstr "Acordă din nou încredere receptorului {}"
 
 #: crates/nd-gui/src/pages/mod.rs:301
 msgid ""
 "Turn on your TV or projector and open screen mirroring, or share with a web "
 "browser."
 msgstr ""
+"Porniți televizorul sau proiectorul și deschideți oglindirea ecranului sau "
+"partajați cu un browser web."
 
 #: crates/nd-gui/src/pages/options.rs:846
 msgid "Very high (1440p)"
@@ -953,9 +968,9 @@ msgstr "Foarte ridicat (1440p)"
 msgid "Videos"
 msgstr "Videoclipuri"
 
-#: crates/nd-gui/src/app/dialogs.rs:254
+#: crates/nd-gui/src/app/dialogs.rs:263
 msgid "View ndi-sdk in the AUR"
-msgstr "Vizualizați ndi-sdk în AUR"
+msgstr "Vizualizează ndi-sdk în AUR"
 
 #: crates/nd-gui/src/pages/mod.rs:171
 msgid "Waiting for the receiver…"
@@ -963,24 +978,23 @@ msgstr "Se așteaptă receptorul…"
 
 #: crates/nd-gui/src/app/wording.rs:135
 msgid "Watch"
-msgstr ""
+msgstr "Vizionează"
 
 #: crates/nd-gui/src/pages/mod.rs:144 crates/nd-gui/src/pages/share.rs:281
 msgid "Web browser"
-msgstr ""
+msgstr "Browser web"
 
 #: crates/nd-gui/src/pages/options.rs:265
 msgid "What the receiver shows. Choose before picking where to share."
-msgstr ""
+msgstr "Ce afișează receptorul. Alegeți înainte de a decide unde partajați."
 
 #: crates/nd-gui/src/pages/settings.rs:82
 msgid "Which kind of receiver to look for"
 msgstr "Ce tip de receptor să caute"
 
 #: crates/nd-gui/src/app/dialogs.rs:84
-#, fuzzy
 msgid "Which screen do you want to share?"
-msgstr "Ce doriți să partajați?"
+msgstr "Ce ecran doriți să partajați?"
 
 #: crates/nd-gui/src/pages/options.rs:44
 msgid "Whole screen"
@@ -990,18 +1004,25 @@ msgstr "Ecran întreg"
 msgid "Width (pixels)"
 msgstr "Lățime (în pixeli)"
 
+#: crates/nd-gui/src/app/dialogs.rs:204
+msgid "You can now publish with NDI."
+msgstr "Acum puteți publica prin NDI."
+
+#: crates/nd-gui/src/app/dialogs.rs:202
+msgid "You can publish with NDI as soon as the current sharing ends."
+msgstr "Veți putea publica prin NDI imediat ce se încheie partajarea curentă."
+
 #: crates/nd-gui/src/pages/options.rs:277
-#, fuzzy
 msgid "Your voice, mixed into the sound that is sent."
-msgstr "Amestecă vocea ta în ceea ce este trimis"
+msgstr "Vocea dvs., mixată în sunetul trimis."
 
 #: crates/nd-gui/src/pages/share.rs:167
 msgid "and enter the PIN"
-msgstr ""
+msgstr "și introduceți PIN-ul"
 
 #: crates/nd-gui/src/pages/mod.rs:183
 msgid "delayed a few seconds"
-msgstr ""
+msgstr "cu câteva secunde de întârziere"
 
 #: crates/nd-gui/src/pages/media/mod.rs:512
 msgid "{} file selected"
@@ -1011,12 +1032,11 @@ msgstr[1] "{} fișiere selectate"
 msgstr[2] "{} de fișiere selectate"
 
 #: crates/nd-gui/src/pages/mod.rs:131
-#, fuzzy
 msgid "{} receiver"
 msgid_plural "{} receivers"
-msgstr[0] "{} receptor găsit"
-msgstr[1] "{} receptoare găsite"
-msgstr[2] "{} de receptoare găsite"
+msgstr[0] "{} receptor"
+msgstr[1] "{} receptoare"
+msgstr[2] "{} de receptoare"
 
 #: crates/nd-gui/src/app/wording.rs:17 crates/nd-gui/src/pages/share.rs:219
 msgid "{} receiver found"
@@ -1024,6 +1044,9 @@ msgid_plural "{} receivers found"
 msgstr[0] "{} receptor găsit"
 msgstr[1] "{} receptoare găsite"
 msgstr[2] "{} de receptoare găsite"
+
+#~ msgid "Restart BigNetScreen to use NDI."
+#~ msgstr "Reporniți BigNetScreen pentru a utiliza NDI."
 
 #, fuzzy
 #~ msgid "Before sharing"
