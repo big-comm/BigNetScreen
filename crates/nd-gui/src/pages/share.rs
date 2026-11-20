@@ -398,7 +398,7 @@ impl Component for SharePage {
                 sender.output(ShareOutput::Stop).ok();
             }
             ShareMsg::TrustAgain(id) => {
-                let dialog = adw::AlertDialog::new(
+                let dialog = big_gtk_kit::alert::Alert::new(
                     Some(&tr!("Trust this receiver again?")),
                     Some(&tr!(
                         "The next device that answers for this receiver will be trusted and \
@@ -450,7 +450,7 @@ impl Component for SharePage {
             }
             Err(err) => {
                 tracing::warn!(%err, "could not forget the receiver's identity");
-                let dialog = adw::AlertDialog::new(
+                let dialog = big_gtk_kit::alert::Alert::new(
                     Some(&tr!("Could not forget this receiver's identity")),
                     Some(&err),
                 );

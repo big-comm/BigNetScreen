@@ -21,6 +21,8 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Duration;
 
+use big_gtk_kit::alert::Alert;
+use big_gtk_kit::dialog::{Dialog, WeakDialog};
 use relm4::adw::{self, prelude::*};
 use relm4::gtk;
 use relm4::prelude::*;
@@ -47,8 +49,10 @@ pub struct AppModel {
     share_page: Controller<SharePage>,
     media: Controller<MediaPage>,
     settings_page: Controller<SettingsPage>,
-    /// Holds the settings page; kept to be presented again.
-    settings_dialog: adw::Dialog,
+    /// Holds the settings page; each opening puts it in a dialog.
+    settings_view: adw::ToolbarView,
+    /// The open settings dialog, presented again rather than built twice.
+    settings_dialog: Option<WeakDialog>,
 
     /// What is shared, as chosen in the sidebar.
     share: Share,
@@ -74,7 +78,7 @@ pub struct AppModel {
     /// choice, kept while files are chosen.
     source_type: SourceType,
     ndi_installing: Rc<Cell<bool>>,
-    ndi_install_dialog: Option<adw::AlertDialog>,
+    ndi_install_dialog: Option<Alert>,
     /// Lets the next close request through; set once nothing is left to save.
     allow_close: Rc<Cell<bool>>,
 }
@@ -283,11 +287,6 @@ impl Component for AppModel {
         let settings_view = adw::ToolbarView::new();
         settings_view.add_top_bar(&adw::HeaderBar::new());
         settings_view.set_content(Some(settings_page.widget()));
-        let settings_dialog = adw::Dialog::builder()
-            .title(tr!("Settings"))
-            .content_width(560)
-            .child(&settings_view)
-            .build();
 
         let model = AppModel {
             failure: None,
@@ -298,7 +297,8 @@ impl Component for AppModel {
             share_page,
             media,
             settings_page,
-            settings_dialog,
+            settings_view,
+            settings_dialog: None,
             share: Share::Screen,
             files_chosen: false,
             service: None,
@@ -470,7 +470,21 @@ impl Component for AppModel {
             AppMsg::OptionsChanged(settings) => {
                 self.settings_page.emit(SettingsMsg::Replace(settings));
             }
-            AppMsg::ShowSettings => self.settings_dialog.present(Some(root)),
+            AppMsg::ShowSettings => {
+                let dialog = self
+                    .settings_dialog
+                    .as_ref()
+                    .and_then(WeakDialog::upgrade)
+                    .unwrap_or_else(|| {
+                        Dialog::builder()
+                            .title(tr!("Settings"))
+                            .content_width(560)
+                            .child(&self.settings_view)
+                            .build()
+                    });
+                self.settings_dialog = Some(dialog.downgrade());
+                dialog.present(Some(root));
+            }
             // The service checks the plugins and refuses with a reason the
             // status line explains.
             AppMsg::PublishNdi => {
