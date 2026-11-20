@@ -34,7 +34,7 @@ msgstr "En strøm kjører allerede"
 msgid "A window"
 msgstr "Et vindu"
 
-#: crates/nd-gui/src/app/mod.rs:704
+#: crates/nd-gui/src/app/mod.rs:709
 msgid "About BigNetScreen"
 msgstr "Om BigNetScreen"
 
@@ -165,8 +165,8 @@ msgstr ""
 msgid "Clear queue"
 msgstr "Tøm køen"
 
-#: crates/nd-gui/src/app/dialogs.rs:61 crates/nd-gui/src/app/dialogs.rs:224
-#: crates/nd-gui/src/app/dialogs.rs:246 crates/nd-gui/src/pages/options.rs:884
+#: crates/nd-gui/src/app/dialogs.rs:61 crates/nd-gui/src/app/dialogs.rs:233
+#: crates/nd-gui/src/app/dialogs.rs:255 crates/nd-gui/src/pages/options.rs:884
 #: crates/nd-gui/src/pages/share.rs:467
 msgid "Close"
 msgstr "Lukk"
@@ -350,11 +350,11 @@ msgstr "Høyde (piksler)"
 msgid "High (1080p)"
 msgstr "Høy (1080p)"
 
-#: crates/nd-gui/src/app/dialogs.rs:249
+#: crates/nd-gui/src/app/dialogs.rs:258
 msgid "Install"
 msgstr "Installer"
 
-#: crates/nd-gui/src/app/dialogs.rs:203
+#: crates/nd-gui/src/app/dialogs.rs:212
 msgid ""
 "Installation failed or authentication was cancelled. You can try again or "
 "install the library manually."
@@ -486,15 +486,15 @@ msgstr "Musikk"
 msgid "NDI"
 msgstr "NDI"
 
-#: crates/nd-gui/src/app/dialogs.rs:202
+#: crates/nd-gui/src/app/dialogs.rs:211
 msgid "NDI installation did not finish"
 msgstr "NDI-installasjonen ble ikke fullført"
 
-#: crates/nd-gui/src/app/dialogs.rs:196
+#: crates/nd-gui/src/app/dialogs.rs:206
 msgid "NDI installed"
 msgstr "NDI er installert"
 
-#: crates/nd-gui/src/app/dialogs.rs:237
+#: crates/nd-gui/src/app/dialogs.rs:246
 msgid ""
 "NDI needs a proprietary library that is not included with BigNetScreen. "
 "Install ndi-sdk from the AUR and the required build tools? Your system will "
@@ -505,7 +505,7 @@ msgstr ""
 "administratorautentisering. Andre delingsmetoder fungerer også uten dette "
 "biblioteket."
 
-#: crates/nd-gui/src/app/dialogs.rs:241
+#: crates/nd-gui/src/app/dialogs.rs:250
 msgid ""
 "NDI needs a proprietary library that is not included with BigNetScreen. "
 "Install the NDI 5 or 6 runtime for your distribution, then restart the app. "
@@ -516,11 +516,11 @@ msgstr ""
 "deretter appen på nytt. Andre delingsmetoder fungerer også uten dette "
 "biblioteket."
 
-#: crates/nd-gui/src/app/dialogs.rs:245 crates/nd-gui/src/app/wording.rs:28
+#: crates/nd-gui/src/app/dialogs.rs:254 crates/nd-gui/src/app/wording.rs:28
 msgid "NDI runtime required"
 msgstr "NDI-kjøretidsmiljø kreves"
 
-#: crates/nd-gui/src/app/dialogs.rs:256
+#: crates/nd-gui/src/app/dialogs.rs:265
 msgid "NDI setup"
 msgstr "NDI-oppsett"
 
@@ -650,17 +650,13 @@ msgstr "Kvalitet"
 msgid "Queue"
 msgstr "Kø"
 
-#: crates/nd-gui/src/app/mod.rs:675 crates/nd-gui/src/pages/mod.rs:309
+#: crates/nd-gui/src/app/mod.rs:680 crates/nd-gui/src/pages/mod.rs:309
 msgid "Reconnecting to the sharing service…"
 msgstr "Kobler til delingstjenesten på nytt…"
 
 #: crates/nd-gui/src/pages/media/queue.rs:79
 msgid "Remove from queue"
 msgstr "Fjern fra køen"
-
-#: crates/nd-gui/src/app/dialogs.rs:197
-msgid "Restart BigNetScreen to use NDI."
-msgstr "Start BigNetScreen på nytt for å bruke NDI."
 
 #: crates/nd-gui/src/pages/settings.rs:223
 msgid "Restore"
@@ -714,7 +710,7 @@ msgid "Sending files…"
 msgstr "Sender filer…"
 
 #: crates/nd-gui/src/app/dialogs.rs:121 crates/nd-gui/src/app/mod.rs:485
-#: crates/nd-gui/src/app/mod.rs:703
+#: crates/nd-gui/src/app/mod.rs:708
 msgid "Settings"
 msgstr "Innstillinger"
 
@@ -732,7 +728,7 @@ msgstr "Del med {}"
 msgid "Share with a web browser"
 msgstr "Del med en nettleser"
 
-#: crates/nd-gui/src/app/dialogs.rs:270
+#: crates/nd-gui/src/app/dialogs.rs:279
 msgid "Share your screen with TVs, projectors and web browsers"
 msgstr "Del skjermen din med TV-er, projektorer og nettlesere"
 
@@ -748,7 +744,7 @@ msgstr "Delingen kunne ikke fullføres. Åpne «Detaljer» for å se hvorfor."
 msgid "Sharing failed"
 msgstr "Delingen mislyktes"
 
-#: crates/nd-gui/src/app/mod.rs:672
+#: crates/nd-gui/src/app/mod.rs:677
 msgid "Sharing service not installed"
 msgstr "Delingstjenesten er ikke installert"
 
@@ -948,7 +944,7 @@ msgstr "Veldig høy (1440p)"
 msgid "Videos"
 msgstr "Videoer"
 
-#: crates/nd-gui/src/app/dialogs.rs:254
+#: crates/nd-gui/src/app/dialogs.rs:263
 msgid "View ndi-sdk in the AUR"
 msgstr "Vis ndi-sdk i AUR"
 
@@ -984,6 +980,14 @@ msgstr "Hele skjermen"
 msgid "Width (pixels)"
 msgstr "Bredde (piksler)"
 
+#: crates/nd-gui/src/app/dialogs.rs:204
+msgid "You can now publish with NDI."
+msgstr "Du kan nå publisere med NDI."
+
+#: crates/nd-gui/src/app/dialogs.rs:202
+msgid "You can publish with NDI as soon as the current sharing ends."
+msgstr "Du kan publisere med NDI så snart den pågående delingen avsluttes."
+
 #: crates/nd-gui/src/pages/options.rs:277
 msgid "Your voice, mixed into the sound that is sent."
 msgstr "Stemmen din, blandet inn i lyden som sendes."
@@ -1013,6 +1017,9 @@ msgid "{} receiver found"
 msgid_plural "{} receivers found"
 msgstr[0] "{} mottaker funnet"
 msgstr[1] "{} mottakere funnet"
+
+#~ msgid "Restart BigNetScreen to use NDI."
+#~ msgstr "Start BigNetScreen på nytt for å bruke NDI."
 
 #, fuzzy
 #~ msgid "Before sharing"

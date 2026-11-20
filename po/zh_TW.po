@@ -34,7 +34,7 @@ msgstr "已有串流正在執行"
 msgid "A window"
 msgstr "單一視窗"
 
-#: crates/nd-gui/src/app/mod.rs:704
+#: crates/nd-gui/src/app/mod.rs:709
 msgid "About BigNetScreen"
 msgstr "關於 BigNetScreen"
 
@@ -163,8 +163,8 @@ msgstr ""
 msgid "Clear queue"
 msgstr "清除佇列"
 
-#: crates/nd-gui/src/app/dialogs.rs:61 crates/nd-gui/src/app/dialogs.rs:224
-#: crates/nd-gui/src/app/dialogs.rs:246 crates/nd-gui/src/pages/options.rs:884
+#: crates/nd-gui/src/app/dialogs.rs:61 crates/nd-gui/src/app/dialogs.rs:233
+#: crates/nd-gui/src/app/dialogs.rs:255 crates/nd-gui/src/pages/options.rs:884
 #: crates/nd-gui/src/pages/share.rs:467
 msgid "Close"
 msgstr "關閉"
@@ -341,11 +341,11 @@ msgstr "高度（像素）"
 msgid "High (1080p)"
 msgstr "高（1080p）"
 
-#: crates/nd-gui/src/app/dialogs.rs:249
+#: crates/nd-gui/src/app/dialogs.rs:258
 msgid "Install"
 msgstr "安裝"
 
-#: crates/nd-gui/src/app/dialogs.rs:203
+#: crates/nd-gui/src/app/dialogs.rs:212
 msgid ""
 "Installation failed or authentication was cancelled. You can try again or "
 "install the library manually."
@@ -468,15 +468,15 @@ msgstr "音樂"
 msgid "NDI"
 msgstr "NDI"
 
-#: crates/nd-gui/src/app/dialogs.rs:202
+#: crates/nd-gui/src/app/dialogs.rs:211
 msgid "NDI installation did not finish"
 msgstr "NDI 安裝未完成"
 
-#: crates/nd-gui/src/app/dialogs.rs:196
+#: crates/nd-gui/src/app/dialogs.rs:206
 msgid "NDI installed"
 msgstr "已安裝 NDI"
 
-#: crates/nd-gui/src/app/dialogs.rs:237
+#: crates/nd-gui/src/app/dialogs.rs:246
 msgid ""
 "NDI needs a proprietary library that is not included with BigNetScreen. "
 "Install ndi-sdk from the AUR and the required build tools? Your system will "
@@ -485,7 +485,7 @@ msgstr ""
 "NDI 需要一個 BigNetScreen 未附帶的專有函式庫。要從 AUR 安裝 ndi-sdk 及所需的"
 "建置工具嗎？系統會要求管理員身分驗證。其他分享方式不需要此函式庫也能使用。"
 
-#: crates/nd-gui/src/app/dialogs.rs:241
+#: crates/nd-gui/src/app/dialogs.rs:250
 msgid ""
 "NDI needs a proprietary library that is not included with BigNetScreen. "
 "Install the NDI 5 or 6 runtime for your distribution, then restart the app. "
@@ -494,11 +494,11 @@ msgstr ""
 "NDI 需要一個 BigNetScreen 未附帶的專有函式庫。請為您的發行版安裝 NDI 5 或 6 "
 "執行階段，然後重新啟動應用程式。其他分享方式不需要此函式庫也能使用。"
 
-#: crates/nd-gui/src/app/dialogs.rs:245 crates/nd-gui/src/app/wording.rs:28
+#: crates/nd-gui/src/app/dialogs.rs:254 crates/nd-gui/src/app/wording.rs:28
 msgid "NDI runtime required"
 msgstr "需要 NDI 執行階段"
 
-#: crates/nd-gui/src/app/dialogs.rs:256
+#: crates/nd-gui/src/app/dialogs.rs:265
 msgid "NDI setup"
 msgstr "NDI 設定"
 
@@ -623,17 +623,13 @@ msgstr "畫質"
 msgid "Queue"
 msgstr "佇列"
 
-#: crates/nd-gui/src/app/mod.rs:675 crates/nd-gui/src/pages/mod.rs:309
+#: crates/nd-gui/src/app/mod.rs:680 crates/nd-gui/src/pages/mod.rs:309
 msgid "Reconnecting to the sharing service…"
 msgstr "正在重新連線至分享服務…"
 
 #: crates/nd-gui/src/pages/media/queue.rs:79
 msgid "Remove from queue"
 msgstr "從佇列中移除"
-
-#: crates/nd-gui/src/app/dialogs.rs:197
-msgid "Restart BigNetScreen to use NDI."
-msgstr "請重新啟動 BigNetScreen 以使用 NDI。"
 
 #: crates/nd-gui/src/pages/settings.rs:223
 msgid "Restore"
@@ -686,7 +682,7 @@ msgid "Sending files…"
 msgstr "正在傳送檔案…"
 
 #: crates/nd-gui/src/app/dialogs.rs:121 crates/nd-gui/src/app/mod.rs:485
-#: crates/nd-gui/src/app/mod.rs:703
+#: crates/nd-gui/src/app/mod.rs:708
 msgid "Settings"
 msgstr "設定"
 
@@ -704,7 +700,7 @@ msgstr "分享至 {}"
 msgid "Share with a web browser"
 msgstr "透過網頁瀏覽器分享"
 
-#: crates/nd-gui/src/app/dialogs.rs:270
+#: crates/nd-gui/src/app/dialogs.rs:279
 msgid "Share your screen with TVs, projectors and web browsers"
 msgstr "與電視、投影機和網頁瀏覽器分享您的螢幕"
 
@@ -720,7 +716,7 @@ msgstr "無法完成分享。請開啟「詳細資訊」查看原因。"
 msgid "Sharing failed"
 msgstr "分享失敗"
 
-#: crates/nd-gui/src/app/mod.rs:672
+#: crates/nd-gui/src/app/mod.rs:677
 msgid "Sharing service not installed"
 msgstr "未安裝分享服務"
 
@@ -906,7 +902,7 @@ msgstr "非常高（1440p）"
 msgid "Videos"
 msgstr "影片"
 
-#: crates/nd-gui/src/app/dialogs.rs:254
+#: crates/nd-gui/src/app/dialogs.rs:263
 msgid "View ndi-sdk in the AUR"
 msgstr "在 AUR 檢視 ndi-sdk"
 
@@ -942,6 +938,14 @@ msgstr "整個螢幕"
 msgid "Width (pixels)"
 msgstr "寬度（像素）"
 
+#: crates/nd-gui/src/app/dialogs.rs:204
+msgid "You can now publish with NDI."
+msgstr "現在可以透過 NDI 發布了。"
+
+#: crates/nd-gui/src/app/dialogs.rs:202
+msgid "You can publish with NDI as soon as the current sharing ends."
+msgstr "目前的分享結束後，即可透過 NDI 發布。"
+
 #: crates/nd-gui/src/pages/options.rs:277
 msgid "Your voice, mixed into the sound that is sent."
 msgstr "您的聲音，混入傳送的聲音中。"
@@ -968,3 +972,6 @@ msgstr[0] "{} 個接收器"
 msgid "{} receiver found"
 msgid_plural "{} receivers found"
 msgstr[0] "找到 {} 個接收器"
+
+#~ msgid "Restart BigNetScreen to use NDI."
+#~ msgstr "請重新啟動 BigNetScreen 以使用 NDI。"
