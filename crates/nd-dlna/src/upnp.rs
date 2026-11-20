@@ -172,7 +172,8 @@ fn truncated(text: &str) -> String {
 /// `Content-Length` first, EOF only as the fallback. We ask for
 /// `Connection: close`, and a Panasonic answers with a length and then holds
 /// the connection open anyway: reading to EOF against it blocks for the whole
-/// request timeout and every SOAP call fails.
+/// request timeout and every SOAP call fails. A response longer than
+/// [`MAX_RESPONSE_BYTES`] is refused rather than cut short.
 async fn read_response<R: AsyncRead + Unpin>(stream: &mut R) -> Result<String> {
     let mut raw = Vec::with_capacity(4096);
     let mut chunk = [0u8; 4096];
@@ -198,20 +199,24 @@ async fn read_response<R: AsyncRead + Unpin>(stream: &mut R) -> Result<String> {
 
     let head = String::from_utf8_lossy(&raw[..head_end]).into_owned();
     let want = content_length(&head);
+    let body_start = head_end + 4;
+    let oversized = || NdError::Protocol("the device sent an oversized response".into());
+    if want.is_some_and(|length| length > MAX_RESPONSE_BYTES.saturating_sub(body_start)) {
+        return Err(oversized());
+    }
 
     loop {
-        let have = raw.len() - (head_end + 4);
-        if want.is_some_and(|length| have >= length) {
+        if want.is_some_and(|length| raw.len() - body_start >= length) {
             break;
+        }
+        if raw.len() > MAX_RESPONSE_BYTES {
+            return Err(oversized());
         }
         let read = stream.read(&mut chunk).await.map_err(NdError::network)?;
         if read == 0 {
             break;
         }
         raw.extend_from_slice(&chunk[..read]);
-        if raw.len() > MAX_RESPONSE_BYTES {
-            break;
-        }
     }
     Ok(String::from_utf8_lossy(&raw).into_owned())
 }
@@ -436,6 +441,32 @@ mod tests {
         drop(device);
         let response = read_response(&mut ours).await.unwrap();
         assert!(response.ends_with("<ok/>"), "{response}");
+    }
+
+    #[tokio::test]
+    async fn reply_over_the_cap_refused() {
+        let unframed = "HTTP/1.1 200 OK\r\n\r\n";
+        // Six digits whatever the body length near the cap, so the head's size is fixed.
+        let framed = |length: usize| format!("HTTP/1.1 200 OK\r\nContent-Length: {length}\r\n\r\n");
+        let framed_head = framed(MAX_RESPONSE_BYTES).len();
+        let with_body = |head: String, total: usize| {
+            let body = "x".repeat(total - head.len());
+            format!("{head}{body}")
+        };
+        for (total, accepted) in [(MAX_RESPONSE_BYTES, true), (MAX_RESPONSE_BYTES + 1, false)] {
+            let rows = [
+                ("by EOF", with_body(unframed.to_string(), total)),
+                ("by length", with_body(framed(total - framed_head), total)),
+            ];
+            for (framing, reply) in rows {
+                assert_eq!(reply.len(), total);
+                let result = read_response(&mut reply.as_bytes()).await;
+                assert_eq!(result.is_ok(), accepted, "{framing}, {total} bytes");
+                if let Ok(response) = result {
+                    assert_eq!(response.len(), total, "{framing}: nothing dropped");
+                }
+            }
+        }
     }
 
     #[test]
