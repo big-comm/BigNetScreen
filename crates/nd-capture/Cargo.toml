@@ -14,10 +14,9 @@ nd-core.workspace = true
 async-trait.workspace = true
 tracing.workspace = true
 tokio.workspace = true
-zbus = { version = "5", default-features = false, features = ["tokio"] }
+zbus = { version = "6", default-features = false, features = ["tokio", "proxy", "tracing"] }
 futures.workspace = true
-enumflags2 = "0.7"
-ashpd = { version = "0.13", default-features = false, features = ["tokio", "screencast"] }
+ashpd = { version = "0.14", default-features = false, features = ["tokio", "screencast"] }
 # A virtual monitor only exists while something consumes its stream, so the
 # Mutter backend keeps a minimal pipeline of its own alive.
 gstreamer.workspace = true

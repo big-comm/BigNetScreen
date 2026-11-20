@@ -24,7 +24,7 @@ use futures::StreamExt;
 use gstreamer::prelude::*;
 use tokio::sync::Mutex;
 use zbus::Connection;
-use zbus::zvariant::{OwnedObjectPath, Value};
+use zbus::{OwnedObjectPath, Variant};
 
 use nd_core::capture::{CaptureBackend, CaptureSource, SourceType};
 use nd_core::{NdError, Result};
@@ -68,7 +68,7 @@ const MAX_API_VERSION: i32 = 4;
 trait ScreenCast {
     fn create_session(
         &self,
-        properties: std::collections::HashMap<&str, Value<'_>>,
+        properties: std::collections::HashMap<&str, Variant<'_>>,
     ) -> zbus::Result<OwnedObjectPath>;
 
     #[zbus(property)]
@@ -83,17 +83,17 @@ trait ScreenCastSession {
     fn record_monitor(
         &self,
         connector: &str,
-        properties: std::collections::HashMap<&str, Value<'_>>,
+        properties: std::collections::HashMap<&str, Variant<'_>>,
     ) -> zbus::Result<OwnedObjectPath>;
 
     fn record_virtual(
         &self,
-        properties: std::collections::HashMap<&str, Value<'_>>,
+        properties: std::collections::HashMap<&str, Variant<'_>>,
     ) -> zbus::Result<OwnedObjectPath>;
 
     fn record_window(
         &self,
-        properties: std::collections::HashMap<&str, Value<'_>>,
+        properties: std::collections::HashMap<&str, Variant<'_>>,
     ) -> zbus::Result<OwnedObjectPath>;
 
     fn start(&self) -> zbus::Result<()>;
@@ -192,26 +192,29 @@ impl MutterBackend {
         *self.virtual_size.lock().await = (width, height);
     }
 
-    async fn recording_properties(&self) -> HashMap<&'static str, Value<'static>> {
-        HashMap::from([("cursor-mode", Value::from(*self.cursor_mode.lock().await))])
+    async fn recording_properties(&self) -> HashMap<&'static str, Variant<'static>> {
+        HashMap::from([("cursor-mode", Variant::from(*self.cursor_mode.lock().await))])
     }
 
     /// `RecordVirtual` properties for a screen of `size`.
-    async fn virtual_properties(&self, size: (u32, u32)) -> HashMap<&'static str, Value<'static>> {
+    async fn virtual_properties(
+        &self,
+        size: (u32, u32),
+    ) -> HashMap<&'static str, Variant<'static>> {
         let mut properties = self.recording_properties().await;
         // `is-platform` makes the new screen part of the desktop layout, an
         // extension windows can be dragged onto, rather than a detached stream.
-        properties.insert("is-platform", Value::from(true));
+        properties.insert("is-platform", Variant::from(true));
         // `modes` sets the size, and makes the stream non-resizable "as if it
         // was a regular monitor". Without it the size is left to PipeWire
         // negotiation, nothing downstream constrains it, and the compositor
         // hands over its minimum: a 16x16 monitor stretched over the receiver.
         let mode = HashMap::from([
-            ("size", Value::from(size)),
-            ("refresh-rate", Value::from(60.0f64)),
-            ("is-preferred", Value::from(true)),
+            ("size", Variant::from(size)),
+            ("refresh-rate", Variant::from(60.0f64)),
+            ("is-preferred", Variant::from(true)),
         ]);
-        properties.insert("modes", Value::from(vec![mode]));
+        properties.insert("modes", Variant::from(vec![mode]));
         properties
     }
 
@@ -373,7 +376,6 @@ async fn create_session(
         })?;
     let session = ScreenCastSessionProxy::builder(conn)
         .path(session_path.clone())
-        .map_err(cap_err)?
         .build()
         .await
         .map_err(cap_err)?;
@@ -391,7 +393,6 @@ async fn start_and_wait_for_node(
 ) -> Result<u32> {
     let stream = ScreenCastStreamProxy::builder(conn)
         .path(stream_path)
-        .map_err(cap_err)?
         .build()
         .await
         .map_err(cap_err)?;
@@ -556,8 +557,10 @@ impl CaptureBackend for MutterBackend {
         {
             *self.layout.lock().await = current.without(connector);
         }
-        if let Ok(builder) = ScreenCastSessionProxy::builder(&active.conn).path(active.session)
-            && let Ok(session) = builder.build().await
+        if let Ok(session) = ScreenCastSessionProxy::builder(&active.conn)
+            .path(active.session)
+            .build()
+            .await
             && let Err(err) = session.stop().await
         {
             tracing::warn!(%err, "the Mutter recording session did not stop");
@@ -572,8 +575,10 @@ impl CaptureBackend for MutterBackend {
             tracing::warn!(%err, "the virtual screen keep-alive did not stop");
         }
         if let Some(virtual_session) = active.virtual_session
-            && let Ok(builder) = ScreenCastSessionProxy::builder(&active.conn).path(virtual_session)
-            && let Ok(proxy) = builder.build().await
+            && let Ok(proxy) = ScreenCastSessionProxy::builder(&active.conn)
+                .path(virtual_session)
+                .build()
+                .await
             && let Err(err) = proxy.stop().await
         {
             tracing::warn!(%err, "the virtual screen session did not stop");
