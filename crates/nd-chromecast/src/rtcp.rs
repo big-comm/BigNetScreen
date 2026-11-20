@@ -282,14 +282,12 @@ pub(crate) fn parse_cast_feedbacks(packet: &[u8]) -> Vec<CastFeedback> {
                 continue;
             }
             let mut pos = 8;
-            while pos < xr.len() {
-                let size = (usize::from(u16::from_be_bytes([xr[pos + 2], xr[pos + 3]])) + 1) * 4;
-                if xr[pos] == 4 {
-                    reference_time = Some(u64::from_be_bytes(
-                        xr[pos + 4..pos + 12].try_into().unwrap(),
-                    ));
+            while let Some(report) = xr.get(pos..).and_then(<[u8]>::first_chunk::<12>) {
+                if report[0] == 4 {
+                    let [_, _, _, _, time @ ..] = *report;
+                    reference_time = Some(u64::from_be_bytes(time));
                 }
-                pos += size;
+                pos += (usize::from(u16::from_be_bytes([report[2], report[3]])) + 1) * 4;
             }
         }
         let mut nacks = Vec::with_capacity(usize::from(block[17]));
@@ -643,6 +641,29 @@ mod tests {
         let reports = parse_cast_feedbacks(&packet);
         assert_eq!(reports.len(), 2);
         assert_eq!(reports[0].receiver_ssrc, 100_002);
+    }
+
+    #[test]
+    fn reference_time_from_matching_xr() {
+        // RFC 3611 4.4: an XR header, its SSRC, then a Receiver Reference
+        // Time block (type 4, two words) holding a 64-bit NTP timestamp.
+        let xr = |ssrc: u32, ntp: u64| {
+            let mut b = vec![0x80, PT_EXTENDED_REPORTS, 0, 4];
+            b.extend_from_slice(&ssrc.to_be_bytes());
+            b.extend_from_slice(&[4, 0, 0, 2]);
+            b.extend_from_slice(&ntp.to_be_bytes());
+            b
+        };
+        let mut packet = xr(7, 1);
+        packet.extend(xr(100_002, 0x0123_4567_89ab_cdef));
+        packet.extend(feedback_block(42, &[]));
+        let feedback = parse_cast_feedback(&packet).expect("feedback block");
+        assert_eq!(feedback.reference_time, Some(0x0123_4567_89ab_cdef));
+
+        let mut other_receiver = xr(7, 1);
+        other_receiver.extend(feedback_block(42, &[]));
+        let feedback = parse_cast_feedback(&other_receiver).expect("feedback block");
+        assert_eq!(feedback.reference_time, None);
     }
 
     #[test]
