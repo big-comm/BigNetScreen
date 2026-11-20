@@ -177,6 +177,23 @@ impl AppModel {
             .emit(MediaMsg::Status(Some(self.state.media_status())));
     }
 
+    /// The header's title: the status, unless the empty receiver list
+    /// already says it.
+    pub(super) fn header_title(&self) -> String {
+        let said_below = !self.receivers_listed
+            && self.failure.is_none()
+            && (self.service.is_none()
+                || matches!(
+                    self.state.status.kind(),
+                    Some(StatusKind::Searching | StatusKind::Empty | StatusKind::DiscoveryOff)
+                ));
+        if said_below {
+            "BigNetScreen".into()
+        } else {
+            self.status.clone()
+        }
+    }
+
     /// The banner text: what is wrong that the person has not already read.
     pub(super) fn issues_summary(&self) -> String {
         self.state

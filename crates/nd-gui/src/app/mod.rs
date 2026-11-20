@@ -79,6 +79,8 @@ pub struct AppModel {
     source_type: SourceType,
     /// What the empty receiver list says.
     discovery: Discovery,
+    /// The receiver list has rows; without, its placeholder speaks.
+    receivers_listed: bool,
     ndi_installing: Rc<Cell<bool>>,
     ndi_install_dialog: Option<Alert>,
     /// Lets the next close request through; set once nothing is left to save.
@@ -105,6 +107,8 @@ pub enum AppMsg {
     /// Stop the running session, then start the one asked for meanwhile.
     SwitchStream,
     Rescan,
+    /// Whether the receiver list has rows, or shows its placeholder.
+    Listed(bool),
     DismissIssues,
     ShowIssues,
     ShowFailure,
@@ -193,7 +197,7 @@ impl Component for AppModel {
                         #[wrap(Some)]
                         set_title_widget = &adw::WindowTitle {
                             #[watch]
-                            set_title: &model.status,
+                            set_title: &model.header_title(),
                         },
 
                         pack_end = &gtk::MenuButton {
@@ -267,6 +271,7 @@ impl Component for AppModel {
         let share_page = SharePage::builder()
             .launch(())
             .forward(sender.input_sender(), |output| match output {
+                ShareOutput::Listed(listed) => AppMsg::Listed(listed),
                 ShareOutput::Cast(id) => AppMsg::Cast(id),
                 ShareOutput::Web => AppMsg::PublishWeb,
                 ShareOutput::Ndi => AppMsg::PublishNdi,
@@ -310,6 +315,7 @@ impl Component for AppModel {
             dismissed: Vec::new(),
             source_type: SourceType::Monitor,
             discovery: Discovery::Connecting,
+            receivers_listed: false,
             ndi_installing: Default::default(),
             ndi_install_dialog: None,
             allow_close: Default::default(),
@@ -535,6 +541,7 @@ impl Component for AppModel {
                 self.status = tr!("Searching…");
                 self.call(&sender, |service| async move { service.rescan().await });
             }
+            AppMsg::Listed(listed) => self.receivers_listed = listed,
             AppMsg::DismissIssues => self.dismissed = self.state.issues.clone(),
             AppMsg::ShowIssues => {
                 dialogs::issues(root, &self.state.issues, sender.input_sender().clone())
@@ -722,6 +729,8 @@ mod tests {
         }
         assert_eq!(controller.model().discovery, Discovery::NotInstalled);
         assert!(!controller.widgets().search_button.is_sensitive());
+        // The empty list says it; the header does not repeat it.
+        assert_eq!(controller.model().header_title(), "BigNetScreen");
         controller.widget().destroy();
     }
 

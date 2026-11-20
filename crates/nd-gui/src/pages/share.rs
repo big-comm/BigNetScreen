@@ -63,6 +63,8 @@ pub enum ShareMsg {
 
 #[derive(Debug)]
 pub enum ShareOutput {
+    /// Whether the receiver list has rows, or shows its placeholder.
+    Listed(bool),
     Cast(String),
     Web,
     Ndi,
@@ -361,13 +363,13 @@ impl Component for SharePage {
         match message {
             ShareMsg::Devices(entries) => {
                 self.all = entries;
-                self.show_devices(widgets);
+                self.show_devices(widgets, &sender);
             }
             ShareMsg::Files { files, chosen } => {
                 if (files, chosen) != (self.files, self.chosen) {
                     self.files = files;
                     self.chosen = chosen;
-                    self.show_devices(widgets);
+                    self.show_devices(widgets, &sender);
                 }
             }
             ShareMsg::Session(session) => {
@@ -450,7 +452,7 @@ impl Component for SharePage {
         match outcome {
             Ok(()) => {
                 self.retrusted.push(id.clone());
-                self.show_devices(widgets);
+                self.show_devices(widgets, &sender);
                 root.announce(
                     &tr!("The device that answers on the next connection will be trusted"),
                     gtk::AccessibleAnnouncementPriority::Medium,
@@ -472,7 +474,7 @@ impl Component for SharePage {
 
 impl SharePage {
     /// The rows for the receivers found, as the current mode offers them.
-    fn show_devices(&mut self, widgets: &SharePageWidgets) {
+    fn show_devices(&mut self, widgets: &SharePageWidgets, sender: &ComponentSender<Self>) {
         // A refusal recorded before the identity was forgotten is shown as a
         // receiver ready to try again.
         let all = &self.all;
@@ -495,6 +497,9 @@ impl SharePage {
             })
             .collect();
         sync_rows(&mut self.devices, entries);
+        sender
+            .output(ShareOutput::Listed(!self.devices.is_empty()))
+            .ok();
         self.show_airplay(&widgets.airplay_group);
     }
 
