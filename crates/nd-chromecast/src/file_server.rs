@@ -225,13 +225,15 @@ impl FileServer {
                     let files = files.clone();
                     let token = token.clone();
                     clients.spawn(async move {
-                        if let Err(err) = tokio::time::timeout(
+                        match tokio::time::timeout(
                             Duration::from_secs(3600),
                             serve_one(stream, &files, &token),
                         )
                         .await
                         {
-                            tracing::debug!(%err, "file connection expired");
+                            Ok(Ok(())) => {}
+                            Ok(Err(err)) => tracing::debug!(%err, "a file request failed"),
+                            Err(err) => tracing::debug!(%err, "file connection expired"),
                         }
                     });
                 }
