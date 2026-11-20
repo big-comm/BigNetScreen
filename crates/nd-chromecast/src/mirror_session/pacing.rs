@@ -38,12 +38,12 @@ pub(super) const BURST_BUDGET_BYTES: usize =
 ///
 /// An eighth is left free: a stream that fills the pacer exactly has no room
 /// to resend a lost packet without adding backlog it can never drain, and the
-/// audio track and the RTP and Cast headers come out of the same budget. Not
-/// more than an eighth, so the cap still clears 1440p60's table bitrate and
-/// holds only 2160p60.
+/// RTP and Cast headers and the sender reports come out of the same budget.
+/// Audio has a pacer of its own and takes none of it. Not more than an eighth,
+/// so the cap still clears 1440p60's table bitrate and holds only 2160p60.
 pub(crate) const MAX_VIDEO_BITRATE_KBPS: u32 = MAX_BURST_BITRATE as u32 / 1000 / 8 * 7;
 
-/// One bounded burst budget shared by audio, video, reports and repairs.
+/// One track's bounded burst budget, spent by its media, repairs and reports.
 /// The mutex protects only accounting; neither sleep nor send holds it.
 pub(super) struct BurstPacer {
     budget: Mutex<BurstBudget>,
