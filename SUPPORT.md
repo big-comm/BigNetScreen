@@ -25,6 +25,6 @@ gst-inspect-1.0 pipewiresrc
 gst-inspect-1.0 nicesink
 ```
 
-For a short, private reproduction, enable `BIGNETSCREEN_FPS_LOG=1` and/or `BIGNETSCREEN_LATENCY=1`. These report sender-side diagnostics, not display latency. Review logs before attaching them; addresses, filenames, device names and selected content can be sensitive. Avoid trace-level packet dumps in public reports.
+For a short, private reproduction, enable `BIGNETSCREEN_FPS_LOG=1` and/or `BIGNETSCREEN_LATENCY=1` ([configuration](docs/configuration.md) lists these and the other diagnostic variables, and the settings file). These report sender-side diagnostics, not display latency. Review logs before attaching them; addresses, filenames, device names and selected content can be sensitive. Avoid trace-level packet dumps in public reports.
 
 Include the exact commit/package version, distribution, desktop/portal, encoder/driver, receiver model and firmware, source/negotiated mode, transport, network arrangement and steps to reproduce. State whether Stop, window close, reconnection, network loss and a sustained session were tested. A result against one receiver is not a result against all firmware generations.

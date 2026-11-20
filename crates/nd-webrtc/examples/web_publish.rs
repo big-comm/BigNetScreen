@@ -40,11 +40,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     .await?;
     println!("URL: {}", session.access().url);
     println!("PIN: {}", session.access().pin);
-    let mut ticker = tokio::time::interval(std::time::Duration::from_secs(2));
+    let mut receivers = session.receivers_watch();
     loop {
         tokio::select! {
             _ = tokio::signal::ctrl_c() => break,
-            _ = ticker.tick() => println!("receivers: {}", session.receivers()),
+            Ok(()) = receivers.changed() => println!("receivers: {}", *receivers.borrow_and_update()),
             event = futures::StreamExt::next(session.events()) => {
                 println!("pipeline event: {event:?}");
                 if event.is_none() { break; }

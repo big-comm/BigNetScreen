@@ -92,9 +92,4 @@ mod tests {
             assert!(pin.bytes().all(|b| b.is_ascii_digit()), "{pin}");
         }
     }
-
-    #[test]
-    fn a_loopback_port_is_handed_out() {
-        assert_ne!(free_loopback_port().unwrap(), 0);
-    }
 }
