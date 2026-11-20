@@ -348,8 +348,9 @@ impl AudioSource {
             ),
             // A film without sound and every photo leave the decoder's audio
             // unlinked, and a muxer would wait forever for that track; the
-            // mixed-in silence keeps the branch producing.
-            AudioSource::MediaFile => "audiomixer name=filemix latency=20000000 ignore-inactive-pads=true \
+            // mixed-in silence keeps the branch producing. Not
+            // `ignore-inactive-pads`: before any pad has data, it ends the mix.
+            AudioSource::MediaFile => "audiomixer name=filemix latency=20000000 \
                  audiotestsrc name=file-silence is-live=true wave=silence samplesperbuffer=480 \
                  ! audioconvert ! audioresample ! audio/x-raw,rate=48000,channels=2 ! filemix. \
                  filedec. ! queue name=file-audio-queue ! identity name=file-audio-sync sync=true ! audioconvert ! audioresample \
@@ -507,6 +508,37 @@ mod tests {
                 "and the node must be named: {desc}"
             );
         }
+    }
+
+    #[test]
+    fn file_mix_outlives_late_silence() {
+        // On a loaded machine the silence starts late, and the file has no
+        // sound yet: the mix must wait for it, not end.
+        init().unwrap();
+        let mix = AudioSource::MediaFile.description().replacen(
+            "wave=silence samplesperbuffer=480",
+            "wave=silence samplesperbuffer=480 ! identity sleep-time=500000",
+            1,
+        );
+        let description = format!(
+            "audiotestsrc is-live=true ! valve drop=true ! identity name=filedec \
+             {mix} ! appsink name=out sync=false"
+        );
+        let pipeline = gst::parse::launch(&description)
+            .unwrap()
+            .downcast::<gst::Pipeline>()
+            .unwrap();
+        let guard = crate::pipeline::PipelineGuard::new(pipeline);
+        guard.pipeline().set_state(gst::State::Playing).unwrap();
+        let sample = guard
+            .pipeline()
+            .by_name("out")
+            .unwrap()
+            .emit_by_name::<Option<gst::Sample>>(
+                "try-pull-sample",
+                &[&gst::ClockTime::from_seconds(5)],
+            );
+        assert!(sample.is_some(), "the mix ended before its silence started");
     }
 
     #[test]

@@ -455,7 +455,11 @@ fn adopt_negotiated_size(
     if pipeline::set_encoder_bitrate(gst_pipeline, cfg.encoder, kbps)
         && let Some(mux) = gst_pipeline.by_name("mux")
     {
-        mux.set_property("bitrate", u64::from(kbps) * 1_000);
+        let mux_bitrate = u64::from(kbps) * 1_000;
+        mux.set_property("bitrate", mux_bitrate);
+        if let Some(sink) = gst_pipeline.by_name(TS_HTTP_SINK_NAME) {
+            sink.set_property("units-max", pipeline::dlna_backlog_bytes(mux_bitrate));
+        }
     }
     status.set_link(StreamLink {
         width,

@@ -160,14 +160,8 @@ fn first_pmt_stream_types(ts: &[u8]) -> Option<Vec<u8>> {
     let packet = ts.as_chunks::<188>().0.iter().find(|p| {
         p[0] == 0x47 && (u16::from(p[1] & 0x1f) << 8 | u16::from(p[2])) == 0x20 && p[1] & 0x40 != 0
     })?;
-    // Skip the adaptation field, then the pointer field.
-    let mut at = 4 + if (packet[3] >> 4) & 3 == 3 {
-        1 + usize::from(packet[4])
-    } else {
-        0
-    };
-    at += 1 + usize::from(packet[at]);
-    let table = &packet[at..];
+    let payload = nd_core::stream_server::ts_payload(packet)?;
+    let table = &payload[1 + usize::from(payload[0])..];
     let section_length = usize::from(table[1] & 0x0f) << 8 | usize::from(table[2]);
     let mut i = 12 + (usize::from(table[10] & 0x0f) << 8 | usize::from(table[11]));
     let mut types = Vec::new();
