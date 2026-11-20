@@ -17,3 +17,33 @@ last session ends.
 | 0 | Stopped normally, or printed the help or version. |
 | 1 | The service could not start, for example the session bus is unreachable. |
 | 2 | An unknown argument; nothing started. |
+
+## bignetscreenctl
+
+A client of the same D-Bus interface the window uses. Any command starts the
+service when it is not running. `-h`, `--help`, `help` or no command print the
+usage.
+
+| Command | Effect |
+| --- | --- |
+| `list` | The receivers found, one per line: id, name, kind, state, address, tab separated. |
+| `status` | What the service is doing, in one line. |
+| `watch` | The status again at every change, until interrupted. |
+| `rescan` | Look for receivers again. |
+| `screens` | The screens a cast can name when the compositor streams them directly: connector and description. |
+| `cast <id> [source]` | Share with a receiver; `source` is `screen` (default), `screen:<connector>`, `window` or `virtual`. |
+| `stop` | End whatever is running. |
+| `send <id> <file>...` | Send files to a receiver. |
+| `media play`, `pause`, `toggle-pause`, `next`, `mute`, `unmute` | Control what is playing. |
+| `media seek <seconds>` | Move back (negative) or forward. |
+| `media seek-to <seconds>` | Move to a position from the start. |
+| `media volume <level>` | Set the volume, from 0 to 1. |
+| `media remove <file>` | Take a file off the queue. |
+
+Text that came from the network (receiver ids and names, error details) is
+printed with its control characters escaped.
+
+| Exit status | Meaning |
+| --- | --- |
+| 0 | Done. |
+| 1 | A usage error, the session bus or service unreachable, or the service refused. |

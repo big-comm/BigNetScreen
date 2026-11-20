@@ -222,8 +222,9 @@ impl Service {
             .map_err(zbus::fdo::Error::Failed)
     }
 
-    /// `toggle-pause`, `next`, `seek` (with `argument` in seconds, signed) or
-    /// `remove` (with `path`).
+    /// `play`, `pause`, `toggle-pause`, `next`, `mute`, `unmute`, `seek` (with
+    /// `argument` in seconds, signed), `seek-to` (seconds from the start),
+    /// `volume` (0 to 1) or `remove` (with `path`).
     async fn control_media(
         &self,
         command: &str,

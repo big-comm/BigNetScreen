@@ -27,7 +27,13 @@ bignetscreenctl — share a screen from the command line
                            screen:<connector>, window or virtual
   stop                     end whatever is running
   send <id> <file>...      send files to a receiver
-  media <command> [value]  toggle-pause, next, seek <seconds>
+  media <command> [value]  control what is playing:
+                             play, pause, toggle-pause, next
+                             seek <seconds>      back or forward, signed
+                             seek-to <seconds>   from the start
+                             volume <level>      from 0 to 1
+                             mute, unmute
+                             remove <file>       take a file off the queue
 
 The service starts on demand and exits a few minutes after the last
 session ends, so the screen keeps being shared with no window open.";
@@ -121,13 +127,49 @@ async fn run(args: &[String]) -> Result<(), String> {
             service.send_media(id, &paths).await.map_err(bus)?;
         }
         "media" => {
-            let what = args.get(1).ok_or("media needs a command")?;
-            let value: f64 = args.get(2).and_then(|v| v.parse().ok()).unwrap_or(0.0);
-            service.control_media(what, value, "").await.map_err(bus)?;
+            let (what, value, path) = media_arguments(&args[1..])?;
+            service
+                .control_media(what, value, &path)
+                .await
+                .map_err(bus)?;
         }
         other => return Err(format!("unknown command `{other}`\n\n{USAGE}")),
     }
     Ok(())
+}
+
+/// The command, number and path `ControlMedia` takes, from the words after
+/// `media`. Bounds are the service's to check.
+fn media_arguments(args: &[String]) -> Result<(&str, f64, String), String> {
+    let Some(command) = args.first().map(String::as_str) else {
+        return Err(format!("media needs a command\n\n{USAGE}"));
+    };
+    let value = args.get(1);
+    if args.len() > 2 {
+        return Err(format!("media {command} takes at most one value"));
+    }
+    match command {
+        "seek" | "seek-to" | "volume" => {
+            let value = value.ok_or_else(|| format!("media {command} needs a number"))?;
+            let number = value.parse().map_err(|_| {
+                format!(
+                    "media {command}: `{}` is not a number",
+                    value.escape_debug()
+                )
+            })?;
+            Ok((command, number, String::new()))
+        }
+        "remove" => {
+            let file = value.ok_or("media remove needs the file to take off the queue")?;
+            // The queue holds absolute paths, as `send` gave them.
+            let path = std::fs::canonicalize(file)
+                .map(|path| path.display().to_string())
+                .unwrap_or_else(|_| file.clone());
+            Ok((command, 0.0, path))
+        }
+        _ if value.is_some() => Err(format!("media {command} takes no value")),
+        _ => Ok((command, 0.0, String::new())),
+    }
 }
 
 /// The status in one line.
@@ -173,4 +215,45 @@ async fn describe(service: &ServiceProxy<'_>) -> Result<String, String> {
 
 fn bus(err: zbus::Error) -> String {
     format!("the session service refused: {err}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn words(line: &str) -> Vec<String> {
+        line.split_whitespace().map(str::to_owned).collect()
+    }
+
+    #[test]
+    fn media_values_parsed_or_refused() {
+        let accepted = [
+            ("pause", ("pause", 0.0)),
+            ("play", ("play", 0.0)),
+            ("toggle-pause", ("toggle-pause", 0.0)),
+            ("next", ("next", 0.0)),
+            ("mute", ("mute", 0.0)),
+            ("unmute", ("unmute", 0.0)),
+            ("seek -10", ("seek", -10.0)),
+            ("seek-to 90.5", ("seek-to", 90.5)),
+            ("volume 0.4", ("volume", 0.4)),
+        ];
+        for (line, (command, value)) in accepted {
+            let args = words(line);
+            let parsed = media_arguments(&args).map(|(c, v, _)| (c, v));
+            assert_eq!(parsed, Ok((command, value)), "{line}");
+        }
+        for line in [
+            "",
+            "seek abc",
+            "seek",
+            "seek-to",
+            "volume loud",
+            "pause 3",
+            "seek 1 2",
+            "remove",
+        ] {
+            assert!(media_arguments(&words(line)).is_err(), "{line:?}");
+        }
+    }
 }
