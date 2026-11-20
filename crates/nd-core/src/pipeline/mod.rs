@@ -58,7 +58,8 @@ pub use stream_config::{
     StreamConfig, VIDEO_QUEUE_BUFFERS, VIDEO_QUEUE_MS,
 };
 pub use ts_http::{
-    CHROMECAST_MAX_RESOLUTION, DLNA_MAX_RESOLUTION, TS_HTTP_SINK_NAME, ts_http_pipeline_description,
+    CHROMECAST_MAX_RESOLUTION, DLNA_MAX_RESOLUTION, TS_HTTP_SINK_NAME, dlna_backlog_bytes,
+    ts_http_pipeline_description,
 };
 pub use wfd::{
     LOCAL_RTP_PORT, WFD_AUDIO_PID, WFD_VIDEO_PID, WfdTransport, wfd_pipeline_description,

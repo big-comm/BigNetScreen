@@ -35,6 +35,14 @@ pub const DLNA_MAX_RESOLUTION: (u32, u32) = (1920, 1080);
 /// than the one-second key frame interval, so the last key frame is there.
 const JOIN_HISTORY_NS: u64 = 1_500_000_000;
 
+/// How many bytes the DLNA sink queues for one reader before it drops it:
+/// eight seconds of a multiplex padded to `mux_bitrate_bps`, within 1-32 MiB.
+pub fn dlna_backlog_bytes(mux_bitrate_bps: u64) -> i64 {
+    const FLOOR: i64 = 1_048_576;
+    const CEILING: i64 = 33_554_432;
+    i64::try_from(mux_bitrate_bps).map_or(CEILING, |bytes| bytes.clamp(FLOOR, CEILING))
+}
+
 /// Builds an H.264 + AAC transport stream for a receiver that fetches it over
 /// HTTP: the Cast fallback and every DLNA renderer.
 ///
@@ -58,9 +66,9 @@ pub fn ts_http_pipeline_description(
     // `crate::stream_server` flags the buffers a receiver may start at, and
     // the queue keeps a key frame interval (`time-min`) to start from. MPEG-TS buffers carry no other H.264 DELTA_UNIT flags, so
     // a resync would cut TS packets mid-stream: the DLNA backlog is bounded in
-    // bytes instead, eight seconds at the target rate within 1-32 MiB, enough
-    // for a renderer that keeps reading for seconds after Pause until the
-    // session's next poll notices. A stalled reader is disconnected
+    // bytes instead (`dlna_backlog_bytes`), enough for a renderer that keeps
+    // reading for seconds after Pause until the session's next poll notices.
+    // A stalled reader is disconnected
     // (`recover-policy=none` ends it with status "slow") rather than queued
     // for without bound.
     let (alignment, sink_policy) = match mux_bitrate_bps {
@@ -69,7 +77,7 @@ pub fn ts_http_pipeline_description(
             format!(
                 "sync-method=latest-keyframe time-min={JOIN_HISTORY_NS} recover-policy=none \
                  unit-format=bytes units-max={}",
-                u64::from(bps).clamp(1_048_576, 33_554_432)
+                dlna_backlog_bytes(u64::from(bps))
             ),
         ),
         None => (
@@ -158,6 +166,20 @@ mod tests {
                 Some(expected),
                 "source={source:?}, ceiling={ceiling:?}"
             );
+        }
+    }
+
+    #[test]
+    fn dlna_backlog_is_eight_seconds() {
+        // Eight seconds of `bps` bits a second are `bps` bytes, kept within 1-32 MiB.
+        for (bps, bytes) in [
+            (0, 1_048_576),
+            (1_000_000, 1_048_576),
+            (8_000_000, 8_000_000),
+            (40_000_000, 33_554_432),
+            (u64::MAX, 33_554_432),
+        ] {
+            assert_eq!(dlna_backlog_bytes(bps), bytes, "{bps} bit/s");
         }
     }
 
