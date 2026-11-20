@@ -77,6 +77,8 @@ pub struct AppModel {
     /// What will be captured when a receiver is picked: the last screen
     /// choice, kept while files are chosen.
     source_type: SourceType,
+    /// What the empty receiver list says.
+    discovery: Discovery,
     ndi_installing: Rc<Cell<bool>>,
     ndi_install_dialog: Option<Alert>,
     /// Lets the next close request through; set once nothing is left to save.
@@ -251,8 +253,6 @@ impl Component for AppModel {
         root: Self::Root,
         sender: ComponentSender<Self>,
     ) -> ComponentParts<Self> {
-        let current = settings::current();
-
         let layer = gtk::Overlay::new();
         let options = OptionsPanel::builder().launch(layer.clone()).forward(
             sender.input_sender(),
@@ -306,6 +306,7 @@ impl Component for AppModel {
             status: tr!("Connecting…"),
             dismissed: Vec::new(),
             source_type: SourceType::Monitor,
+            discovery: Discovery::Connecting,
             ndi_installing: Default::default(),
             ndi_install_dialog: None,
             allow_close: Default::default(),
@@ -414,11 +415,6 @@ impl Component for AppModel {
             }
         });
 
-        model.push_discovery(if current.auto_discovery {
-            Discovery::Searching
-        } else {
-            Discovery::Off
-        });
         follow_the_service(&sender);
 
         ComponentParts { model, widgets }

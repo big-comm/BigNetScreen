@@ -326,7 +326,7 @@ impl Component for SharePage {
         devices
             .widget()
             .set_placeholder(Some(&crate::pages::discovery_placeholder(
-                Discovery::Searching,
+                Discovery::Connecting,
             )));
         let model = SharePage {
             devices,

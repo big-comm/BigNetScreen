@@ -269,7 +269,9 @@ mod tests {
 /// Where discovery stands, so an empty receiver list can say why it is empty.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Discovery {
+    /// The sharing service has not answered yet.
     #[default]
+    Connecting,
     Searching,
     Finished,
     Off,
@@ -277,9 +279,17 @@ pub enum Discovery {
     Unreachable,
 }
 
+impl Discovery {
+    /// The sharing service has not published a State on this connection.
+    pub fn awaits_service(self) -> bool {
+        matches!(self, Self::Connecting | Self::Unreachable)
+    }
+}
+
 /// The placeholder of an empty receiver list.
 pub fn discovery_placeholder(discovery: Discovery) -> gtk::Box {
     let (title, body) = match discovery {
+        Discovery::Connecting => (tr!("Connecting to the sharing service…"), None),
         Discovery::Searching => (tr!("Looking for receivers…"), None),
         Discovery::Finished => (
             tr!("No receivers found"),
