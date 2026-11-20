@@ -325,6 +325,7 @@ mod tests {
         assert_eq!(parse_clock("1:02:03"), Some(3723.0));
         assert_eq!(parse_clock("0:00:07.500"), Some(7.5));
         assert_eq!(parse_clock("NOT_IMPLEMENTED"), None);
+        assert_eq!(parse_clock("1:02:03:04"), None);
         assert_eq!(parse_clock(""), None);
     }
 
