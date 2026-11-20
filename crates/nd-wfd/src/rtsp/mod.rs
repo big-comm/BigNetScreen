@@ -582,7 +582,7 @@ async fn probe_encoder(
         )));
     }
     tracing::info!(?encoder, frames, "encoder in use");
-    let _ = pipeline::query_min_latency_ms(&monitored.pipeline);
+    pipeline::log_min_latency(&monitored.pipeline);
     startup_guard.disarm();
     Ok(monitored)
 }

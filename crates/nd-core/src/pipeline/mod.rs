@@ -35,7 +35,7 @@ use gstreamer as gst;
 
 use crate::{NdError, Result};
 
-pub use diagnostics::{capture_memory, count_buffers, query_min_latency_ms};
+pub use diagnostics::{capture_memory, count_buffers, log_min_latency};
 use diagnostics::{instrument_framerate, instrument_latency};
 pub use encoder::{
     ENCODER_NAME, H264Encoder, H264Profile, OPENH264_PIPELINE_LATENCY_MS, PIPELINE_LATENCY_AUTO,

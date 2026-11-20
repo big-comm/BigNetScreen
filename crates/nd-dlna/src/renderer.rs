@@ -160,6 +160,7 @@ mod tests {
         );
         assert!(accepts(&types, "audio/mpeg"));
         assert!(accepts(&types, "audio/wav"), "any spelling of wav");
+        assert!(accepts(&types, "Audio/MPEG"), "content types ignore case");
         assert!(!accepts(&types, "audio/ogg"));
         assert!(!accepts(&[], "audio/mpeg"));
     }
