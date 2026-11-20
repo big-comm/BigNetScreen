@@ -22,10 +22,12 @@ bignetscreenctl — share a screen from the command line
   watch                    follow the status until interrupted
   rescan                   look for receivers again
   discovery on|off         look for receivers on its own, or only on rescan
-  screens                  screens a cast can name, when the compositor
-                           streams them directly (connector, description)
-  cast <id> [source]       start sharing; source is screen (default),
-                           screen:<connector>, window or virtual
+  screens                  screens the window can stream directly, when
+                           the compositor allows it (connector, description)
+  cast <id> [source]       start sharing; source is screen (default), window
+                           or virtual. The desktop's screen-sharing dialog
+                           asks what to share every time; a virtual screen
+                           is what that dialog offers, if it offers one
   stop                     end whatever is running
   restart                  restart the service once nothing is shared,
                            to use a runtime installed since it started (NDI)

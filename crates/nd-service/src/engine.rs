@@ -18,6 +18,7 @@ use std::time::Duration;
 
 use tokio::sync::{mpsc, oneshot, watch};
 
+use nd_capture::Requester;
 use nd_chromecast::file_server::MediaFile;
 use nd_chromecast::media::{MediaItem, MediaSession};
 use nd_core::capture::SourceType;
@@ -56,6 +57,7 @@ pub enum Command {
         /// The connector of the screen to stream, when the compositor streams
         /// one directly and more than one is connected.
         screen: Option<String>,
+        requester: Requester,
         /// Text for the page a web browser sees, already in the client's
         /// language. Empty leaves the source-language wording: see
         /// [`crate::web_page_text`].
@@ -137,6 +139,7 @@ impl Handle {
         id: String,
         source: SourceType,
         screen: Option<String>,
+        requester: Requester,
         page_text: Vec<(String, String)>,
     ) -> Result<(), String> {
         let (reply, answer) = oneshot::channel();
@@ -144,6 +147,7 @@ impl Handle {
             id,
             source,
             screen,
+            requester,
             page_text,
             reply,
         })
@@ -333,10 +337,11 @@ impl Engine {
                 id,
                 source,
                 screen,
+                requester,
                 page_text,
                 reply,
             } => {
-                let _ = reply.send(self.begin_cast(id, source, screen, page_text));
+                let _ = reply.send(self.begin_cast(id, source, screen, requester, page_text));
             }
             Command::Stop => self.stop_everything(),
             Command::Rescan => self.rescan(),

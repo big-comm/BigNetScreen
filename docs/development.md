@@ -32,6 +32,8 @@ make run
 
 On a machine with the `bignetscreen` package installed, start yours before opening the window: otherwise D-Bus activates the installed service. A service started later takes the bus name over from a running one, which stops its sessions and exits.
 
+The service takes a cast as the window's only when the caller's executable is `bignetscreen` in the service's own directory. Both commands above build into the same target directory, so the window casts as installed. A checkout's window talking to the installed service is another program to it: every cast opens the desktop's screen-sharing dialog, and a named screen is refused.
+
 `make` builds the release binaries and translations; `make install` takes `PREFIX` and `DESTDIR` (see [packaging](packaging.md)).
 
 ## Tests

@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use tokio::sync::watch;
 
+use nd_capture::Requester;
 use nd_core::capture::SourceType;
 use nd_core::sink::Sink;
 
@@ -36,6 +37,7 @@ pub async fn run(
     id: String,
     source_type: SourceType,
     screen: Option<String>,
+    requester: Requester,
     mut cancel: watch::Receiver<bool>,
 ) -> Outcome {
     if id == nd_ndi::ID {
@@ -67,12 +69,8 @@ pub async fn run(
         ));
     }
 
-    let selected = nd_capture::select_backend_for(
-        source_type,
-        sink.max_source_size(),
-        screen,
-        nd_capture::Requester::Window,
-    );
+    let selected =
+        nd_capture::select_backend_for(source_type, sink.max_source_size(), screen, requester);
     let backend = tokio::select! {
         backend = selected => backend,
         _ = cancel.changed() => return Outcome::ok(),
