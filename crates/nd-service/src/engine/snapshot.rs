@@ -22,6 +22,8 @@ pub struct Snapshot {
     pub virtual_available: bool,
     pub settings: Settings,
     pub last_client_activity: Option<tokio::time::Instant>,
+    /// A client asked for a fresh process: exit as soon as nothing is shared.
+    pub restart_requested: bool,
 }
 
 impl Snapshot {
@@ -46,6 +48,7 @@ impl Snapshot {
             virtual_available: false,
             settings,
             last_client_activity: None,
+            restart_requested: false,
         }
     }
 }
@@ -116,6 +119,7 @@ impl Engine {
             virtual_available: self.virtual_available,
             settings: self.settings.clone(),
             last_client_activity: self.last_client_activity,
+            restart_requested: self.restart_requested,
         };
         // Only when something moved. This runs every poll tick, and
         // `send_replace` would wake every watcher on each tick, including the

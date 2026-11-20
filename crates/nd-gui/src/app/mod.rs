@@ -648,7 +648,12 @@ impl Component for AppModel {
                 if let Some(dialog) = self.ndi_install_dialog.take() {
                     dialog.force_close();
                 }
-                dialogs::ndi_install_result(root, result);
+                if result.is_ok() {
+                    self.call(&sender, |service| async move {
+                        service.restart_when_idle().await
+                    });
+                }
+                dialogs::ndi_install_result(root, result, self.is_busy());
             }
             AppCmd::NdiInstallOffer(can_install) => {
                 if self.state.status.is(StatusKind::NdiRuntimeMissing) {

@@ -190,12 +190,21 @@ pub(super) fn ndi_installing(root: &adw::ApplicationWindow) -> Alert {
 }
 
 /// How the NDI installation ended, with the installer's output on failure.
-pub(super) fn ndi_install_result(root: &adw::ApplicationWindow, result: Result<(), String>) {
+/// `sharing`: the service restarts to load NDI only once that share ends.
+pub(super) fn ndi_install_result(
+    root: &adw::ApplicationWindow,
+    result: Result<(), String>,
+    sharing: bool,
+) {
     let dialog = match result {
-        Ok(()) => Alert::new(
-            Some(&tr!("NDI installed")),
-            Some(&tr!("Restart BigNetScreen to use NDI.")),
-        ),
+        Ok(()) => {
+            let body = if sharing {
+                tr!("You can publish with NDI as soon as the current sharing ends.")
+            } else {
+                tr!("You can now publish with NDI.")
+            };
+            Alert::new(Some(&tr!("NDI installed")), Some(&body))
+        }
         Err(error) => {
             tracing::warn!(%error, "NDI installation failed or was cancelled");
             let dialog = Alert::new(
