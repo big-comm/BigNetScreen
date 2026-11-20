@@ -20,14 +20,14 @@ impl AppModel {
     /// Calls the service, turning a refusal into something the window can say.
     ///
     /// Every action goes through here so that no call site has to remember
-    /// that the service may not be there yet.
+    /// that the service may not be there yet; without it nothing is sent, as
+    /// the receiver list already says why.
     pub(super) fn call<F, Fut>(&self, sender: &ComponentSender<Self>, call: F)
     where
         F: FnOnce(ServiceProxy<'static>) -> Fut + Send + 'static,
         Fut: std::future::Future<Output = zbus::Result<()>> + Send,
     {
         let Some(service) = self.service.clone() else {
-            sender.oneshot_command(async { AppCmd::Unreachable("not connected".into()) });
             return;
         };
         sender.oneshot_command(async move {
@@ -234,6 +234,11 @@ mod tests {
                 Discovery::Unreachable,
                 Some(StatusKind::Idle),
                 Some(Discovery::Finished),
+            ),
+            (
+                Discovery::NotInstalled,
+                Some(StatusKind::Searching),
+                Some(Discovery::Searching),
             ),
             (
                 Discovery::Searching,

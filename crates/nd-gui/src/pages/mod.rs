@@ -277,12 +277,17 @@ pub enum Discovery {
     Off,
     /// The sharing service is not answering; the window keeps reconnecting.
     Unreachable,
+    /// No program provides the sharing service; the window keeps trying.
+    NotInstalled,
 }
 
 impl Discovery {
     /// The sharing service has not published a State on this connection.
     pub fn awaits_service(self) -> bool {
-        matches!(self, Self::Connecting | Self::Unreachable)
+        matches!(
+            self,
+            Self::Connecting | Self::Unreachable | Self::NotInstalled
+        )
     }
 }
 
@@ -302,6 +307,12 @@ pub fn discovery_placeholder(discovery: Discovery) -> gtk::Box {
             Some(tr!("Choose Search to look once.")),
         ),
         Discovery::Unreachable => (tr!("Reconnecting to the sharing service…"), None),
+        Discovery::NotInstalled => (
+            tr!("The sharing service is not installed"),
+            Some(tr!(
+                "BigNetScreen finds receivers and shares through its service, bignetscreend. Reinstall BigNetScreen to restore it."
+            )),
+        ),
     };
     placeholder(&title, body.as_deref())
 }

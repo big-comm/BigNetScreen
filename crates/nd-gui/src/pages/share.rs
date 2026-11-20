@@ -36,6 +36,8 @@ pub struct SharePage {
     /// The address the QR code on screen encodes, so the code is redrawn only
     /// when the address changes.
     qr_for: Option<String>,
+    /// Where discovery stands; sharing needs the service to answer first.
+    discovery: Discovery,
 }
 
 #[derive(Debug)]
@@ -284,6 +286,8 @@ impl Component for SharePage {
                             },
                             add_suffix = &gtk::Button {
                                 set_valign: gtk::Align::Center,
+                                #[watch]
+                                set_sensitive: !model.discovery.awaits_service(),
                                 gtk::Label { set_label: &tr!("Share") },
                                 update_property: &[gtk::accessible::Property::Label(&tr!("Share with a web browser"))],
                                 connect_clicked => ShareMsg::Web,
@@ -301,6 +305,8 @@ impl Component for SharePage {
                             },
                             add_suffix = &gtk::Button {
                                 set_valign: gtk::Align::Center,
+                                #[watch]
+                                set_sensitive: !model.discovery.awaits_service(),
                                 gtk::Label { set_label: &tr!("Share") },
                                 update_property: &[gtk::accessible::Property::Label(&tr!("Publish with NDI"))],
                                 connect_clicked => ShareMsg::Ndi,
@@ -338,6 +344,7 @@ impl Component for SharePage {
             session: None,
             retrusted: Vec::new(),
             qr_for: None,
+            discovery: Discovery::Connecting,
         };
         let device_list = model.devices.widget();
         let widgets = view_output!();
@@ -376,6 +383,7 @@ impl Component for SharePage {
                 self.session = session;
             }
             ShareMsg::Discovery(discovery) => {
+                self.discovery = discovery;
                 self.devices
                     .widget()
                     .set_placeholder(Some(&crate::pages::discovery_placeholder(discovery)));

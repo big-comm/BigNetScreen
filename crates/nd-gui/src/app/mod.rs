@@ -39,7 +39,7 @@ use crate::pages::options::{OptionsMsg, OptionsOutput, OptionsPanel, Share};
 use crate::pages::settings::{SettingsMsg, SettingsOutput, SettingsPage};
 use crate::pages::share::{ShareMsg, ShareOutput, SharePage};
 use crate::tr;
-use service_link::{Connection, ServiceState, follow_the_service};
+use service_link::{Connection, LinkFailure, ServiceState, follow_the_service};
 use wording::{
     SAVE_FAILED, describe_refusal, describe_status, friendly_reason, known_refusal, web_page_text,
 };
@@ -125,8 +125,8 @@ pub enum AppCmd {
     NdiInstallOffer(bool),
     /// The service answered and is ours to talk to.
     Connected(Box<Connection>),
-    /// The service could not be reached, with the reason to show.
-    Unreachable(String),
+    /// The service could not be reached.
+    Unreachable(LinkFailure),
     /// A fresh reading of everything the service publishes.
     State(Box<ServiceState>),
     /// The screens the service streams directly, (connector, description),
@@ -202,7 +202,10 @@ impl Component for AppModel {
                             set_primary: true,
                             set_menu_model: Some(&main_menu()),
                         },
+                        #[name = "search_button"]
                         pack_end = &gtk::Button {
+                            #[watch]
+                            set_sensitive: model.service.is_some(),
                             set_tooltip_text: Some(&tr!("Search for devices again (F5)")),
                             connect_clicked => AppMsg::Rescan,
                             adw::ButtonContent {
@@ -524,6 +527,8 @@ impl Component for AppModel {
                 self.status = tr!("Stopping…");
                 self.call(&sender, |service| async move { service.stop().await });
             }
+            // F5 reaches here with the Search button insensitive.
+            AppMsg::Rescan if self.service.is_none() => {}
             AppMsg::Rescan => {
                 self.failure = None;
                 self.dismissed.clear();
@@ -648,15 +653,20 @@ impl Component for AppModel {
                 tracing::info!("connected to the session service");
                 self.service = Some(connection.0);
             }
-            AppCmd::Unreachable(reason) => {
-                tracing::error!(%reason, "the session service could not be reached");
+            AppCmd::Unreachable(failure) => {
+                tracing::error!(?failure, "the session service could not be reached");
                 self.service = None;
                 self.state = ServiceState::default();
-                self.push_discovery(Discovery::Unreachable);
                 self.options.emit(OptionsMsg::VirtualAvailable(false));
                 self.push_devices();
                 self.push_media_status();
-                self.status = tr!("Reconnecting to the sharing service…");
+                if failure == LinkFailure::NotInstalled {
+                    self.push_discovery(Discovery::NotInstalled);
+                    self.status = tr!("Sharing service not installed");
+                } else {
+                    self.push_discovery(Discovery::Unreachable);
+                    self.status = tr!("Reconnecting to the sharing service…");
+                }
             }
             AppCmd::Screens { id, mut screens } => {
                 let monitor = wire::source_name(SourceType::Monitor);
@@ -692,6 +702,28 @@ fn main_menu() -> gtk::gio::Menu {
 mod tests {
     use super::*;
     use crate::pages::hover_cards::CardEvent;
+
+    /// Runs on a session bus where nothing provides the sharing service, as
+    /// the hidden session's own bus is.
+    #[test]
+    #[ignore = "requires an isolated GTK session whose bus lacks the service"]
+    fn missing_service_named_and_search_off() {
+        adw::init().unwrap();
+        let controller = AppModel::builder().launch(());
+        controller.widget().present();
+        assert_eq!(controller.model().discovery, Discovery::Connecting);
+        assert!(!controller.widgets().search_button.is_sensitive());
+        let context = gtk::glib::MainContext::default();
+        for _ in 0..50 {
+            if controller.model().discovery != Discovery::Connecting {
+                break;
+            }
+            context.block_on(gtk::glib::timeout_future(Duration::from_millis(100)));
+        }
+        assert_eq!(controller.model().discovery, Discovery::NotInstalled);
+        assert!(!controller.widgets().search_button.is_sensitive());
+        controller.widget().destroy();
+    }
 
     #[test]
     #[ignore = "requires isolated GTK and XDG_CONFIG_HOME=/proc/bns-leak-test"]

@@ -48,6 +48,10 @@ user files. The gate requires finalization both after the close response and
 after destroying the parent while its error dialog is still open. A response
 handler must not retain the parent that owns its dialog.
 
+`missing_service_named_and_search_off` needs a hidden session whose own D-Bus
+cannot start `bignetscreend`, as `gui-run` gives: the window starts in its
+connecting state, then says the service is not installed with Search off.
+
 For the idle-service resource gate, use a private D-Bus/XDG session, disable
 auto-discovery and virtual audio, and launch `bignetscreend --foreground`.
 Point its system-bus address at that private bus and PulseAudio at a nonexistent
