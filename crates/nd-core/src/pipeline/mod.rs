@@ -144,6 +144,45 @@ fn finish_file_sources(pipeline: &gst::Pipeline) {
     });
 }
 
+/// Holds a file's tracks at the transport-stream muxer (`mux`) until every
+/// track has caps there, so its first program table lists them all.
+fn start_mux_with_every_track(pipeline: &gst::Pipeline) {
+    let (Some(_), Some(mux)) = (pipeline.by_name("filedec"), pipeline.by_name("mux")) else {
+        return;
+    };
+    let held = Arc::new(Mutex::new(Vec::new()));
+    for pad in mux.sink_pads() {
+        let release = held.clone();
+        let mux = mux.downgrade();
+        let id = pad.add_probe(
+            gst::PadProbeType::BLOCK | gst::PadProbeType::BUFFER | gst::PadProbeType::BUFFER_LIST,
+            move |pad, _| {
+                if !mux
+                    .upgrade()
+                    .is_some_and(|mux| mux.sink_pads().iter().all(|pad| pad.has_current_caps()))
+                {
+                    return gst::PadProbeReturn::Ok;
+                }
+                let held: Vec<(gst::glib::WeakRef<gst::Pad>, gst::PadProbeId)> =
+                    std::mem::take(&mut *release.lock().unwrap_or_else(PoisonError::into_inner));
+                for (other, id) in held {
+                    if let Some(other) = other.upgrade()
+                        && &other != pad
+                    {
+                        other.remove_probe(id);
+                    }
+                }
+                gst::PadProbeReturn::Remove
+            },
+        );
+        if let Some(id) = id {
+            held.lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push((pad.downgrade(), id));
+        }
+    }
+}
+
 /// Builds a pipeline from a `gst-launch` description, applies the latency,
 /// installs the diagnostics and leaves it in READY.
 ///
@@ -195,6 +234,7 @@ pub fn build_configured_pipeline(
         instrument_latency(&pipeline);
     }
     finish_file_sources(&pipeline);
+    start_mux_with_every_track(&pipeline);
 
     // Bounded: a pipeline nobody drains must not grow without limit, and
     // `try_send` drops what does not fit rather than block a streaming thread.

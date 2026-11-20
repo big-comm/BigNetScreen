@@ -35,9 +35,6 @@ pub const DLNA_MAX_RESOLUTION: (u32, u32) = (1920, 1080);
 /// than the one-second key frame interval, so the last key frame is there.
 const JOIN_HISTORY_NS: u64 = 1_500_000_000;
 
-/// How long the transport-stream multiplex waits for a file's first picture.
-const MEDIA_MUX_WAIT_NS: u64 = 1_000_000_000;
-
 /// Builds an H.264 + AAC transport stream for a receiver that fetches it over
 /// HTTP: the Cast fallback and every DLNA renderer.
 ///
@@ -87,7 +84,7 @@ pub fn ts_http_pipeline_description(
         "{src} ! {convert} ! {vqueue} ! \
          {enc} ! h264parse config-interval=-1 ! \
          video/x-h264,stream-format=byte-stream,alignment=au ! \
-         mpegtsmux name=mux alignment={alignment}{padding}{wait_for_video} ! \
+         mpegtsmux name=mux alignment={alignment}{padding} ! \
          queue max-size-buffers=0 max-size-bytes=0 max-size-time=50000000 silent=true ! \
          multisocketsink name={sink} sync=false async=false blocksize=8192 \
          burst-format=buffers {sink_policy} \
@@ -95,15 +92,6 @@ pub fn ts_http_pipeline_description(
         padding = match mux_bitrate_bps {
             Some(bps) => format!(" bitrate={bps}"),
             None => String::new(),
-        },
-        // A file's picture leaves the decoder after the silence that backs its
-        // sound, and without a wait the first program table lists audio alone;
-        // some renderers take that table as the whole program and give up.
-        // The wait costs nothing once both tracks flow.
-        wait_for_video = if source.is_media() {
-            format!(" latency={MEDIA_MUX_WAIT_NS}")
-        } else {
-            String::new()
         },
         src = source.description(),
         convert = cfg.convert_scale(target),
