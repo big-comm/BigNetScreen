@@ -172,6 +172,22 @@ fn classify(e: zbus::Error, context: &str) -> NdError {
     }
 }
 
+/// A peer from its property reads. A failed read is an error, never an empty
+/// value: an unread `WfdIEs` would file a Miracast sink away as a plain peer.
+fn peer_from_reads(
+    path: &OwnedObjectPath,
+    name: zbus::Result<String>,
+    hw_address: zbus::Result<String>,
+    wfd_ies: zbus::Result<Vec<u8>>,
+) -> Result<P2pPeer> {
+    Ok(P2pPeer {
+        path: path.to_string(),
+        name: name.map_err(NdError::network)?,
+        hw_address: hw_address.map_err(NdError::network)?,
+        is_wfd: !wfd_ies.map_err(NdError::network)?.is_empty(),
+    })
+}
+
 /// A handle to NetworkManager's Wi-Fi P2P device, holding its proxies for
 /// the whole discovery or session.
 pub struct P2pDevice {
@@ -382,16 +398,12 @@ impl P2pDevice {
             .await
             .map_err(NdError::network)?;
 
-        let name = peer.name().await.unwrap_or_default();
-        let hw_address = peer.hw_address().await.unwrap_or_default();
-        let wfd_ies = peer.wfd_ies().await.unwrap_or_default();
-
-        Ok(P2pPeer {
-            path: path.to_string(),
-            name,
-            hw_address,
-            is_wfd: !wfd_ies.is_empty(),
-        })
+        peer_from_reads(
+            path,
+            peer.name().await,
+            peer.hw_address().await,
+            peer.wfd_ies().await,
+        )
     }
 
     /// Reads the current list of discovered peers.
@@ -409,7 +421,9 @@ impl P2pDevice {
         for path in &paths {
             match self.read_peer(path).await {
                 Ok(peer) => peers.push(peer),
-                Err(err) => tracing::debug!(%path, %err, "the peer vanished while being read"),
+                Err(err) => {
+                    tracing::warn!(%path, %err, "could not read a Wi-Fi Direct peer; skipping it")
+                }
             }
         }
         Ok(peers)
@@ -438,7 +452,13 @@ impl P2pDevice {
         let added = added.filter_map(move |signal| async move {
             let args = signal.args().ok()?;
             let path = args.peer;
-            self.read_peer(&path).await.ok().map(PeerEvent::Added)
+            match self.read_peer(&path).await {
+                Ok(peer) => Some(PeerEvent::Added(peer)),
+                Err(err) => {
+                    tracing::warn!(%path, %err, "could not read a Wi-Fi Direct peer; skipping it");
+                    None
+                }
+            }
         });
 
         let removed = removed.filter_map(|signal| async move {
@@ -468,6 +488,29 @@ mod tests {
         assert_eq!(bitmap & 0b11, 0);
         let port = u16::from_be_bytes([WFD_SOURCE_IES[5], WFD_SOURCE_IES[6]]);
         assert_eq!(port, crate::firewall::RTSP_PORT);
+    }
+
+    #[test]
+    fn failed_peer_read_is_error() {
+        let path = OwnedObjectPath::try_from("/org/freedesktop/NetworkManager/WifiP2PPeer/1")
+            .expect("valid path");
+        fn failed<T>() -> zbus::Result<T> {
+            Err(zbus::Error::Failure("timed out".into()))
+        }
+        let name = || Ok("TV".to_string());
+        let mac = || Ok("02:00:00:00:00:01".to_string());
+
+        // The Fire TV case: a sink whose WfdIEs read failed must not be filed
+        // away as a peer without Wi-Fi Display.
+        assert!(peer_from_reads(&path, name(), mac(), failed()).is_err());
+        assert!(peer_from_reads(&path, failed(), mac(), Ok(vec![0])).is_err());
+        assert!(peer_from_reads(&path, name(), failed(), Ok(vec![0])).is_err());
+
+        let plain = peer_from_reads(&path, name(), mac(), Ok(Vec::new())).expect("read");
+        assert!(!plain.is_wfd);
+        let sink =
+            peer_from_reads(&path, name(), mac(), Ok(WFD_SOURCE_IES.to_vec())).expect("read");
+        assert!(sink.is_wfd);
     }
 
     #[test]
