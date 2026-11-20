@@ -396,18 +396,7 @@ fn current_uid() -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn method_error(name: &str) -> zbus::Error {
-        let call = zbus::Message::method_call("/", "DeactivateConnection")
-            .unwrap()
-            .build(&())
-            .unwrap();
-        zbus::Message::error(&call.header(), name)
-            .unwrap()
-            .build(&("detail",))
-            .unwrap()
-            .into()
-    }
+    use crate::tests::method_error;
 
     #[test]
     fn torn_down_means_already_down() {

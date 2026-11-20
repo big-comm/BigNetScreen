@@ -239,24 +239,36 @@ pub async fn ensure_ports_open(interface: Option<&str>) -> Result<FirewallLease>
     Ok(lease)
 }
 
-/// The zone `interface` is in, falling back to the default zone; `None` when
-/// firewalld is not there.
+/// The zone an interface is bound to, from firewalld's `getZoneOfInterface`
+/// answer; `None` when it is bound to none or firewalld is not running.
+fn bound_zone(answer: zbus::Result<String>) -> Result<Option<String>> {
+    match answer {
+        Ok(zone) if zone.is_empty() => Ok(None),
+        Ok(zone) => Ok(Some(zone)),
+        Err(err) if crate::is_service_absent(&err) => Ok(None),
+        Err(err) => Err(NdError::Network(format!(
+            "firewalld getZoneOfInterface: {err}"
+        ))),
+    }
+}
+
+/// The zone `interface` is in, or the default zone without an interface;
+/// `None` when firewalld is not there.
 ///
-/// A freshly created interface usually has no explicit zone and lands in the
-/// default one. zbus proxies are lazy, so firewalld's absence only shows up on
-/// these first calls.
+/// An interface bound to no zone, as a freshly created one usually is, is in
+/// the default zone.
 async fn zone_of(
     conn: &Connection,
     zone_proxy: &FirewallZoneProxy<'_>,
     interface: Option<&str>,
 ) -> Result<Option<String>> {
-    if let Some(interface) = interface
-        && let Ok(zone) = zone_proxy.get_zone_of_interface(interface).await
-        && !zone.is_empty()
-    {
-        return Ok(Some(zone));
+    let Some(interface) = interface else {
+        return default_zone(conn).await;
+    };
+    match bound_zone(zone_proxy.get_zone_of_interface(interface).await)? {
+        Some(zone) => Ok(Some(zone)),
+        None => default_zone(conn).await,
     }
-    default_zone(conn).await
 }
 
 /// firewalld's default zone, or `None` when firewalld is not there.
@@ -270,10 +282,7 @@ async fn default_zone(conn: &Connection) -> Result<Option<String>> {
     };
     match proxy.get_default_zone().await {
         Ok(zone) => Ok(Some(zone)),
-        Err(zbus::Error::MethodError(name, _, _))
-            if name.as_str() == "org.freedesktop.DBus.Error.ServiceUnknown"
-                || name.as_str() == "org.freedesktop.DBus.Error.NameHasNoOwner" =>
-        {
+        Err(err) if crate::is_service_absent(&err) => {
             tracing::info!("firewalld is not installed/active; no ports to open");
             Ok(None)
         }
@@ -375,6 +384,27 @@ mod tests {
         let lease = result.expect("firewall integration");
         release(lease).await;
     }
+
+    #[test]
+    fn bound_zone_answers() {
+        use crate::tests::method_error;
+        assert_eq!(
+            bound_zone(Ok("trusted".into())).unwrap(),
+            Some("trusted".into())
+        );
+        assert_eq!(bound_zone(Ok(String::new())).unwrap(), None);
+        let absent = method_error("org.freedesktop.DBus.Error.ServiceUnknown");
+        assert_eq!(bound_zone(Err(absent)).unwrap(), None);
+        // A refused or failed query says nothing about the zone, and the
+        // default zone may be one the P2P link is not in.
+        for name in [
+            "org.freedesktop.DBus.Error.AccessDenied",
+            "org.fedoraproject.FirewallD1.Exception",
+        ] {
+            assert!(bound_zone(Err(method_error(name))).is_err(), "{name}");
+        }
+    }
+
     #[test]
     fn lease_cleans_only_its_ports() {
         for text in [

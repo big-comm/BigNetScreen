@@ -443,7 +443,7 @@ pub mod cast {
         cancel: tokio::sync::watch::Receiver<bool>,
     ) -> Result<()> {
         status.set(SinkState::EnsuringFirewall);
-        let interface = device.interface(active).await.unwrap_or(None);
+        let interface = device.interface(active).await?;
         // Without this, with firewalld active (the default on BigLinux) the
         // sink cannot reach TCP 7236 and the cast fails with no message at
         // all.

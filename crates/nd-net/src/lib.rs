@@ -13,3 +13,30 @@ pub mod firewall;
 mod networkmanager;
 pub mod p2p;
 pub mod probe;
+
+/// Did the call fail because no one owns the service's bus name? zbus proxies
+/// are lazy, so a missing service only shows up on the first call.
+fn is_service_absent(err: &zbus::Error) -> bool {
+    matches!(
+        err,
+        zbus::Error::MethodError(name, _, _)
+            if name.as_str() == "org.freedesktop.DBus.Error.ServiceUnknown"
+                || name.as_str() == "org.freedesktop.DBus.Error.NameHasNoOwner"
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    /// A D-Bus error reply named `name`, as a proxy call returns it.
+    pub(crate) fn method_error(name: &str) -> zbus::Error {
+        let call = zbus::Message::method_call("/", "Call")
+            .unwrap()
+            .build(&())
+            .unwrap();
+        zbus::Message::error(&call.header(), name)
+            .unwrap()
+            .build(&("detail",))
+            .unwrap()
+            .into()
+    }
+}

@@ -156,13 +156,7 @@ fn is_gone(e: &zbus::Error) -> bool {
 /// the interface can say whether support is missing (Flatpak, a card without
 /// P2P) or a call failed and may succeed later.
 fn classify(e: zbus::Error, context: &str) -> NdError {
-    let unavailable = matches!(
-        &e,
-        zbus::Error::MethodError(name, _, _)
-            if name.as_str() == "org.freedesktop.DBus.Error.ServiceUnknown"
-                || name.as_str() == "org.freedesktop.DBus.Error.NameHasNoOwner"
-    );
-    if unavailable {
+    if crate::is_service_absent(&e) {
         NdError::Unsupported(format!(
             "{context}: NetworkManager is not available on the system bus \
              (expected under Flatpak)"
