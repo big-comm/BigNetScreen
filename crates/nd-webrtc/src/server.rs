@@ -35,6 +35,9 @@ use nd_core::secret::same_secret;
 /// Cap on any request body (an SDP offer is a few kilobytes).
 const MAX_BODY_BYTES: usize = 64 * 1024;
 const MAX_CLIENTS: usize = 32;
+/// Connections one address may hold at once. The page makes its requests one
+/// after another, so a browser needs one or two; the rest stay for others.
+const MAX_CLIENTS_PER_PEER: usize = 4;
 const REQUEST_READ_TIMEOUT: Duration = Duration::from_secs(10);
 const CONNECTION_TIMEOUT: Duration = Duration::from_secs(60);
 /// Wrong PINs tolerated from one address before it is locked out.
@@ -117,6 +120,48 @@ impl PinGuards {
 struct Shared {
     config: FrontDoorConfig,
     guards: Mutex<PinGuards>,
+    /// Open connections per address; never locked together with `guards`.
+    connections: Mutex<HashMap<IpAddr, usize>>,
+}
+
+/// A connection counted against its address's share until it is dropped.
+struct PeerConnection {
+    shared: Arc<Shared>,
+    ip: IpAddr,
+}
+
+impl PeerConnection {
+    fn admit(shared: &Arc<Shared>, ip: IpAddr) -> Option<Self> {
+        let mut connections = shared
+            .connections
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let open = connections.entry(ip).or_default();
+        if *open >= MAX_CLIENTS_PER_PEER {
+            return None;
+        }
+        *open += 1;
+        Some(Self {
+            shared: shared.clone(),
+            ip,
+        })
+    }
+}
+
+impl Drop for PeerConnection {
+    fn drop(&mut self) {
+        let mut connections = self
+            .shared
+            .connections
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(open) = connections.get_mut(&self.ip) {
+            *open -= 1;
+            if *open == 0 {
+                connections.remove(&self.ip);
+            }
+        }
+    }
 }
 
 /// A running front door. Dropping it stops accepting connections.
@@ -147,6 +192,7 @@ pub fn serve(listener: TcpListener, config: FrontDoorConfig) -> Result<FrontDoor
     let shared = Arc::new(Shared {
         config,
         guards: Mutex::new(PinGuards::default()),
+        connections: Mutex::new(HashMap::new()),
     });
     tokio::spawn(async move {
         // Dropping the front door must close existing HTTP sessions too, not
@@ -175,8 +221,13 @@ pub fn serve(listener: TcpListener, config: FrontDoorConfig) -> Result<FrontDoor
                 drop(stream);
                 continue;
             }
+            let Some(connection) = PeerConnection::admit(&shared, peer.ip()) else {
+                drop(stream);
+                continue;
+            };
             let shared = shared.clone();
             clients.spawn(async move {
+                let _connection = connection;
                 let service = service_fn(move |request| handle(shared.clone(), peer, request));
                 let mut http = hyper::server::conn::http1::Builder::new();
                 http.keep_alive(false)
@@ -624,6 +675,38 @@ mod tests {
             )
             .await;
             assert_eq!(status, 502, "{location}: {headers}");
+        }
+    }
+
+    #[tokio::test]
+    async fn one_address_gets_a_share() {
+        let door = door("1234", 1).await;
+        let page = "GET / HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n";
+        let mut held = Vec::new();
+        for _ in 0..MAX_CLIENTS_PER_PEER {
+            let mut stream = TcpStream::connect(door.local_addr()).await.unwrap();
+            stream.write_all(b"GET / HTTP/1.1\r\n").await.unwrap();
+            held.push(stream);
+        }
+        // Refused at accept: closed unread, so the client may see a reset.
+        let mut refused = TcpStream::connect(door.local_addr()).await.unwrap();
+        let _ = refused.write_all(page.as_bytes()).await;
+        let mut answer = Vec::new();
+        let _ = refused.read_to_end(&mut answer).await;
+        assert!(answer.is_empty(), "a connection past the share was served");
+
+        drop(held.pop());
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            let (status, _, _) = request(door.local_addr(), page).await;
+            if status == 200 {
+                break;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "a closed connection kept its slot"
+            );
+            tokio::time::sleep(Duration::from_millis(20)).await;
         }
     }
 
