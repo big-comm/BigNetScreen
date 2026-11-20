@@ -28,12 +28,21 @@ static STORE: Mutex<()> = Mutex::new(());
 
 #[cfg(test)]
 fn store_path() -> Option<PathBuf> {
+    use std::os::unix::fs::DirBuilderExt;
+    use std::sync::OnceLock;
+
     // Tests that connect to a local receiver must not touch the real file.
-    Some(
-        std::env::temp_dir()
-            .join(format!("nd-cast-identity-{}", std::process::id()))
-            .join("cast-receivers"),
-    )
+    // Creating the directory fails on a name planted in the shared temp dir.
+    static DIR: OnceLock<PathBuf> = OnceLock::new();
+    let dir = DIR.get_or_init(|| {
+        let dir = std::env::temp_dir().join(format!("nd-cast-identity-{}", std::process::id()));
+        std::fs::DirBuilder::new()
+            .mode(0o700)
+            .create(&dir)
+            .expect("a private store directory for this test process");
+        dir
+    });
+    Some(dir.join("cast-receivers"))
 }
 
 #[cfg(not(test))]
