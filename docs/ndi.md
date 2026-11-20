@@ -23,8 +23,10 @@ offer an explicit Install button and a link to the AUR recipe. Installation:
 2. Downloads the external `ndi-sdk` recipe into a private temporary directory.
 3. Runs `makepkg --syncdeps --install --noconfirm` as the user. Its `PACMAN_AUTH`
    uses `pkexec` for dependency and package installation only.
-4. Removes temporary build/download files and asks the user to restart the app.
-   The GStreamer plugin caches failed runtime loads until process exit.
+4. Removes temporary build/download files and asks the session service to
+   restart, because the GStreamer plugin caches a failed runtime load until its
+   process exits. The service restarts at once when nothing is being shared, or
+   as soon as the current share ends; the window reconnects by itself.
 
 The app remains open during installation and reports authentication cancellation
 or build errors. No application build or startup installs the runtime. Other
@@ -49,7 +51,8 @@ sudo systemctl enable --now avahi-daemon.service
 
 If the runtime is outside the library search path, set `NDI_RUNTIME_DIR_V6`
 (or `NDI_RUNTIME_DIR_V5`) to its library directory before launching the app.
-Restart after installing a missing runtime.
+After installing a missing runtime by hand, run `bignetscreenctl restart`, or
+wait until the service exits on its own a few minutes after the window closes.
 
 `gst-inspect-1.0 ndisink` is not a test for this integration: an external GStreamer
 process cannot see the plugin compiled into BigNetScreen. No separate system
