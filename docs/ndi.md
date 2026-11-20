@@ -50,9 +50,14 @@ sudo systemctl enable --now avahi-daemon.service
 ```
 
 If the runtime is outside the library search path, set `NDI_RUNTIME_DIR_V6`
-(or `NDI_RUNTIME_DIR_V5`) to its library directory before launching the app.
-After installing a missing runtime by hand, run `bignetscreenctl restart`, or
-wait until the service exits on its own a few minutes after the window closes.
+(or `NDI_RUNTIME_DIR_V5`) to its library directory. The service loads the
+runtime, and the session bus starts it, so a variable set where the window is
+launched never reaches it: put the line in `~/.config/environment.d/ndi.conf`
+and log in again, or run
+`dbus-update-activation-environment --systemd NDI_RUNTIME_DIR_V6=<dir>` for the
+current session. After installing a missing runtime by hand, or setting the
+variable, run `bignetscreenctl restart`, or wait until the service exits on its
+own a few minutes after the window closes.
 
 `gst-inspect-1.0 ndisink` is not a test for this integration: an external GStreamer
 process cannot see the plugin compiled into BigNetScreen. No separate system
