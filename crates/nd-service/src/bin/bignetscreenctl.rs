@@ -81,17 +81,17 @@ async fn run(args: &[String]) -> Result<(), String> {
             for receiver in service.receivers().await.map_err(bus)? {
                 println!(
                     "{}\t{}\t{}\t{}\t{}",
-                    receiver.id,
-                    receiver.display_name,
-                    receiver.kind,
-                    receiver.state,
-                    receiver.address
+                    printable(&receiver.id),
+                    printable(&receiver.display_name),
+                    printable(&receiver.kind),
+                    printable(&receiver.state),
+                    printable(&receiver.address)
                 );
             }
         }
         "screens" => {
             for (name, description) in service.screens().await.map_err(bus)? {
-                println!("{name}\t{description}");
+                println!("{}\t{}", printable(&name), printable(&description));
             }
         }
         "status" => println!("{}", describe(&service).await?),
@@ -219,11 +219,29 @@ async fn describe(service: &ServiceProxy<'_>) -> Result<String, String> {
         }
         Some(StatusKind::Idle) | None => status.kind.clone(),
     };
-    Ok(line)
+    Ok(printable(&line))
 }
 
 fn bus(err: zbus::Error) -> String {
-    format!("the session service refused: {err}")
+    format!(
+        "the session service refused: {}",
+        printable(&err.to_string())
+    )
+}
+
+/// `text` with every control character, tab and newline included, and every
+/// bidirectional override escaped: names and details come from receivers on
+/// the network, and an escape sequence would drive the terminal.
+fn printable(text: &str) -> String {
+    let mut shown = String::with_capacity(text.len());
+    for c in text.chars() {
+        if c.is_control() || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}') {
+            shown.extend(c.escape_unicode());
+        } else {
+            shown.push(c);
+        }
+    }
+    shown
 }
 
 #[cfg(test)]
@@ -232,6 +250,19 @@ mod tests {
 
     fn words(line: &str) -> Vec<String> {
         line.split_whitespace().map(str::to_owned).collect()
+    }
+
+    #[test]
+    fn network_text_escaped() {
+        assert_eq!(printable("Living room TV"), "Living room TV");
+        assert_eq!(printable("Sala de estar \u{e9}"), "Sala de estar \u{e9}");
+        assert_eq!(
+            printable("TV\u{1b}]52;c;aGk=\u{7}"),
+            "TV\\u{1b}]52;c;aGk=\\u{7}"
+        );
+        assert_eq!(printable("a\tb\nc"), "a\\u{9}b\\u{a}c");
+        assert_eq!(printable("\u{9b}2J"), "\\u{9b}2J");
+        assert_eq!(printable("x\u{202e}y"), "x\\u{202e}y");
     }
 
     #[test]
