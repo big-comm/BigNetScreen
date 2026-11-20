@@ -12,11 +12,7 @@ const APP_ID: &str = "br.com.biglinux.BigNetScreen";
 static STARTED: std::sync::LazyLock<std::time::Instant> =
     std::sync::LazyLock::new(std::time::Instant::now);
 
-/// The build date, in the `yy.mm.dd` form the package names its releases with.
-///
-/// Stamped by `build.rs`. Not Cargo's version: that one is crate metadata and
-/// says nothing about which rolling build someone is running.
-pub const APP_VERSION: &str = env!("BIGNETSCREEN_VERSION");
+pub const APP_VERSION: &str = nd_service::VERSION;
 
 fn main() {
     // These diagnostics must work without a display, portal or media plugins.

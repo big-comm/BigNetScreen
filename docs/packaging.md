@@ -2,7 +2,7 @@
 
 The installed application is a native Rust executable, not a Python package. A Python minor-version change does not justify adding a launcher that scans site-packages. Development helpers use `python3`; they are not installed as the product's runtime. Native ABI and GStreamer plugin availability remain real rolling-release concerns and should be checked by the distribution's packaging/build tests.
 
-`pkgbuild/PKGBUILD` derives `pkgver`/`pkgrel` from the build clock, because the distribution publishes rolling builds of the branch. The UI About dialog and `--version` report the same `yy.mm.dd`: `crates/nd-gui/build.rs` runs the same `date` with the same format, honouring `SOURCE_DATE_EPOCH` when a reproducible build sets one. The Cargo workspace version is crate metadata and differs from that number. The date names a build, so anything announced as stable must name the commit it came from.
+`pkgbuild/PKGBUILD` derives `pkgver`/`pkgrel` from the build clock, because the distribution publishes rolling builds of the branch. The UI About dialog and `--version` report the same `yy.mm.dd`: `crates/nd-service/build.rs` runs the same `date` with the same format, honouring `SOURCE_DATE_EPOCH` when a reproducible build sets one. The Cargo workspace version is crate metadata and differs from that number. The date names a build, so anything announced as stable must name the commit it came from.
 
 `make install` supports PREFIX, DESTDIR and CARGO_TARGET_DIR. Build as an unprivileged user; stage installation into an empty DESTDIR, inspect its files and run the distribution's package validator before publishing. Keep the GPL license and optional plugin's license/provenance. Do not ship the proprietary NDI runtime as if it were GPL code.
 
