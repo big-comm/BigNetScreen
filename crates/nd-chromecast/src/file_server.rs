@@ -26,6 +26,7 @@ use tokio::net::{TcpListener, TcpStream};
 use nd_core::{NdError, Result};
 
 use nd_core::stream_server::{local_ip_towards, read_request, request_line, write_bounded};
+use nd_dlna::avtransport::FILE_FEATURES;
 
 /// Copy buffer. Large enough that a film is not sent in tiny writes, small
 /// enough not to hold a megabyte per connection.
@@ -253,12 +254,6 @@ impl FileServer {
     }
 }
 
-/// What a DLNA renderer is told about a whole file: it may seek by byte
-/// range and stall the connection to pause. A Chromecast ignores them.
-const DLNA_HEADERS: &str = "transferMode.dlna.org: Streaming\r\n\
-     contentFeatures.dlna.org: DLNA.ORG_OP=01;DLNA.ORG_CI=0;\
-     DLNA.ORG_FLAGS=01700000000000000000000000000000\r\n";
-
 const NOT_FOUND: &[u8] =
     b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
 
@@ -332,7 +327,8 @@ fn response_head(file: &MediaFile, range: Option<(u64, u64)>, total: u64) -> Str
          Content-Length: {length}\r\n\
          {content_range}\
          Accept-Ranges: bytes\r\n\
-         {DLNA_HEADERS}\
+         transferMode.dlna.org: Streaming\r\n\
+         contentFeatures.dlna.org: {FILE_FEATURES}\r\n\
          Connection: close\r\n\r\n",
         file.content_type
     )
