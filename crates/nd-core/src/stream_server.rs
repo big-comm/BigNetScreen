@@ -700,6 +700,11 @@ mod tests {
             .pipeline()
             .by_name(pipeline::TS_HTTP_SINK_NAME)
             .unwrap();
+        // Eight seconds at the target rate; the stall runs against the 1 MiB
+        // floor instead, which the multiplex fills in about a second.
+        const FLOOR: u64 = 1_048_576;
+        assert_eq!(sink.property::<i64>("units-max"), 8_000_000);
+        sink.set_property("units-max", FLOOR as i64);
         // A small OS receive window makes a stopped TV deterministic on loopback.
         let server = StreamServer {
             listener: TcpListener::bind("127.0.0.1:0").await.unwrap(),
@@ -731,7 +736,6 @@ mod tests {
             )
             .unwrap();
         let (_cancel, cancelled) = tokio::sync::watch::channel(false);
-        // Eight seconds of the 8 Mbit/s multiplex fill the limit.
         let result = tokio::time::timeout(
             Duration::from_secs(20),
             server.serve(
@@ -750,8 +754,10 @@ mod tests {
         .expect("a stalled receiver must be disconnected");
         assert!(result.unwrap_err().to_string().contains("queue limit"));
         // The one reader's backlog: what reached the sink less what it sent.
+        // The buffer that crosses the bound is queued whole, and a starved
+        // multiplex sends its padding in large ones.
         let backlog = sink.property::<u64>("bytes-to-serve") - sink.property::<u64>("bytes-served");
-        assert!(backlog < 8_100_000, "{backlog} bytes queued");
+        assert!(backlog < 2 * FLOOR, "{backlog} bytes queued");
         client.close().unwrap();
     }
 
