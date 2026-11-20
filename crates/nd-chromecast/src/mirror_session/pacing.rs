@@ -201,11 +201,10 @@ mod tests {
     }
 
     #[test]
-    fn audio_bypasses_empty_video_window() {
+    fn video_frame_fills_a_window() {
         // A window holds about one average video frame (31250 bytes at 1080p60
-        // and 15 Mbit), so an average frame very nearly empties it and
-        // anything above average takes more than one window. Whatever shares
-        // the budget waits for a window video has left something in.
+        // and 15 Mbit), so an Opus packet queued behind video would wait a
+        // window or more: why audio has a pacer of its own.
         let window_bytes = BURST_BUDGET_BYTES;
         let average_video_frame = 15_000_000 / 8 / 60;
         assert!(
