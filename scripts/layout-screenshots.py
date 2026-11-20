@@ -24,7 +24,7 @@ with sync_playwright() as playwright:
         marker = args.directory / "ready"
         if not marker.exists():
             continue
-        name = marker.read_text().strip()
+        name = marker.read_text(encoding="utf-8").strip()
         if not name or Path(name).name != name:
             continue
         target = args.directory / f"{name}.png"

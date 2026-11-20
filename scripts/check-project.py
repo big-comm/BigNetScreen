@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Check maintained docs, source hygiene and release metadata without building.
 
-Uses only the Python >= 3.11 standard library and reads tracked files only, so
-external links, hardware and ignored build trees are out of its reach.
+Uses only the Python >= 3.11 standard library and reads the files git does not
+ignore, so external links, hardware and ignored build trees are out of its reach.
 """
 from __future__ import annotations
 
 import ast
+import os
 import re
 import subprocess
 import sys
@@ -36,7 +37,7 @@ def markdown_errors(relative: Path) -> list[str]:
 def main() -> int:
     errors: list[str] = []
     listed = subprocess.check_output(["git", "-C", str(ROOT), "ls-files", "-z", "--cached", "--others", "--exclude-standard"], timeout=20)
-    paths = sorted({Path(name.decode()) for name in listed.split(b"\0") if name})
+    paths = sorted({Path(os.fsdecode(name)) for name in listed.split(b"\0") if name})
     version = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))["workspace"]["package"]["version"]
     lock = tomllib.loads((ROOT / "Cargo.lock").read_text(encoding="utf-8"))
     for package in lock["package"]:
