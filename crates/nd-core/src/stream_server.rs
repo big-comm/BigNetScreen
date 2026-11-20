@@ -482,10 +482,22 @@ fn ts_pid(packet: &[u8]) -> u16 {
     (u16::from(packet[1] & 0x1f) << 8) | u16::from(packet[2])
 }
 
+/// The payload of a transport stream packet, after its header and adaptation
+/// field; `None` for a packet that carries no payload.
+pub fn ts_payload(packet: &[u8]) -> Option<&[u8]> {
+    let start = match (packet.get(3)? >> 4) & 0b11 {
+        0b01 => 4,
+        0b11 => 5 + usize::from(*packet.get(4)?),
+        _ => return None,
+    };
+    packet.get(start..)
+}
+
 /// The PMT's PID, from a PAT packet that starts its section.
 fn pmt_pid(pat: &[u8]) -> Option<u16> {
-    let section = 5 + usize::from(*pat.get(4)?);
-    let entry = pat.get(section + 8..section + 12)?;
+    let payload = ts_payload(pat)?;
+    let section = 1 + usize::from(*payload.first()?);
+    let entry = payload.get(section + 8..section + 12)?;
     Some((u16::from(entry[2] & 0x1f) << 8) | u16::from(entry[3]))
 }
 
@@ -688,6 +700,11 @@ mod tests {
             .pipeline()
             .by_name(pipeline::TS_HTTP_SINK_NAME)
             .unwrap();
+        // Eight seconds at the target rate; the stall runs against the 1 MiB
+        // floor instead, which the multiplex fills in about a second.
+        const FLOOR: u64 = 1_048_576;
+        assert_eq!(sink.property::<i64>("units-max"), 8_000_000);
+        sink.set_property("units-max", FLOOR as i64);
         // A small OS receive window makes a stopped TV deterministic on loopback.
         let server = StreamServer {
             listener: TcpListener::bind("127.0.0.1:0").await.unwrap(),
@@ -719,7 +736,6 @@ mod tests {
             )
             .unwrap();
         let (_cancel, cancelled) = tokio::sync::watch::channel(false);
-        // Eight seconds of the 8 Mbit/s multiplex fill the limit.
         let result = tokio::time::timeout(
             Duration::from_secs(20),
             server.serve(
@@ -738,8 +754,10 @@ mod tests {
         .expect("a stalled receiver must be disconnected");
         assert!(result.unwrap_err().to_string().contains("queue limit"));
         // The one reader's backlog: what reached the sink less what it sent.
+        // The buffer that crosses the bound is queued whole, and a starved
+        // multiplex sends its padding in large ones.
         let backlog = sink.property::<u64>("bytes-to-serve") - sink.property::<u64>("bytes-served");
-        assert!(backlog < 8_100_000, "{backlog} bytes queued");
+        assert!(backlog < 2 * FLOOR, "{backlog} bytes queued");
         client.close().unwrap();
     }
 
@@ -749,13 +767,8 @@ mod tests {
         let mut pid = None;
         let mut out = Vec::new();
         for packet in ts.as_chunks::<188>().0.iter().filter(|p| p[0] == 0x47) {
-            let this = (u16::from(packet[1] & 0x1f) << 8) | u16::from(packet[2]);
-            let start = match (packet[3] >> 4) & 0x3 {
-                1 => 4,
-                3 => 5 + usize::from(packet[4]),
-                _ => continue,
-            };
-            let Some(payload) = packet.get(start..) else {
+            let this = ts_pid(packet);
+            let Some(payload) = ts_payload(packet) else {
                 continue;
             };
             if packet[1] & 0x40 != 0 && payload.starts_with(&[0, 0, 1, 0xe0]) {
@@ -766,6 +779,54 @@ mod tests {
             }
         }
         out
+    }
+
+    /// What follows the response headers, or nothing before they end.
+    fn http_body(response: &[u8]) -> &[u8] {
+        response
+            .windows(4)
+            .position(|w| w == b"\r\n\r\n")
+            .map_or(&[], |end| &response[end + 4..])
+    }
+
+    /// The PTS (90 kHz) of each video key frame: a PES of stream id 0xE0
+    /// whose first packet flags random access.
+    fn key_frame_pts(ts: &[u8]) -> Vec<u64> {
+        let mut found = Vec::new();
+        for packet in ts.as_chunks::<188>().0.iter().filter(|p| p[0] == 0x47) {
+            let Some(pes) = ts_payload(packet) else {
+                continue;
+            };
+            if packet[1] & 0x40 != 0
+                && pes.starts_with(&[0, 0, 1, 0xe0])
+                && random_access(packet)
+                && pes.get(7).is_some_and(|flags| flags & 0x80 != 0)
+                && let Some(&[a, b, c, d, e]) = pes.get(9..14)
+            {
+                found.push(
+                    (u64::from((a >> 1) & 0x07) << 30)
+                        | (u64::from(b) << 22)
+                        | (u64::from(c >> 1) << 15)
+                        | (u64::from(d) << 7)
+                        | u64::from(e >> 1),
+                );
+            }
+        }
+        found
+    }
+
+    #[test]
+    fn pmt_pid_skips_adaptation_field() {
+        let muxer_pat: &[u8; TS_PACKET] = include_bytes!("../tests/fixtures/mpegtsmux-pat.ts");
+        // The same table without the adaptation field: header, then pointer.
+        let section = &muxer_pat[171..];
+        let mut bare_pat = [0xff; TS_PACKET];
+        bare_pat[..4].copy_from_slice(&[0x47, 0x40, 0x00, 0x10]);
+        bare_pat[4..4 + section.len()].copy_from_slice(section);
+        for (pat, expected) in [(&muxer_pat[..], Some(0x20)), (&bare_pat[..], Some(0x20))] {
+            assert_eq!(pmt_pid(pat), expected, "{pat:02x?}");
+        }
+        assert_eq!(pmt_pid(&muxer_pat[..180]), None, "a cut packet");
     }
 
     #[tokio::test]
@@ -823,29 +884,57 @@ mod tests {
             client
         };
 
-        // The first receiver starts the pipeline and keeps it running.
+        // The first receiver starts the pipeline and keeps it running until
+        // its stream holds a second key frame to join at.
         let mut first = join().await;
-        let draining = tokio::spawn(async move {
-            let mut buffer = vec![0; 65536];
-            while matches!(first.read(&mut buffer).await, Ok(n) if n > 0) {}
+        let first_received = Arc::new(Mutex::new(Vec::new()));
+        let draining = tokio::spawn({
+            let first_received = first_received.clone();
+            async move {
+                let mut buffer = vec![0; 65536];
+                while let Ok(n) = first.read(&mut buffer).await
+                    && n > 0
+                {
+                    first_received
+                        .lock()
+                        .unwrap()
+                        .extend_from_slice(&buffer[..n]);
+                }
+            }
         });
-        tokio::time::sleep(Duration::from_millis(1500)).await;
+        let first_key_frames = tokio::time::timeout(Duration::from_secs(30), async {
+            loop {
+                let key_frames = key_frame_pts(http_body(&first_received.lock().unwrap()));
+                if key_frames.len() >= 2 {
+                    break key_frames;
+                }
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+        })
+        .await
+        .expect("the first receiver must get two key frames");
 
         let mut second = join().await;
         let mut received = Vec::new();
-        let _ = tokio::time::timeout(Duration::from_millis(1000), async {
+        let _ = tokio::time::timeout(Duration::from_secs(10), async {
             let mut buffer = vec![0; 65536];
-            while let Ok(n) = second.read(&mut buffer).await {
-                if n == 0 {
+            while let Ok(n) = second.read(&mut buffer).await
+                && n > 0
+            {
+                received.extend_from_slice(&buffer[..n]);
+                if !key_frame_pts(http_body(&received)).is_empty() {
                     break;
                 }
-                received.extend_from_slice(&buffer[..n]);
             }
         })
         .await;
-        let body = received
-            .split_at(received.windows(4).position(|w| w == b"\r\n\r\n").unwrap() + 4)
-            .1;
+        let body = http_body(&received);
+        let joined_at = key_frame_pts(body).first().copied();
+        assert!(
+            joined_at > first_key_frames.first().copied(),
+            "a late receiver joins at a key frame after the stream's first: \
+             joined at {joined_at:?}, stream key frames at {first_key_frames:?}"
+        );
         // Its first packet is the PAT, and its first picture a key frame.
         assert_eq!(
             body.get(..3),
