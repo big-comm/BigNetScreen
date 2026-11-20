@@ -578,6 +578,47 @@ mod tests {
 
     use nd_core::settings::Settings;
 
+    /// Bounds from the D-Bus contract: an absolute seek is a finite position
+    /// from the start, a volume a finite level from 0 to 1.
+    #[test]
+    fn media_arguments_bounded() {
+        let cases = [
+            ("seek-to", 0.0, Some(MediaCommand::SeekTo(0.0))),
+            ("seek-to", 90.5, Some(MediaCommand::SeekTo(90.5))),
+            ("seek-to", -1.0, None),
+            ("seek-to", f64::NAN, None),
+            ("seek-to", f64::INFINITY, None),
+            ("volume", 0.0, Some(MediaCommand::SetVolume(0.0))),
+            ("volume", 1.0, Some(MediaCommand::SetVolume(1.0))),
+            ("volume", 0.4, Some(MediaCommand::SetVolume(0.4))),
+            ("volume", -0.1, None),
+            ("volume", 1.1, None),
+            ("volume", f64::NAN, None),
+            ("volume", f64::NEG_INFINITY, None),
+            ("seek", -10.0, Some(MediaCommand::SeekRelative(-10.0))),
+            ("seek", f64::NAN, None),
+            ("seek", f64::INFINITY, None),
+            ("pause", f64::NAN, Some(MediaCommand::SetPaused(true))),
+            ("play", 0.0, Some(MediaCommand::SetPaused(false))),
+            ("mute", 0.0, Some(MediaCommand::SetMute(true))),
+            ("unmute", 0.0, Some(MediaCommand::SetMute(false))),
+            ("toggle-pause", 0.0, Some(MediaCommand::TogglePause)),
+            ("next", 0.0, Some(MediaCommand::Next)),
+            ("rewind", 0.0, None),
+        ];
+        for (command, argument, expected) in cases {
+            assert_eq!(
+                media_command(command, argument, "").ok(),
+                expected,
+                "{command} {argument}"
+            );
+        }
+        assert_eq!(
+            media_command("remove", 0.0, "/music/a.mp3").ok(),
+            Some(MediaCommand::Remove("/music/a.mp3".into()))
+        );
+    }
+
     fn idle_snapshot() -> engine::Snapshot {
         engine::Snapshot::initial(nd_core::settings::Settings::default())
     }
