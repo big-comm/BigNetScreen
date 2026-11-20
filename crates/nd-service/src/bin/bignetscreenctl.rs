@@ -27,6 +27,8 @@ bignetscreenctl — share a screen from the command line
   cast <id> [source]       start sharing; source is screen (default),
                            screen:<connector>, window or virtual
   stop                     end whatever is running
+  restart                  restart the service once nothing is shared,
+                           to use a runtime installed since it started (NDI)
   send <id> <file>...      send files to a receiver
   media <command> [value]  control what is playing:
                              play, pause, toggle-pause, next
@@ -118,6 +120,7 @@ async fn run(args: &[String]) -> Result<(), String> {
             service.cast(id, source, &[]).await.map_err(bus)?;
         }
         "stop" => service.stop().await.map_err(bus)?,
+        "restart" => service.restart_when_idle().await.map_err(bus)?,
         "send" => {
             let id = args.get(1).ok_or("send needs the id of a receiver")?;
             let paths: Vec<String> = args

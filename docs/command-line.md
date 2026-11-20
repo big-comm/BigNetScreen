@@ -4,7 +4,9 @@
 
 The session service. D-Bus starts it when a client asks for
 `br.com.biglinux.BigNetScreen.Service`, and it exits a few minutes after the
-last session ends.
+last session ends. A client can ask it to restart with `RestartWhenIdle`: it
+then exits as soon as nothing is being shared, and the next call starts a fresh
+process. With `--foreground` it ignores that request.
 
 | Option | Effect |
 | --- | --- |
@@ -34,6 +36,7 @@ usage.
 | `screens` | The screens a cast can name when the compositor streams them directly: connector and description. |
 | `cast <id> [source]` | Share with a receiver; `source` is `screen` (default), `screen:<connector>`, `window` or `virtual`. |
 | `stop` | End whatever is running. |
+| `restart` | Restart the service as soon as nothing is being shared, so it loads a runtime installed since it started, such as NDI. A share in progress is never cut. |
 | `send <id> <file>...` | Send files to a receiver. |
 | `media play`, `pause`, `toggle-pause`, `next`, `mute`, `unmute` | Control what is playing. |
 | `media seek <seconds>` | Move back (negative) or forward. |

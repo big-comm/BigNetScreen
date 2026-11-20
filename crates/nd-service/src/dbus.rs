@@ -138,6 +138,16 @@ impl Service {
             .await
             .map_err(zbus::fdo::Error::Failed)
     }
+    /// Exits as soon as nothing is being shared, at once when idle, so the
+    /// next call activates a fresh process. A runtime installed since this one
+    /// started (NDI) loads only in a new process; `--foreground` ignores this.
+    async fn restart_when_idle(&self) -> zbus::fdo::Result<()> {
+        self.engine
+            .send(Command::RestartWhenIdle)
+            .await
+            .map_err(zbus::fdo::Error::Failed)
+    }
+
     /// Starts sharing to a receiver.
     ///
     /// `source` is `monitor`, `window` or `virtual`; `monitor:DP-1` names
@@ -380,6 +390,7 @@ impl Service {
 )]
 pub trait Service {
     fn keep_alive(&self) -> zbus::Result<()>;
+    fn restart_when_idle(&self) -> zbus::Result<()>;
     fn cast(&self, id: &str, source: &str, page_text: &[(String, String)]) -> zbus::Result<()>;
     fn screens(&self) -> zbus::Result<Vec<(String, String)>>;
     fn stop(&self) -> zbus::Result<()>;
@@ -526,7 +537,8 @@ async fn emit_property_changes(connection: &zbus::Connection) -> zbus::Result<()
     Ok(())
 }
 
-/// Returns once the service has had nothing to do for `grace`.
+/// Returns once the service has had nothing to do for `grace`, or at once
+/// when idle after a client asked for a restart.
 ///
 /// This is what keeps "start on demand" from meaning "start once and stay
 /// forever". Sessions and explicit client keepalives extend its lifetime.
@@ -546,6 +558,9 @@ pub async fn idle_after(
                 return;
             }
         }
+        if snapshots.borrow().restart_requested {
+            return;
+        }
         let mut deadline = tokio::time::Instant::now() + grace;
         loop {
             tokio::select! {
@@ -559,10 +574,11 @@ pub async fn idle_after(
                     if result.is_err() {
                         return;
                     }
-                    if !idle(&snapshots.borrow()) {
+                    let current = snapshots.borrow();
+                    if !idle(&current) || current.restart_requested {
                         break;
                     }
-                    if let Some(activity) = snapshots.borrow().last_client_activity {
+                    if let Some(activity) = current.last_client_activity {
                         deadline = deadline.max(activity + grace);
                     }
                 }
@@ -675,6 +691,37 @@ mod tests {
         }
         tokio::time::advance(Duration::from_secs(11)).await;
         waiting.await.unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn restart_request_exits_idle_service() {
+        let (tx, rx) = watch::channel(idle_snapshot());
+        let waiting = tokio::spawn(idle_after(rx, Duration::from_secs(180)));
+        tokio::time::advance(Duration::from_secs(5)).await;
+        tx.send_modify(|state| state.restart_requested = true);
+        tokio::time::timeout(Duration::from_secs(1), waiting)
+            .await
+            .expect("an idle service asked to restart must exit without its grace")
+            .unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn restart_request_waits_for_running_session() {
+        let mut busy = idle_snapshot();
+        busy.session.id = "receiver".into();
+        busy.restart_requested = true;
+        let (tx, rx) = watch::channel(busy);
+        let waiting = tokio::spawn(idle_after(rx, Duration::from_secs(180)));
+        tokio::time::advance(Duration::from_secs(600)).await;
+        assert!(
+            !waiting.is_finished(),
+            "a restart must never cut a running share"
+        );
+        tx.send_modify(|state| state.session = crate::wire::Session::idle());
+        tokio::time::timeout(Duration::from_secs(1), waiting)
+            .await
+            .expect("the service must restart as soon as the share ends")
+            .unwrap();
     }
 
     /// Stands in for the engine: checks the commands the interface forwards

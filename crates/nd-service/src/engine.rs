@@ -65,6 +65,9 @@ pub enum Command {
     Stop,
     Rescan,
     KeepAlive,
+    /// Exit once nothing is being shared, so the next call starts a process
+    /// that loads runtimes installed since this one started.
+    RestartWhenIdle,
     SetAutoDiscovery(bool, oneshot::Sender<Result<(), String>>),
     ApplySettings(Box<Settings>, oneshot::Sender<Result<(), String>>),
     SendMedia {
@@ -191,6 +194,7 @@ struct Engine {
     settings: Settings,
     audio_pending: bool,
     last_client_activity: Option<tokio::time::Instant>,
+    restart_requested: bool,
     media_session: Option<MediaSession>,
     media_owner: Option<MediaOwner>,
     /// The receiver files are being sent to.
@@ -243,6 +247,7 @@ impl Engine {
             settings,
             audio_pending,
             last_client_activity: None,
+            restart_requested: false,
             events,
             snapshots,
         }
@@ -336,6 +341,7 @@ impl Engine {
             Command::Stop => self.stop_everything(),
             Command::Rescan => self.rescan(),
             Command::KeepAlive => self.last_client_activity = Some(tokio::time::Instant::now()),
+            Command::RestartWhenIdle => self.restart_requested = true,
             Command::SetAutoDiscovery(on, reply) => {
                 let _ = reply.send(self.set_auto_discovery(on).await);
             }
