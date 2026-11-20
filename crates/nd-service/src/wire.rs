@@ -6,7 +6,7 @@
 //! - D-Bus has no enums. `SinkKind` and `SinkState` have to become something,
 //!   and a string an applet can read in QML or JavaScript is worth more than a
 //!   number it has to keep a table for.
-//! - Deriving on the originals would push `zvariant` into `nd-core`, which
+//! - Deriving on the originals would push `zbus` into `nd-core`, which
 //!   every crate depends on and none of the others speak D-Bus.
 //!
 //! ## No translated text crosses this boundary
@@ -20,13 +20,13 @@
 //! already produced outside any interface.
 
 use serde::{Deserialize, Serialize};
-use zbus::zvariant::{OwnedValue, Type, Value};
+use zbus::{OwnedVariant, Type, Variant};
 
 use nd_core::capture::SourceType;
 use nd_core::sink::{Sink, SinkAccess, SinkKind, SinkState, StreamLink};
 
 /// A receiver, as a client sees it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, Value, OwnedValue)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, Variant, OwnedVariant)]
 pub struct Receiver {
     pub id: String,
     pub display_name: String,
@@ -67,7 +67,7 @@ impl Receiver {
 }
 
 /// The running session.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, Value, OwnedValue)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, Variant, OwnedVariant)]
 pub struct Session {
     /// The receiver's id, empty when nothing is running.
     pub id: String,
@@ -123,7 +123,7 @@ impl Session {
 ///
 /// `reason` is the one string the service passes through: it is produced by the
 /// provider that failed, not by an interface, and no client can reconstruct it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, Value, OwnedValue)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, Variant, OwnedVariant)]
 pub struct Issue {
     pub provider: String,
     pub reason: String,
@@ -134,7 +134,7 @@ pub struct Issue {
 /// The `kind` is the discriminant; the other fields carry whatever that kind
 /// needs. A struct rather than a D-Bus variant because every client language
 /// can read a struct, and only some can take a variant apart.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, Value, OwnedValue)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, Variant, OwnedVariant)]
 pub struct Status {
     /// A [`StatusKind`] name.
     pub kind: String,
@@ -251,7 +251,7 @@ impl Status {
 }
 
 /// Files being sent to a receiver.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, Value, OwnedValue)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, Variant, OwnedVariant)]
 pub struct Media {
     /// Is anything being sent at all?
     pub active: bool,
@@ -297,7 +297,7 @@ impl Media {
 }
 
 /// Additive player API. The original Media D-Bus tuple remains unchanged.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, Type, Value, OwnedValue)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, Type, Variant, OwnedVariant)]
 pub struct PlayerSession {
     pub id: String,
     pub owner: String,

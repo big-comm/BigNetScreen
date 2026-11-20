@@ -115,7 +115,7 @@ impl Service {
         let name = sender
             .as_str()
             .try_into()
-            .map_err(|err: zbus::names::Error| zbus::fdo::Error::Failed(err.to_string()))?;
+            .map_err(|err: zbus::Error| zbus::fdo::Error::Failed(err.to_string()))?;
         if !bus.name_has_owner(name).await? {
             self.engine
                 .send(Command::PlayerGone(sender))
@@ -447,14 +447,14 @@ pub trait Service {
 /// Claiming the name is what makes D-Bus activation work: a client calls the
 /// name, the bus starts this, and the call lands on the object below.
 pub async fn serve(engine: engine::Handle) -> zbus::Result<zbus::Connection> {
-    let connection = zbus::connection::Builder::session()?
-        .name(BUS_NAME)?
+    let connection = zbus::connection::Builder::session()
+        .name(BUS_NAME)
         .serve_at(
             OBJECT_PATH,
             Service {
                 engine: engine.clone(),
             },
-        )?
+        )
         .build()
         .await?;
     forward_disconnects(&connection, engine).await?;

@@ -561,7 +561,7 @@ pub mod cast {
 
     /// An alias for the D-Bus path type, to keep `zbus` out of the signature.
     pub mod zbus_types {
-        pub use zbus::zvariant::OwnedObjectPath as ActivePath;
+        pub use zbus::OwnedObjectPath as ActivePath;
     }
 
     #[cfg(test)]

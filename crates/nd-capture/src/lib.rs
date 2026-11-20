@@ -123,13 +123,13 @@ fn selection_options(
     token: Option<&str>,
 ) -> SelectSourcesOptions {
     let portal_type = match source_type {
-        SourceType::Monitor => PortalSourceType::Monitor,
-        SourceType::Window => PortalSourceType::Window,
-        SourceType::Virtual => PortalSourceType::Virtual,
+        SourceType::Monitor => PortalSourceType::MONITOR,
+        SourceType::Window => PortalSourceType::WINDOW,
+        SourceType::Virtual => PortalSourceType::VIRTUAL,
     };
     let options = SelectSourcesOptions::default()
         .set_cursor_mode(cursor_mode)
-        .set_sources(enumflags2::BitFlags::from(portal_type))
+        .set_sources(portal_type)
         .set_multiple(false)
         .set_persist_mode(if restorable {
             PersistMode::ExplicitlyRevoked
@@ -168,8 +168,8 @@ impl PortalBackend {
         // not support that, carry on without it rather than failing the whole
         // session.
         let cursor_mode = match proxy.available_cursor_modes().await {
-            Ok(modes) if modes.contains(CursorMode::Embedded) => CursorMode::Embedded,
-            _ => CursorMode::Hidden,
+            Ok(modes) if modes.contains(CursorMode::EMBEDDED) => CursorMode::EMBEDDED,
+            _ => CursorMode::HIDDEN,
         };
 
         let monitors = match source_type {
@@ -262,13 +262,13 @@ impl CaptureBackend for PortalBackend {
             return vec![SourceType::Monitor];
         };
         let mut out = Vec::new();
-        if types.contains(PortalSourceType::Monitor) {
+        if types.contains(PortalSourceType::MONITOR) {
             out.push(SourceType::Monitor);
         }
-        if types.contains(PortalSourceType::Window) {
+        if types.contains(PortalSourceType::WINDOW) {
             out.push(SourceType::Window);
         }
-        if types.contains(PortalSourceType::Virtual) {
+        if types.contains(PortalSourceType::VIRTUAL) {
             out.push(SourceType::Virtual);
         }
         out

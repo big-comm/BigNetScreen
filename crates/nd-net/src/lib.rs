@@ -19,24 +19,31 @@ pub mod probe;
 /// Did the call fail because no one owns the service's bus name? zbus proxies
 /// are lazy, so a missing service only shows up on the first call.
 fn is_service_absent(err: &zbus::Error) -> bool {
-    matches!(
+    is_reply_named(
         err,
-        zbus::Error::MethodError(name, _, _)
-            if name.as_str() == "org.freedesktop.DBus.Error.ServiceUnknown"
-                || name.as_str() == "org.freedesktop.DBus.Error.NameHasNoOwner"
+        &[
+            "org.freedesktop.DBus.Error.ServiceUnknown",
+            "org.freedesktop.DBus.Error.NameHasNoOwner",
+        ],
     )
+}
+
+/// Is `err` an error reply named one of `names`? zbus reports the names that
+/// `zbus::fdo::Error` defines as `Error::FDO`, and every other one as `Error::MethodError`.
+fn is_reply_named(err: &zbus::Error, names: &[&str]) -> bool {
+    match err {
+        zbus::Error::MethodError(name, _, _) => names.contains(&name.as_str()),
+        zbus::Error::FDO(error) => names.contains(&zbus::DBusError::name(error).as_str()),
+        _ => false,
+    }
 }
 
 #[cfg(test)]
 mod tests {
     /// A D-Bus error reply named `name`, as a proxy call returns it.
     pub(crate) fn method_error(name: &str) -> zbus::Error {
-        let call = zbus::Message::method_call("/", "Call")
-            .unwrap()
-            .build(&())
-            .unwrap();
+        let call = zbus::Message::method_call("/", "Call").build(&()).unwrap();
         zbus::Message::error(&call.header(), name)
-            .unwrap()
             .build(&("detail",))
             .unwrap()
             .into()

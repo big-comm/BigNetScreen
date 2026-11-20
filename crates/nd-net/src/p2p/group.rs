@@ -5,7 +5,7 @@ use std::net::{IpAddr, Ipv4Addr};
 use std::time::Duration;
 
 use zbus::proxy::CacheProperties;
-use zbus::zvariant::{ObjectPath, OwnedObjectPath, Value};
+use zbus::{ObjectPath, OwnedObjectPath, Variant};
 
 use nd_core::{NdError, Result};
 
@@ -58,12 +58,7 @@ impl LinkAddress {
 /// Any other refusal (a policy denial, a bus failure) leaves the group up and
 /// has to reach the caller.
 fn already_inactive(e: &zbus::Error) -> bool {
-    is_gone(e)
-        || matches!(
-            e,
-            zbus::Error::MethodError(name, _, _)
-                if name.as_str() == "org.freedesktop.NetworkManager.ConnectionNotActive"
-        )
+    is_gone(e) || crate::is_reply_named(e, &["org.freedesktop.NetworkManager.ConnectionNotActive"])
 }
 
 impl P2pDevice {
@@ -72,37 +67,37 @@ impl P2pDevice {
     /// Returns the active connection's path (follow it with
     /// [`active_state`](Self::active_state)).
     pub async fn connect(&self, peer_path: &str) -> Result<OwnedObjectPath> {
-        let mut connection: HashMap<&str, Value<'_>> = HashMap::new();
-        connection.insert("type", Value::from("wifi-p2p"));
-        connection.insert("id", Value::from("BigNetScreen Miracast"));
+        let mut connection: HashMap<&str, Variant<'_>> = HashMap::new();
+        connection.insert("type", Variant::from("wifi-p2p"));
+        connection.insert("id", Variant::from("BigNetScreen Miracast"));
         if let Some(user) = current_username() {
-            connection.insert("permissions", Value::from(vec![format!("user:{user}:")]));
+            connection.insert("permissions", Variant::from(vec![format!("user:{user}:")]));
         }
 
-        let mut wifi_p2p: HashMap<&str, Value<'_>> = HashMap::new();
-        wifi_p2p.insert("wfd-ies", Value::from(WFD_SOURCE_IES.to_vec()));
+        let mut wifi_p2p: HashMap<&str, Variant<'_>> = HashMap::new();
+        wifi_p2p.insert("wfd-ies", Variant::from(WFD_SOURCE_IES.to_vec()));
 
         // Never route through this connection: it is only the P2P link for
         // the cast. Without `never-default`, the machine's normal traffic
         // would start trying to leave over the link to the TV.
-        let mut ipv4: HashMap<&str, Value<'_>> = HashMap::new();
-        ipv4.insert("method", Value::from("auto"));
-        ipv4.insert("never-default", Value::from(true));
+        let mut ipv4: HashMap<&str, Variant<'_>> = HashMap::new();
+        ipv4.insert("method", Variant::from("auto"));
+        ipv4.insert("never-default", Variant::from(true));
 
-        let mut ipv6: HashMap<&str, Value<'_>> = HashMap::new();
-        ipv6.insert("method", Value::from("auto"));
-        ipv6.insert("never-default", Value::from(true));
-        ipv6.insert("may-fail", Value::from(true));
+        let mut ipv6: HashMap<&str, Variant<'_>> = HashMap::new();
+        ipv6.insert("method", Variant::from("auto"));
+        ipv6.insert("never-default", Variant::from(true));
+        ipv6.insert("may-fail", Variant::from(true));
 
-        let mut settings: HashMap<&str, HashMap<&str, Value<'_>>> = HashMap::new();
+        let mut settings: HashMap<&str, HashMap<&str, Variant<'_>>> = HashMap::new();
         settings.insert("connection", connection);
         settings.insert("wifi-p2p", wifi_p2p);
         settings.insert("ipv4", ipv4);
         settings.insert("ipv6", ipv6);
 
-        let mut options: HashMap<&str, Value<'_>> = HashMap::new();
-        options.insert("bind-activation", Value::from("dbus-client"));
-        options.insert("persist", Value::from("volatile"));
+        let mut options: HashMap<&str, Variant<'_>> = HashMap::new();
+        options.insert("bind-activation", Variant::from("dbus-client"));
+        options.insert("persist", Variant::from("volatile"));
 
         let peer = ObjectPath::try_from(peer_path).map_err(NdError::network)?;
 
@@ -127,7 +122,6 @@ impl P2pDevice {
     async fn active_proxy(&self, active: &OwnedObjectPath) -> Result<ActiveConnectionProxy<'_>> {
         ActiveConnectionProxy::builder(&self.conn)
             .path(active.clone())
-            .map_err(NdError::network)?
             .cache_properties(CacheProperties::No)
             .build()
             .await
@@ -171,7 +165,6 @@ impl P2pDevice {
 
         let ip4_proxy = Ip4ConfigProxy::builder(&self.conn)
             .path(ip4)
-            .map_err(NdError::network)?
             .cache_properties(CacheProperties::No)
             .build()
             .await
@@ -217,7 +210,6 @@ impl P2pDevice {
         for dev in devices {
             let device = DeviceProxy::builder(&self.conn)
                 .path(dev)
-                .map_err(NdError::network)?
                 .cache_properties(CacheProperties::No)
                 .build()
                 .await

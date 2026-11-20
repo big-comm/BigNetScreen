@@ -15,7 +15,7 @@
 use std::collections::HashMap;
 
 use zbus::Connection;
-use zbus::zvariant::{OwnedValue, Value};
+use zbus::{OwnedVariant, Variant};
 
 use nd_core::{NdError, Result};
 
@@ -44,7 +44,7 @@ trait DisplayConfig {
         u32,
         Vec<MonitorInfo>,
         Vec<LogicalMonitorState>,
-        HashMap<String, OwnedValue>,
+        HashMap<String, OwnedVariant>,
     )>;
 
     #[zbus(signal)]
@@ -55,7 +55,7 @@ trait DisplayConfig {
         serial: u32,
         method: u32,
         logical_monitors: &[LogicalMonitorConfig],
-        properties: HashMap<&str, Value<'_>>,
+        properties: HashMap<&str, Variant<'_>>,
     ) -> zbus::Result<()>;
 }
 
@@ -69,9 +69,9 @@ type MonitorInfo = (
         f64,
         f64,
         Vec<f64>,
-        HashMap<String, OwnedValue>,
+        HashMap<String, OwnedVariant>,
     )>,
-    HashMap<String, OwnedValue>,
+    HashMap<String, OwnedVariant>,
 );
 
 /// A logical monitor as `GetCurrentState` reports it.
@@ -84,7 +84,7 @@ type LogicalMonitorState = (
     u32,
     bool,
     Vec<(String, String, String, String)>,
-    HashMap<String, OwnedValue>,
+    HashMap<String, OwnedVariant>,
 );
 
 /// A logical monitor as `ApplyMonitorsConfig` expects it.
@@ -96,7 +96,7 @@ type LogicalMonitorConfig = (
     f64,
     u32,
     bool,
-    Vec<(String, String, HashMap<String, Value<'static>>)>,
+    Vec<(String, String, HashMap<String, Variant<'static>>)>,
 );
 
 /// The desktop arrangement as it was before we touched anything.
@@ -171,9 +171,9 @@ impl LayoutSnapshot {
         })
     }
 
-    fn properties(&self) -> HashMap<&str, Value<'_>> {
+    fn properties(&self) -> HashMap<&str, Variant<'_>> {
         if self.supports_layout_mode {
-            HashMap::from([("layout-mode", Value::from(self.layout_mode))])
+            HashMap::from([("layout-mode", Variant::from(self.layout_mode))])
         } else {
             HashMap::new()
         }
@@ -300,7 +300,7 @@ impl LayoutSnapshot {
 fn applied_properties(
     monitors: &[MonitorInfo],
     connector: &str,
-) -> HashMap<String, Value<'static>> {
+) -> HashMap<String, Variant<'static>> {
     let mut properties = HashMap::new();
     let Some((_, _, current)) = monitors.iter().find(|((name, ..), ..)| name == connector) else {
         return properties;
@@ -309,13 +309,13 @@ fn applied_properties(
         .get("is-underscanning")
         .and_then(|v| bool::try_from(v).ok())
     {
-        properties.insert("underscanning".into(), Value::from(value));
+        properties.insert("underscanning".into(), Variant::from(value));
     }
     if let Some(value) = current
         .get("color-mode")
         .and_then(|v| u32::try_from(v).ok())
     {
-        properties.insert("color-mode".into(), Value::from(value));
+        properties.insert("color-mode".into(), Variant::from(value));
     }
     properties
 }
@@ -485,7 +485,7 @@ mod tests {
                 60.0,
                 1.0,
                 vec![1.0, 2.0],
-                HashMap::from([("is-current".into(), OwnedValue::from(true))]),
+                HashMap::from([("is-current".into(), OwnedVariant::from(true))]),
             )],
             HashMap::new(),
         )];

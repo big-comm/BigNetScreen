@@ -99,8 +99,8 @@ pub(super) fn follow_the_service(sender: &ComponentSender<AppModel>) {
                         .cache_properties(zbus::proxy::CacheProperties::No)
                         .build().await.map_err(|e| e.to_string())?;
                     let properties = zbus::fdo::PropertiesProxy::builder(&connection)
-                        .destination(nd_service::BUS_NAME).map_err(|e| e.to_string())?
-                        .path(nd_service::OBJECT_PATH).map_err(|e| e.to_string())?
+                        .destination(nd_service::BUS_NAME)
+                        .path(nd_service::OBJECT_PATH)
                         .build().await.map_err(|e| e.to_string())?;
                     let mut changes = properties.receive_properties_changed().await.map_err(|e| e.to_string())?;
                     let bus = zbus::fdo::DBusProxy::new(&connection).await.map_err(|e| e.to_string())?;
@@ -152,12 +152,8 @@ pub(super) fn follow_the_service(sender: &ComponentSender<AppModel>) {
 }
 
 impl ServiceState {
-    fn apply_property(
-        &mut self,
-        name: &str,
-        value: zbus::zvariant::OwnedValue,
-    ) -> Result<(), String> {
-        use zbus::zvariant::Error;
+    fn apply_property(&mut self, name: &str, value: zbus::OwnedVariant) -> Result<(), String> {
+        use zbus::Error;
         match name {
             "Receivers" => self.receivers = value.try_into().map_err(|e: Error| e.to_string())?,
             "Session" => self.session = value.try_into().map_err(|e: Error| e.to_string())?,
@@ -247,7 +243,7 @@ async fn read_state(
         properties.get_all(
             nd_service::dbus::INTERFACE
                 .try_into()
-                .map_err(|e: zbus::names::Error| e.to_string())?,
+                .map_err(|e: zbus::Error| e.to_string())?,
         ),
     )
     .await
