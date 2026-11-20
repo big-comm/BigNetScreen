@@ -162,64 +162,70 @@ mod tests {
     }
 
     #[test]
-    fn chromecast_pipeline_has_audio_track() {
-        let cfg = StreamConfig::default();
-        let desc = ts_http_pipeline_description(
+    fn cast_sends_unsynced_seven_packet_buffers() {
+        use gst::prelude::*;
+        use std::sync::{Arc, Mutex};
+
+        let cfg = StreamConfig {
+            width: 320,
+            height: 240,
+            ..Default::default()
+        };
+        let description = ts_http_pipeline_description(
             &cfg,
             &VideoSource::Test,
-            VideoTarget::Exact((cfg.width, cfg.height)),
+            VideoTarget::Exact((320, 240)),
             None,
         );
-        assert!(desc.contains("avenc_aac"), "{desc}");
-        assert!(desc.contains("mpegtsmux"), "{desc}");
-    }
+        let (pipeline, _events) = build_pipeline(&description, cfg.latency_ms()).unwrap();
+        let sink = pipeline.by_name(TS_HTTP_SINK_NAME).unwrap();
+        // `sync=true` holds every byte for a whole pipeline latency before
+        // the socket; the source is already live.
+        assert!(!sink.property::<bool>("sync"));
+        let buffers = Arc::new(Mutex::new(Vec::new()));
+        let seen = buffers.clone();
+        sink.static_pad("sink").unwrap().add_probe(
+            gst::PadProbeType::BUFFER | gst::PadProbeType::BUFFER_LIST,
+            move |_, info| {
+                let mut seen = seen.lock().unwrap();
+                match &info.data {
+                    Some(gst::PadProbeData::Buffer(buffer)) => {
+                        seen.push(buffer.map_readable().unwrap().to_vec());
+                    }
+                    Some(gst::PadProbeData::BufferList(list)) => {
+                        for buffer in list.iter() {
+                            seen.push(buffer.map_readable().unwrap().to_vec());
+                        }
+                    }
+                    _ => {}
+                }
+                gst::PadProbeReturn::Ok
+            },
+        );
+        let guard = PipelineGuard::new(pipeline);
+        guard.pipeline().set_state(gst::State::Playing).unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while buffers.lock().unwrap().len() < 20 && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
 
-    #[test]
-    fn chromecast_sink_is_unsynced() {
-        // `sync=true` on multisocketsink adds an entire pipeline latency
-        // before the byte reaches the socket. The source is already live.
-        let cfg = StreamConfig::default();
-        let desc = ts_http_pipeline_description(
-            &cfg,
-            &VideoSource::Test,
-            VideoTarget::Exact((cfg.width, cfg.height)),
-            None,
-        );
-        assert!(desc.contains("sync=false"), "{desc}");
-        assert!(!desc.contains("sync=true"), "{desc}");
-        assert!(desc.contains("blocksize=8192"), "{desc}");
-    }
-
-    #[test]
-    fn chromecast_sink_is_findable_by_name() {
-        // The HTTP server locates the element by this name in order to hand it
-        // the receiver's socket.
-        let cfg = StreamConfig::default();
-        let desc = ts_http_pipeline_description(
-            &cfg,
-            &VideoSource::Test,
-            VideoTarget::Exact((cfg.width, cfg.height)),
-            None,
-        );
-        assert!(
-            desc.contains(&format!("name={TS_HTTP_SINK_NAME}")),
-            "{desc}"
-        );
-    }
-
-    #[test]
-    fn chromecast_uses_supported_transport_stream_framing() {
-        let desc = ts_http_pipeline_description(
-            &StreamConfig::default(),
-            &VideoSource::Test,
-            VideoTarget::Exact((1920, 1080)),
-            None,
-        );
-        assert!(desc.contains("mpegtsmux name=mux alignment=7"), "{desc}");
-        assert!(
-            desc.contains("stream-format=byte-stream,alignment=au"),
-            "{desc}"
-        );
-        assert!(!desc.contains("matroskamux"), "{desc}");
+        // The Cast receiver reads seven 188-byte transport packets per
+        // buffer, the size of one UDP datagram.
+        let buffers = buffers.lock().unwrap();
+        assert!(buffers.len() >= 20, "{} buffers", buffers.len());
+        for buffer in buffers.iter() {
+            assert_eq!(buffer.len(), 7 * 188);
+            assert!(buffer.iter().step_by(188).all(|&sync| sync == 0x47));
+        }
+        let mux = guard.pipeline().by_name("mux").unwrap();
+        let video = mux
+            .sink_pads()
+            .iter()
+            .filter_map(|pad| pad.current_caps())
+            .find(|caps| caps.structure(0).unwrap().name() == "video/x-h264")
+            .expect("the multiplex carries H.264");
+        let video = video.structure(0).unwrap();
+        assert_eq!(video.get::<&str>("stream-format").unwrap(), "byte-stream");
+        assert_eq!(video.get::<&str>("alignment").unwrap(), "au");
     }
 }
