@@ -19,8 +19,6 @@ use nd_core::{NdError, Result};
 
 /// Port of the WFD RTSP server.
 pub const RTSP_PORT: u16 = 7236;
-/// Local RTP/RTCP ports (the RTCP coming back from the sink arrives at `+1`).
-pub const RTP_PORTS: &str = "16384-16385";
 
 #[zbus::proxy(
     interface = "org.fedoraproject.FirewallD1",
@@ -54,9 +52,11 @@ trait FirewallZone {
 
 /// The ports a session needs, as firewalld names them.
 fn wfd_ports() -> [(String, String); 2] {
+    // The sink's RTCP comes back to the local RTP port plus one.
+    let rtp = nd_core::pipeline::LOCAL_RTP_PORT;
     [
         (RTSP_PORT.to_string(), "tcp".to_string()),
-        (RTP_PORTS.to_string(), "udp".to_string()),
+        (format!("{rtp}-{}", rtp + 1), "udp".to_string()),
     ]
 }
 
