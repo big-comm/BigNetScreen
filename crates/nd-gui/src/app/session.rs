@@ -5,8 +5,11 @@ use super::*;
 
 impl AppModel {
     /// Tells the receiver list where discovery stands.
-    pub(super) fn push_discovery(&self, discovery: Discovery) {
-        self.share_page.emit(ShareMsg::Discovery(discovery));
+    pub(super) fn push_discovery(&mut self, discovery: Discovery) {
+        if discovery != self.discovery {
+            self.discovery = discovery;
+            self.share_page.emit(ShareMsg::Discovery(discovery));
+        }
     }
 
     /// Is anything running that the Stop button should end?
@@ -17,14 +20,14 @@ impl AppModel {
     /// Calls the service, turning a refusal into something the window can say.
     ///
     /// Every action goes through here so that no call site has to remember
-    /// that the service may not be there yet.
+    /// that the service may not be there yet; without it nothing is sent, as
+    /// the receiver list already says why.
     pub(super) fn call<F, Fut>(&self, sender: &ComponentSender<Self>, call: F)
     where
         F: FnOnce(ServiceProxy<'static>) -> Fut + Send + 'static,
         Fut: std::future::Future<Output = zbus::Result<()>> + Send,
     {
         let Some(service) = self.service.clone() else {
-            sender.oneshot_command(async { AppCmd::Unreachable("not connected".into()) });
             return;
         };
         sender.oneshot_command(async move {
@@ -124,17 +127,8 @@ impl AppModel {
         {
             window.announce(&self.status, gtk::AccessibleAnnouncementPriority::Medium);
         }
-        if searching_changed {
-            // A session's own kinds say nothing about discovery.
-            let discovery = match self.state.status.kind() {
-                Some(StatusKind::Searching) => Some(Discovery::Searching),
-                Some(StatusKind::DiscoveryOff) => Some(Discovery::Off),
-                Some(StatusKind::Found | StatusKind::Empty) => Some(Discovery::Finished),
-                _ => None,
-            };
-            if let Some(discovery) = discovery {
-                self.push_discovery(discovery);
-            }
+        if let Some(discovery) = discovery_after(self.discovery, self.state.status.kind()) {
+            self.push_discovery(discovery);
         }
         if receivers_changed || session_changed {
             self.push_devices();
@@ -183,6 +177,23 @@ impl AppModel {
             .emit(MediaMsg::Status(Some(self.state.media_status())));
     }
 
+    /// The header's title: the status, unless the empty receiver list
+    /// already says it.
+    pub(super) fn header_title(&self) -> String {
+        let said_below = !self.receivers_listed
+            && self.failure.is_none()
+            && (self.service.is_none()
+                || matches!(
+                    self.state.status.kind(),
+                    Some(StatusKind::Searching | StatusKind::Empty | StatusKind::DiscoveryOff)
+                ));
+        if said_below {
+            "BigNetScreen".into()
+        } else {
+            self.status.clone()
+        }
+    }
+
     /// The banner text: what is wrong that the person has not already read.
     pub(super) fn issues_summary(&self) -> String {
         self.state
@@ -192,5 +203,74 @@ impl AppModel {
             .map(|issue| friendly_reason(&issue.provider, &issue.reason))
             .collect::<Vec<_>>()
             .join(" · ")
+    }
+}
+
+/// What the receiver list says once the service publishes `kind`. A session's
+/// own kinds say nothing about discovery, except as the first State on a
+/// connection, which ends the link's placeholder.
+fn discovery_after(current: Discovery, kind: Option<StatusKind>) -> Option<Discovery> {
+    match kind {
+        Some(StatusKind::Searching) => Some(Discovery::Searching),
+        Some(StatusKind::DiscoveryOff) => Some(Discovery::Off),
+        Some(StatusKind::Found | StatusKind::Empty) => Some(Discovery::Finished),
+        _ if current.awaits_service() => Some(Discovery::Finished),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn first_state_ends_link_placeholder() {
+        let cases = [
+            (
+                Discovery::Connecting,
+                Some(StatusKind::Searching),
+                Some(Discovery::Searching),
+            ),
+            (
+                Discovery::Connecting,
+                Some(StatusKind::DiscoveryOff),
+                Some(Discovery::Off),
+            ),
+            (
+                Discovery::Connecting,
+                Some(StatusKind::Streaming),
+                Some(Discovery::Finished),
+            ),
+            (Discovery::Connecting, None, Some(Discovery::Finished)),
+            (
+                Discovery::Unreachable,
+                Some(StatusKind::Searching),
+                Some(Discovery::Searching),
+            ),
+            (
+                Discovery::Unreachable,
+                Some(StatusKind::Idle),
+                Some(Discovery::Finished),
+            ),
+            (
+                Discovery::NotInstalled,
+                Some(StatusKind::Searching),
+                Some(Discovery::Searching),
+            ),
+            (
+                Discovery::Searching,
+                Some(StatusKind::Empty),
+                Some(Discovery::Finished),
+            ),
+            (Discovery::Searching, Some(StatusKind::Streaming), None),
+            (Discovery::Off, Some(StatusKind::Connecting), None),
+        ];
+        for (current, kind, expected) in cases {
+            assert_eq!(
+                discovery_after(current, kind),
+                expected,
+                "{current:?} then {kind:?}"
+            );
+        }
     }
 }

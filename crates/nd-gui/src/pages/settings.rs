@@ -213,7 +213,7 @@ impl Component for SettingsPage {
             SettingsMsg::SetDeviceName(name) => self.settings.device_name = name,
             SettingsMsg::SetPort(port) => self.settings.port = port,
             SettingsMsg::Reset => {
-                let dialog = adw::AlertDialog::new(
+                let dialog = big_gtk_kit::alert::Alert::new(
                     Some(&tr!("Restore default settings?")),
                     Some(&tr!(
                         "Every setting returns to its default, including this computer's name and the fixed port."

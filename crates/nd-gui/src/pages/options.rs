@@ -880,7 +880,7 @@ fn open_sound_settings(root: &gtk::ScrolledWindow) {
             .map_err(|err| err.to_string())
         });
     if let Err(reason) = result {
-        let dialog = adw::AlertDialog::new(Some(&tr!("Sound settings")), Some(&reason));
+        let dialog = big_gtk_kit::alert::Alert::new(Some(&tr!("Sound settings")), Some(&reason));
         dialog.add_response("close", &tr!("Close"));
         dialog.present(Some(root));
     }

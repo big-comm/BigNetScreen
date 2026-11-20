@@ -46,9 +46,9 @@ def main() -> int:
     # pkgbuild/PKGBUILD derives pkgver/pkgrel from the build clock: the
     # distribution publishes rolling builds of a moving branch, so it carries no
     # workspace version to compare against.
-    if 'env!("BIGNETSCREEN_VERSION")' not in (ROOT / "crates/nd-gui/src/main.rs").read_text(encoding="utf-8"):
-        errors.append("GUI version is not the build date stamped by build.rs")
-    if "+%y.%m.%d" not in (ROOT / "crates/nd-gui/build.rs").read_text(encoding="utf-8"):
+    if 'env!("BIGNETSCREEN_VERSION")' not in (ROOT / "crates/nd-service/src/lib.rs").read_text(encoding="utf-8"):
+        errors.append("the programs' version is not the build date stamped by build.rs")
+    if "+%y.%m.%d" not in (ROOT / "crates/nd-service/build.rs").read_text(encoding="utf-8"):
         errors.append("build.rs does not stamp the PKGBUILD's pkgver format")
     for required in ("README.md", "README.pt-BR.md", "CONTRIBUTING.md", "SECURITY.md", "SUPPORT.md", "ARCHITECTURE.md", "vendor/gst-plugin-ndi/Cargo.toml"):
         if not (ROOT / required).is_file():

@@ -269,17 +269,32 @@ mod tests {
 /// Where discovery stands, so an empty receiver list can say why it is empty.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Discovery {
+    /// The sharing service has not answered yet.
     #[default]
+    Connecting,
     Searching,
     Finished,
     Off,
     /// The sharing service is not answering; the window keeps reconnecting.
     Unreachable,
+    /// No program provides the sharing service; the window keeps trying.
+    NotInstalled,
+}
+
+impl Discovery {
+    /// The sharing service has not published a State on this connection.
+    pub fn awaits_service(self) -> bool {
+        matches!(
+            self,
+            Self::Connecting | Self::Unreachable | Self::NotInstalled
+        )
+    }
 }
 
 /// The placeholder of an empty receiver list.
 pub fn discovery_placeholder(discovery: Discovery) -> gtk::Box {
     let (title, body) = match discovery {
+        Discovery::Connecting => (tr!("Connecting to the sharing service…"), None),
         Discovery::Searching => (tr!("Looking for receivers…"), None),
         Discovery::Finished => (
             tr!("No receivers found"),
@@ -292,6 +307,12 @@ pub fn discovery_placeholder(discovery: Discovery) -> gtk::Box {
             Some(tr!("Choose Search to look once.")),
         ),
         Discovery::Unreachable => (tr!("Reconnecting to the sharing service…"), None),
+        Discovery::NotInstalled => (
+            tr!("The sharing service is not installed"),
+            Some(tr!(
+                "BigNetScreen finds receivers and shares through its service, bignetscreend. Reinstall BigNetScreen to restore it."
+            )),
+        ),
     };
     placeholder(&title, body.as_deref())
 }
