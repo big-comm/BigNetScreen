@@ -814,7 +814,7 @@ mod tests {
     /// The test binary calls, and it is not the window.
     #[tokio::test]
     #[ignore = "requires BNS_TEST_PRIVATE_BUS=1 and a private dbus-run-session"]
-    async fn cast_from_another_program_asks_the_desktop() {
+    async fn other_program_cast_asks_desktop() {
         assert_eq!(std::env::var("BNS_TEST_PRIVATE_BUS").as_deref(), Ok("1"));
         let (commands, mut incoming) = mpsc::channel(32);
         let (_snapshots, receiver) = watch::channel(engine::Snapshot::initial(Settings::default()));

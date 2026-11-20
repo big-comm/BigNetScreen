@@ -440,6 +440,7 @@ pub async fn select_backend_for(
     requester: Requester,
 ) -> Box<dyn CaptureBackend> {
     if requester == Requester::Other {
+        // allow-noisy-log: once per cast, the backend a support report needs.
         tracing::info!(
             "not asked by the window: capturing through the portal, which asks every time"
         );
@@ -598,7 +599,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn another_program_gets_the_portal_without_a_token() {
+    async fn other_programs_get_tokenless_portal() {
         // On KWin the connector would pick that screen with no dialog.
         let backend = select_backend_for(
             SourceType::Monitor,

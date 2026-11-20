@@ -47,6 +47,7 @@ fn requester_from(
         Ok((caller, service)) if is_window_executable(&caller, &service) => Requester::Window,
         Ok(_) => Requester::Other,
         Err(err) => {
+            // allow-noisy-log: once per cast, why the desktop's dialog appeared.
             tracing::info!(
                 ?err,
                 "the caller could not be identified; it is not the window"
@@ -56,11 +57,9 @@ fn requester_from(
     }
 }
 
-/// The executable of the process the bus vouches for.
-///
-/// A pidfd pins that process, so its pid cannot be reused while the
-/// executable is read. Without one (Linux before 6.5) the bare pid is read,
-/// which another process could hold if the caller exited first.
+/// The executable of the process the bus vouches for. A pidfd pins it while
+/// the executable is read; a bare pid (Linux before 6.5) can be reused once
+/// the caller exits.
 fn caller_executable(credentials: &ConnectionCredentials) -> Result<PathBuf, String> {
     let Some(pidfd) = credentials.process_fd() else {
         let pid = credentials
@@ -118,7 +117,7 @@ mod tests {
     const SERVICE: &str = "/usr/bin/bignetscreend";
 
     #[test]
-    fn the_window_beside_the_service_is_the_window() {
+    fn window_beside_service_is_window() {
         let service = Path::new(SERVICE);
         assert!(is_window_executable(
             Path::new("/usr/bin/bignetscreen"),
@@ -136,7 +135,7 @@ mod tests {
     }
 
     #[test]
-    fn other_programs_are_not_the_window() {
+    fn other_programs_ask_the_desktop() {
         let service = Path::new(SERVICE);
         for caller in [
             "/usr/bin/bignetscreenctl",
@@ -162,7 +161,7 @@ mod tests {
     }
 
     #[test]
-    fn an_unidentified_caller_is_not_the_window() {
+    fn unidentified_caller_asks_the_desktop() {
         let window = || Ok(PathBuf::from(SERVICE));
         assert_eq!(
             requester_from(Err("the bus refused".into()), window()),
@@ -193,7 +192,7 @@ mod tests {
 
     #[tokio::test]
     #[ignore = "requires BNS_TEST_PRIVATE_BUS=1 and a private dbus-run-session"]
-    async fn the_bus_pidfd_names_its_executable() {
+    async fn bus_pidfd_names_executable() {
         assert_eq!(std::env::var("BNS_TEST_PRIVATE_BUS").as_deref(), Ok("1"));
         let connection = zbus::Connection::session().await.unwrap();
         let bus = zbus::fdo::DBusProxy::new(&connection).await.unwrap();
