@@ -277,7 +277,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn missing_service_reads_as_not_installed() {
+    fn service_unknown_means_uninstalled() {
         let unknown = zbus::fdo::Error::ServiceUnknown("no .service file".into());
         assert_eq!(LinkFailure::from_call(unknown), LinkFailure::NotInstalled);
         let failed = zbus::fdo::Error::Failed("crashed".into());

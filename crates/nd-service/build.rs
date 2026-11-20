@@ -9,13 +9,11 @@
 //!
 //! `SOURCE_DATE_EPOCH` wins when a reproducible build sets it.
 
+// allow-noisy-log: standard output carries Cargo's directives.
 fn main() {
     println!("cargo::rerun-if-env-changed=SOURCE_DATE_EPOCH");
-    // Rerun whenever anything this binary is built from changes, which is
-    // when it is rebuilt: the stamp is then its real build date. Listing only
-    // `build.rs` kept the date of whenever the script last changed on every
-    // binary rebuilt since. Rerunning on every build would recompile the
-    // programs each time for nothing; Cargo has no way to expire a script by the clock.
+    // Rerun whenever an input of the programs changes, so the stamp is their
+    // real build date; Cargo cannot expire a script by the clock.
     for input in [
         "build.rs",
         "../../crates",

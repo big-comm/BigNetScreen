@@ -44,6 +44,7 @@ fn parse(args: impl IntoIterator<Item = String>) -> Result<Invocation, String> {
 /// fresh start; short enough that a forgotten service is not a resident cost.
 const IDLE_GRACE: Duration = Duration::from_secs(180);
 
+// allow-noisy-log: --help and --version answer on standard output.
 fn main() -> ExitCode {
     let foreground = match parse(std::env::args().skip(1)) {
         Ok(Invocation::Serve { foreground }) => foreground,

@@ -39,6 +39,7 @@ bignetscreenctl — share a screen from the command line
 The service starts on demand and exits a few minutes after the last
 session ends, so the screen keeps being shared with no window open.";
 
+// allow-noisy-log: standard output is this program's interface.
 #[tokio::main]
 async fn main() -> ExitCode {
     tracing_subscriber::fmt()
