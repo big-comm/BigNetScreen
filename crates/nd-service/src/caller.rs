@@ -154,6 +154,11 @@ mod tests {
             Path::new("/usr/bin/bignetscreen"),
             Path::new("/")
         ));
+        let this_test = ConnectionCredentials::default().set_process_id(std::process::id());
+        assert_eq!(
+            requester_from(Ok(this_test), Ok(PathBuf::from(SERVICE))),
+            Requester::Other
+        );
     }
 
     #[test]
