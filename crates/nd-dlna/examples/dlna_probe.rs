@@ -55,7 +55,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 &control,
                 url,
                 "BigNetScreen",
-                None,
                 nd_core::stream_server::DLNA_MEDIA,
             )
             .await,

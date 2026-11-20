@@ -420,7 +420,7 @@ async fn hand_over(control: &Service, url: &str, media: MediaType) -> Result<()>
     if let Err(err) = avtransport::stop(control).await {
         tracing::debug!(%err, "the renderer had nothing to stop, or would not");
     }
-    avtransport::set_uri(control, url, ITEM_TITLE, None, media).await?;
+    avtransport::set_uri(control, url, ITEM_TITLE, media).await?;
     avtransport::play(control).await
 }
 
@@ -483,7 +483,7 @@ async fn follow_pause(control: &Service, url: &str, paused: bool, media: MediaTy
     // pause: gmediarender's HTTP source times out after 15 s, retries with a
     // Range this live stream cannot honour, then refuses Play. Handed the URL
     // again, it fetches afresh from the file's current position.
-    avtransport::set_uri(control, url, ITEM_TITLE, None, media).await?;
+    avtransport::set_uri(control, url, ITEM_TITLE, media).await?;
     avtransport::play(control).await
 }
 
