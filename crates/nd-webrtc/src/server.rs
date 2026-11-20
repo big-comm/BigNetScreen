@@ -413,15 +413,26 @@ async fn forward(shared: &Shared, request: Request<Incoming>, upstream_path: &st
                     .insert(http::header::CONTENT_TYPE, value);
             }
             if let Some(value) = location {
-                // `/whep/resource/<id>` → `/whep/resource/<id>?token=…`
-                let with_token = format!(
-                    "{}?token={}",
-                    value.to_str().unwrap_or_default(),
-                    shared.config.token
-                );
-                if let Ok(value) = HeaderValue::from_str(&with_token) {
-                    response.headers_mut().insert(http::header::LOCATION, value);
-                }
+                // `/whep/resource/<id>` → `/whep/resource/<id>?token=…`; anything
+                // else would leave the browser a resource it cannot reach.
+                let with_token = value
+                    .to_str()
+                    .ok()
+                    .filter(|path| {
+                        path.starts_with('/')
+                            && !path.starts_with("//")
+                            && !path.contains(['?', '#'])
+                    })
+                    .and_then(|path| {
+                        HeaderValue::from_str(&format!("{path}?token={}", shared.config.token)).ok()
+                    });
+                let Some(with_token) = with_token else {
+                    tracing::warn!(location = ?value, "the WHEP element answered an unusual Location");
+                    return reply(StatusCode::BAD_GATEWAY, "");
+                };
+                response
+                    .headers_mut()
+                    .insert(http::header::LOCATION, with_token);
             }
             response
         }
@@ -583,6 +594,37 @@ mod tests {
             "{headers}"
         );
         assert_eq!(body, "v=0 answer");
+    }
+
+    #[tokio::test]
+    async fn unusual_location_is_bad_gateway() {
+        for location in [
+            "/whep/resource/abc?id=1",
+            "/whep/resource/abc#x",
+            "http://192.168.1.9/whep/resource/abc",
+            "//192.168.1.9/whep/resource/abc",
+            "whep/resource/abc",
+            "/whep/resource/\u{e9}",
+        ] {
+            let upstream = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let whep_port = upstream.local_addr().unwrap().port();
+            let answer = format!(
+                "HTTP/1.1 201 Created\r\nLocation: {location}\r\nContent-Length: 0\r\n\r\n"
+            );
+            tokio::spawn(async move {
+                let (mut stream, _) = upstream.accept().await.unwrap();
+                let mut buf = vec![0u8; 8192];
+                let _ = stream.read(&mut buf).await.unwrap();
+                stream.write_all(answer.as_bytes()).await.unwrap();
+            });
+            let door = door("1234", whep_port).await;
+            let (status, headers, _) = request(
+                door.local_addr(),
+                &post("/whep?token=feedface", "application/sdp", "v=0 offer"),
+            )
+            .await;
+            assert_eq!(status, 502, "{location}: {headers}");
+        }
     }
 
     #[tokio::test]
