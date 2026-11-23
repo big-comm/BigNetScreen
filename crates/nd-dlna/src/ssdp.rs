@@ -231,7 +231,7 @@ pub struct DlnaProvider;
 #[async_trait]
 impl Provider for DlnaProvider {
     fn id(&self) -> &'static str {
-        "dlna"
+        nd_core::provider::id::DLNA
     }
 
     fn display_name(&self) -> &'static str {
@@ -279,13 +279,15 @@ async fn sweep(
         Ok(found) => found,
         Err(err) => {
             let unavailable = DiscoveryEvent::ProviderUnavailable {
-                provider: "dlna",
+                provider: nd_core::provider::id::DLNA,
                 reason: err.to_string(),
             };
             return events.send(unavailable).await.is_ok();
         }
     };
-    let ready = DiscoveryEvent::ProviderReady { provider: "dlna" };
+    let ready = DiscoveryEvent::ProviderReady {
+        provider: nd_core::provider::id::DLNA,
+    };
     if events.send(ready).await.is_err() {
         return false;
     }

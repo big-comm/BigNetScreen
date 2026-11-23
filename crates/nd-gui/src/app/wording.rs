@@ -98,7 +98,7 @@ pub(super) fn known_refusal(reason: &str) -> Option<String> {
 
 /// Turns a provider's untranslated error into something a person can act on.
 pub(super) fn friendly_reason(provider: &str, reason: &str) -> String {
-    if provider == "wfd-p2p" {
+    if provider == nd_core::provider::id::WFD_P2P {
         if nd_capture::is_sandboxed() {
             return tr!(
                 "Miracast does not work in the Flatpak build (it needs the system NetworkManager)"
@@ -119,7 +119,7 @@ pub(super) fn friendly_reason(provider: &str, reason: &str) -> String {
             "Miracast is unavailable. Check that Wi-Fi is enabled, or share with a web browser."
         );
     }
-    if matches!(provider, "mdns" | "dlna") {
+    if provider == nd_core::provider::id::MDNS || provider == nd_core::provider::id::DLNA {
         return tr!("Local network discovery is unavailable. Check your network connection.");
     }
     tr!("Device discovery is unavailable. Open Details to see why.")

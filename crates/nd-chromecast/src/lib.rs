@@ -86,7 +86,7 @@ impl MdnsProvider {
     /// Browses Chromecast and AirPlay on a single daemon.
     pub fn all_media_receivers() -> Result<Self> {
         Self::new(
-            "mdns",
+            nd_core::provider::id::MDNS,
             "Chromecast/AirPlay",
             vec![ServiceKind::CHROMECAST, ServiceKind::AIRPLAY],
         )

@@ -50,7 +50,7 @@ impl Engine {
             DiscoveryEvent::ProviderUnavailable { provider, reason } => {
                 // A computer without Wi-Fi has nothing to fix; it is worth a
                 // banner only to someone who asked for Miracast alone.
-                if provider == "wfd-p2p"
+                if provider == nd_core::provider::id::WFD_P2P
                     && reason.contains(nd_net::p2p::NO_WIFI_ADAPTER)
                     && self.settings.protocol != Protocol::Miracast
                 {
@@ -162,7 +162,7 @@ async fn run_discovery(events: mpsc::Sender<Event>, generation: u64, protocol: P
                 let _ = events
                     .send(Event::Discovery(
                         DiscoveryEvent::ProviderUnavailable {
-                            provider: "mdns",
+                            provider: nd_core::provider::id::MDNS,
                             reason: err.to_string(),
                         },
                         generation,
@@ -234,7 +234,7 @@ mod tests {
     #[test]
     fn missing_wifi_shown_for_miracast_only() {
         let no_wifi = || DiscoveryEvent::ProviderUnavailable {
-            provider: "wfd-p2p",
+            provider: nd_core::provider::id::WFD_P2P,
             reason: nd_core::NdError::Unsupported(format!(
                 "{}. Miracast needs one",
                 nd_net::p2p::NO_WIFI_ADAPTER
