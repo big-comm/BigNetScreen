@@ -169,6 +169,30 @@ mod tests {
     }
 
     #[test]
+    fn page_keys_match_service() {
+        // The service reads each text by key and keeps its English one for a
+        // key it does not know, so a misspelt key would show up only as an
+        // untranslated page.
+        let marked: Vec<(String, String)> = web_page_text()
+            .into_iter()
+            .map(|(key, _)| (key.clone(), format!("[{key}]")))
+            .collect();
+        let page = nd_service::web_page_text(String::new(), &marked);
+        for text in [
+            &page.prompt,
+            &page.join,
+            &page.wrong_pin,
+            &page.locked,
+            &page.connecting,
+            &page.failed,
+            &page.ended,
+            &page.fullscreen_hint,
+        ] {
+            assert!(text.starts_with('['), "{text}");
+        }
+    }
+
+    #[test]
     fn unknown_shape_is_shown() {
         // A newer service could publish a kind this build has no sentence for.
         // Printing the tag beats an empty subtitle that says nothing is wrong.
