@@ -48,25 +48,8 @@ async fn inspect_media(paths: Vec<String>) -> zbus::fdo::Result<Vec<MediaFile>> 
 }
 
 fn media_command(command: &str, argument: f64, path: &str) -> zbus::fdo::Result<MediaCommand> {
-    Ok(match command {
-        "toggle-pause" => MediaCommand::TogglePause,
-        "pause" => MediaCommand::SetPaused(true),
-        "play" => MediaCommand::SetPaused(false),
-        "seek-to" if argument.is_finite() && argument >= 0.0 => MediaCommand::SeekTo(argument),
-        "volume" if argument.is_finite() && (0.0..=1.0).contains(&argument) => {
-            MediaCommand::SetVolume(argument)
-        }
-        "mute" => MediaCommand::SetMute(true),
-        "unmute" => MediaCommand::SetMute(false),
-        "next" => MediaCommand::Next,
-        "seek" if argument.is_finite() => MediaCommand::SeekRelative(argument),
-        "remove" => MediaCommand::Remove(path.into()),
-        other => {
-            return Err(zbus::fdo::Error::InvalidArgs(format!(
-                "unknown media command `{other}`"
-            )));
-        }
-    })
+    crate::wire::media_command_from_args(command, argument, path)
+        .ok_or_else(|| zbus::fdo::Error::InvalidArgs(format!("unknown media command `{command}`")))
 }
 
 struct Service {

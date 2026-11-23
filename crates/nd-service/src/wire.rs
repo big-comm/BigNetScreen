@@ -23,6 +23,7 @@ use serde::{Deserialize, Serialize};
 use zbus::{OwnedVariant, Type, Variant};
 
 use nd_core::capture::SourceType;
+use nd_core::media::MediaCommand;
 use nd_core::sink::{Sink, SinkAccess, SinkKind, SinkState, StreamLink};
 
 /// A receiver, as a client sees it.
@@ -393,6 +394,42 @@ pub fn source_from_arg(arg: &str) -> Option<(SourceType, Option<String>)> {
     }
 }
 
+/// A [`MediaCommand`] as `ControlMedia` carries it: a name, a number and a
+/// path, each read only by the commands that need it.
+pub fn media_command_args(command: &MediaCommand) -> (&'static str, f64, String) {
+    match command {
+        MediaCommand::TogglePause => ("toggle-pause", 0.0, String::new()),
+        MediaCommand::SetPaused(true) => ("pause", 0.0, String::new()),
+        MediaCommand::SetPaused(false) => ("play", 0.0, String::new()),
+        MediaCommand::SeekTo(seconds) => ("seek-to", *seconds, String::new()),
+        MediaCommand::SetVolume(level) => ("volume", *level, String::new()),
+        MediaCommand::SetMute(true) => ("mute", 0.0, String::new()),
+        MediaCommand::SetMute(false) => ("unmute", 0.0, String::new()),
+        MediaCommand::Next => ("next", 0.0, String::new()),
+        MediaCommand::SeekRelative(seconds) => ("seek", *seconds, String::new()),
+        MediaCommand::Remove(path) => ("remove", 0.0, path.display().to_string()),
+    }
+}
+
+/// The way back from [`media_command_args`]. Refuses an unknown name and a
+/// number the command cannot use: a position that is not finite or before
+/// the start, a volume outside 0..=1.
+pub fn media_command_from_args(name: &str, argument: f64, path: &str) -> Option<MediaCommand> {
+    Some(match name {
+        "toggle-pause" => MediaCommand::TogglePause,
+        "pause" => MediaCommand::SetPaused(true),
+        "play" => MediaCommand::SetPaused(false),
+        "seek-to" if argument.is_finite() && argument >= 0.0 => MediaCommand::SeekTo(argument),
+        "volume" if (0.0..=1.0).contains(&argument) => MediaCommand::SetVolume(argument),
+        "mute" => MediaCommand::SetMute(true),
+        "unmute" => MediaCommand::SetMute(false),
+        "next" => MediaCommand::Next,
+        "seek" if argument.is_finite() => MediaCommand::SeekRelative(argument),
+        "remove" => MediaCommand::Remove(path.into()),
+        _ => return None,
+    })
+}
+
 pub fn source_from_name(name: &str) -> Option<SourceType> {
     match name {
         "monitor" | "screen" => Some(SourceType::Monitor),
@@ -470,6 +507,28 @@ mod tests {
         }
         assert_eq!(kind_from_name("nonsense"), None);
         assert_eq!(state_from_name("nonsense"), None);
+    }
+
+    #[test]
+    fn media_commands_round_trip() {
+        for command in [
+            MediaCommand::TogglePause,
+            MediaCommand::SetPaused(true),
+            MediaCommand::SetPaused(false),
+            MediaCommand::SeekRelative(-10.0),
+            MediaCommand::SeekTo(42.5),
+            MediaCommand::SetVolume(0.4),
+            MediaCommand::SetMute(true),
+            MediaCommand::SetMute(false),
+            MediaCommand::Next,
+            MediaCommand::Remove("/music/a.mp3".into()),
+        ] {
+            let (name, argument, path) = media_command_args(&command);
+            assert_eq!(
+                media_command_from_args(name, argument, &path),
+                Some(command)
+            );
+        }
     }
 
     #[test]

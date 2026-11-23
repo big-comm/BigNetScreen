@@ -17,7 +17,6 @@ mod session;
 mod wording;
 
 use std::cell::Cell;
-use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -581,22 +580,7 @@ impl Component for AppModel {
                 });
             }
             AppMsg::ControlMedia(command) => {
-                use nd_core::media::MediaCommand;
-                let (name, value, path) = match command {
-                    MediaCommand::TogglePause => ("toggle-pause", 0.0, PathBuf::new()),
-                    MediaCommand::SetPaused(paused) => {
-                        (if paused { "pause" } else { "play" }, 0.0, PathBuf::new())
-                    }
-                    MediaCommand::SeekTo(seconds) => ("seek-to", seconds, PathBuf::new()),
-                    MediaCommand::SetVolume(level) => ("volume", level, PathBuf::new()),
-                    MediaCommand::SetMute(muted) => {
-                        (if muted { "mute" } else { "unmute" }, 0.0, PathBuf::new())
-                    }
-                    MediaCommand::Next => ("next", 0.0, PathBuf::new()),
-                    MediaCommand::SeekRelative(seconds) => ("seek", seconds, PathBuf::new()),
-                    MediaCommand::Remove(path) => ("remove", 0.0, path),
-                };
-                let path = path.display().to_string();
+                let (name, value, path) = wire::media_command_args(&command);
                 self.call(&sender, move |service| async move {
                     service.control_media(name, value, &path).await
                 });
