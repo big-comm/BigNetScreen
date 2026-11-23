@@ -133,6 +133,9 @@ async fn run(args: &[String]) -> Result<(), Failure> {
                 nd_core::capture::SourceType::Monitor.as_str(),
                 String::as_str,
             );
+            if nd_service::wire::source_from_arg(source).is_none() {
+                return Err(format!("unknown source `{}`", source.escape_debug()).into());
+            }
             connect().await?.cast(id, source, &[]).await.map_err(bus)?;
         }
         "stop" => connect().await?.stop().await.map_err(bus)?,
@@ -200,7 +203,7 @@ async fn watch(service: &ServiceProxy<'_>) -> Result<(), Failure> {
 }
 
 /// The command, number and path `ControlMedia` takes, from the words after
-/// `media`. Bounds are the service's to check.
+/// `media`, refused here when the service would refuse them.
 fn media_arguments(args: &[String]) -> Result<(&str, f64, String), String> {
     let Some(command) = args.first().map(String::as_str) else {
         return Err(format!("media needs a command\n\n{USAGE}"));
@@ -231,6 +234,11 @@ fn media_arguments(args: &[String]) -> Result<(&str, f64, String), String> {
         _ if value.is_some() => Err(format!("media {command} takes no value")),
         _ => Ok((command, 0.0, String::new())),
     }
+    .and_then(|(command, number, path)| {
+        nd_service::wire::media_command_from_args(command, number, &path)
+            .map(|_| (command, number, path))
+            .ok_or_else(|| format!("media {command}: not a command, or a value out of range"))
+    })
 }
 
 /// The status in one line.

@@ -25,6 +25,10 @@ fn client_exit_statuses() {
     assert_eq!(status(ctl, &["frobnicate"]), 2);
     assert_eq!(status(ctl, &["cast"]), 2);
     assert_eq!(status(ctl, &["media", "seek", "abc"]), 2);
+    assert_eq!(status(ctl, &["media", "frob"]), 2);
+    assert_eq!(status(ctl, &["media", "volume", "5"]), 2);
+    assert_eq!(status(ctl, &["media", "seek-to", "-3"]), 2);
+    assert_eq!(status(ctl, &["cast", "tv", "bogus"]), 2);
     assert_eq!(status(ctl, &["list"]), 1);
 }
 
