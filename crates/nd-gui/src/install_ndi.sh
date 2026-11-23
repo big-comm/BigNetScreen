@@ -6,7 +6,8 @@ if ((EUID == 0)); then
 	exit 1
 fi
 
-bns_install_dir=$(mktemp -d /tmp/bignetscreen-ndi.XXXXXXXX)
+# The build runs what it unpacks: honor a TMPDIR set because /tmp is noexec.
+bns_install_dir=$(mktemp -d -t bignetscreen-ndi.XXXXXXXX)
 trap 'rm -rf -- "$bns_install_dir"' EXIT
 
 /usr/bin/pkexec /usr/bin/pacman -S --needed --noconfirm base-devel git
