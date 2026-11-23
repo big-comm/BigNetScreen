@@ -54,7 +54,7 @@ impl Receiver {
         Self {
             id: sink_info.id,
             display_name: sink_info.display_name,
-            kind: kind_name(sink_info.kind).to_string(),
+            kind: sink_info.kind.as_str().to_string(),
             address: sink_info.address.unwrap_or_default(),
             castable: sink_info.kind.is_castable(),
             state: state_name(sink.state()).to_string(),
@@ -313,19 +313,6 @@ pub struct PlayerSession {
     pub can_mute: bool,
 }
 
-pub fn kind_name(kind: SinkKind) -> &'static str {
-    match kind {
-        SinkKind::Ndi => "ndi",
-        SinkKind::WebRtc => "webrtc",
-        SinkKind::Chromecast => "chromecast",
-        SinkKind::Dlna => "dlna",
-        SinkKind::AirPlay => "airplay",
-        SinkKind::WfdP2p => "wfd-p2p",
-        SinkKind::WfdMice => "wfd-mice",
-        SinkKind::Dummy => "dummy",
-    }
-}
-
 pub fn state_name(state: SinkState) -> &'static str {
     match state {
         SinkState::Disconnected => "disconnected",
@@ -375,7 +362,7 @@ pub fn session_of(sink: &dyn Sink, source: &str, round_trip_ms: u64) -> Session 
     Session {
         id: sink_info.id,
         display_name: sink_info.display_name,
-        kind: kind_name(sink_info.kind).to_string(),
+        kind: sink_info.kind.as_str().to_string(),
         address: sink_info.address.unwrap_or_default(),
         state: state_name(sink.state()).to_string(),
         source: source.to_string(),
@@ -393,15 +380,7 @@ pub fn session_of(sink: &dyn Sink, source: &str, round_trip_ms: u64) -> Session 
     }
 }
 
-pub fn source_name(source: SourceType) -> &'static str {
-    match source {
-        SourceType::Monitor => "monitor",
-        SourceType::Window => "window",
-        SourceType::Virtual => "virtual",
-    }
-}
-
-/// A cast's source as clients spell it: a [`source_name`], and for a screen
+/// A cast's source as clients spell it: a [`SourceType::as_str`], and for a screen
 /// optionally the connector of the one to stream, `monitor:DP-1`.
 pub fn source_from_arg(arg: &str) -> Option<(SourceType, Option<String>)> {
     match arg.split_once(':') {
@@ -442,7 +421,7 @@ mod tests {
             SinkKind::WfdMice,
             SinkKind::Dummy,
         ]
-        .map(kind_name);
+        .map(SinkKind::as_str);
         let mut unique = kinds.to_vec();
         unique.sort_unstable();
         unique.dedup();
@@ -476,7 +455,7 @@ mod tests {
             SinkKind::WfdMice,
             SinkKind::Dummy,
         ] {
-            assert_eq!(kind_from_name(kind_name(kind)), Some(kind));
+            assert_eq!(kind_from_name(kind.as_str()), Some(kind));
         }
         for state in [
             SinkState::Disconnected,
@@ -501,7 +480,7 @@ mod tests {
     #[test]
     fn source_names_survive_a_round_trip() {
         for source in [SourceType::Monitor, SourceType::Window, SourceType::Virtual] {
-            assert_eq!(source_from_name(source_name(source)), Some(source));
+            assert_eq!(source_from_name(source.as_str()), Some(source));
         }
         assert_eq!(source_from_name("nonsense"), None);
     }

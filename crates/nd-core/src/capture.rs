@@ -30,6 +30,18 @@ pub enum SourceType {
     Virtual,
 }
 
+impl SourceType {
+    /// The stable name of the source type: the service's D-Bus interface
+    /// and the restore-token file names spell it this way.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            SourceType::Monitor => "monitor",
+            SourceType::Window => "window",
+            SourceType::Virtual => "virtual",
+        }
+    }
+}
+
 /// A PipeWire stream ready to feed the encoding pipeline.
 ///
 /// Prefer `pipewire_serial` when provided by the portal. The legacy node ID

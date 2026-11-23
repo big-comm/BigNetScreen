@@ -118,7 +118,10 @@ async fn run(args: &[String]) -> Result<(), String> {
         }
         "cast" => {
             let id = args.get(1).ok_or("cast needs the id of a receiver")?;
-            let source = args.get(2).map(String::as_str).unwrap_or("monitor");
+            let source = args.get(2).map_or(
+                nd_core::capture::SourceType::Monitor.as_str(),
+                String::as_str,
+            );
             service.cast(id, source, &[]).await.map_err(bus)?;
         }
         "stop" => service.stop().await.map_err(bus)?,

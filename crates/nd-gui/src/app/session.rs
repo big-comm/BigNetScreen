@@ -83,7 +83,7 @@ impl AppModel {
             });
             return;
         }
-        let source = wire::source_name(self.source_type).to_string();
+        let source = self.source_type.as_str().to_string();
         self.cast(id, source, sender);
     }
 

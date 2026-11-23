@@ -93,12 +93,7 @@ async fn monitor_count() -> Option<usize> {
 /// request would restore that window instead.
 fn restore_token_path(source_type: SourceType) -> Option<PathBuf> {
     let dir = nd_core::persistence::app_dir(nd_core::persistence::BaseDir::Data)?;
-    let kind = match source_type {
-        SourceType::Monitor => "monitor",
-        SourceType::Virtual => "virtual",
-        SourceType::Window => "window",
-    };
-    Some(dir.join(format!("restore-token-{kind}")))
+    Some(dir.join(format!("restore-token-{}", source_type.as_str())))
 }
 
 fn load_restore_token(source_type: SourceType) -> Option<String> {

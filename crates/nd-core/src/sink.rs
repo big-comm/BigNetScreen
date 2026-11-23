@@ -59,7 +59,8 @@ impl SinkKind {
         }
     }
 
-    /// A short, stable label for logs.
+    /// The stable name of the kind, in logs and on the service's D-Bus
+    /// interface.
     pub fn as_str(self) -> &'static str {
         match self {
             SinkKind::Chromecast => "chromecast",

@@ -5,7 +5,7 @@ use nd_core::settings::Settings;
 use nd_core::sink::SinkState;
 
 use super::Engine;
-use crate::wire::{self, Issue, Media, Receiver, Session, Status, StatusKind, source_name};
+use crate::wire::{self, Issue, Media, Receiver, Session, Status, StatusKind};
 
 /// Everything a client needs to draw, in one value.
 #[derive(Clone, Debug, PartialEq)]
@@ -85,7 +85,7 @@ impl Engine {
         let session = match &self.active_sink {
             Some(sink) => wire::session_of(
                 sink.as_ref(),
-                source_name(self.cast_source),
+                self.cast_source.as_str(),
                 self.measured
                     .flatten()
                     .map(|rtt| rtt.as_millis() as u64)

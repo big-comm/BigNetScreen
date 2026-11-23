@@ -521,7 +521,7 @@ impl Component for AppModel {
             }
             AppMsg::CastOnScreen(id, screen) => {
                 tracing::info!(%screen, "screen chosen");
-                let monitor = wire::source_name(SourceType::Monitor);
+                let monitor = SourceType::Monitor.as_str();
                 self.cast(id, format!("{monitor}:{screen}"), &sender);
             }
             AppMsg::SwitchStream => {
@@ -681,7 +681,7 @@ impl Component for AppModel {
                 }
             }
             AppCmd::Screens { id, mut screens } => {
-                let monitor = wire::source_name(SourceType::Monitor);
+                let monitor = SourceType::Monitor.as_str();
                 match screens.len() {
                     0 => self.cast(id, monitor.to_string(), &sender),
                     1 => {
