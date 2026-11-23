@@ -33,7 +33,7 @@ use crate::{NdError, Result};
 mod http;
 
 use http::{Verdict, response_headers, triage};
-pub use http::{read_request, request_line, write_bounded};
+pub use http::{after_accept_error, read_request, request_line, write_bounded};
 
 /// What the response says about the body it is about to stream.
 ///
@@ -261,9 +261,7 @@ impl StreamServer {
             let (stream, peer) = match accepted {
                 Ok(pair) => pair,
                 Err(err) => {
-                    tracing::warn!(%err, "failed to accept a connection");
-                    // EMFILE fails again at once; do not spin on it.
-                    tokio::time::sleep(Duration::from_millis(100)).await;
+                    http::after_accept_error(&err).await;
                     continue;
                 }
             };

@@ -211,9 +211,7 @@ pub fn serve(listener: TcpListener, config: FrontDoorConfig) -> Result<FrontDoor
             let (stream, peer) = match accepted {
                 Ok(pair) => pair,
                 Err(err) => {
-                    tracing::debug!(%err, "front door accept failed");
-                    // Out of descriptors, accept fails again at once.
-                    tokio::time::sleep(Duration::from_millis(100)).await;
+                    nd_core::stream_server::after_accept_error(&err).await;
                     continue;
                 }
             };

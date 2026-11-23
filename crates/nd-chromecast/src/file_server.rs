@@ -25,14 +25,14 @@ use tokio::net::{TcpListener, TcpStream};
 
 use nd_core::{NdError, Result};
 
-use nd_core::stream_server::{local_ip_towards, read_request, request_line, write_bounded};
+use nd_core::stream_server::{
+    after_accept_error, local_ip_towards, read_request, request_line, write_bounded,
+};
 use nd_dlna::avtransport::FILE_FEATURES;
 
 /// Copy buffer. Large enough that a film is not sent in tiny writes, small
 /// enough not to hold a megabyte per connection.
 const CHUNK: usize = 64 * 1024;
-/// Pause after a failed accept: out of descriptors, it fails again at once.
-const ACCEPT_RETRY: Duration = Duration::from_millis(100);
 
 pub use nd_core::media::MediaKind;
 
@@ -208,8 +208,7 @@ impl FileServer {
                     let (stream, peer) = match accepted {
                         Ok(pair) => pair,
                         Err(err) => {
-                            tracing::warn!(%err, "failed to accept a connection");
-                            tokio::time::sleep(ACCEPT_RETRY).await;
+                            after_accept_error(&err).await;
                             continue;
                         }
                     };
