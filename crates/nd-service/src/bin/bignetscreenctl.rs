@@ -128,14 +128,7 @@ async fn run(args: &[String]) -> Result<(), Failure> {
             connect().await?.set_auto_discovery(on).await.map_err(bus)?;
         }
         "cast" => {
-            let id = args.get(1).ok_or("cast needs the id of a receiver")?;
-            let source = args.get(2).map_or(
-                nd_core::capture::SourceType::Monitor.as_str(),
-                String::as_str,
-            );
-            if nd_service::wire::source_from_arg(source).is_none() {
-                return Err(format!("unknown source `{}`", source.escape_debug()).into());
-            }
+            let (id, source) = cast_arguments(&args[1..])?;
             connect().await?.cast(id, source, &[]).await.map_err(bus)?;
         }
         "stop" => connect().await?.stop().await.map_err(bus)?,
@@ -155,6 +148,19 @@ async fn run(args: &[String]) -> Result<(), Failure> {
         other => return Err(format!("unknown command `{other}`\n\n{USAGE}").into()),
     }
     Ok(())
+}
+
+/// The receiver and the source `Cast` takes, from the words after `cast`.
+fn cast_arguments(args: &[String]) -> Result<(&str, &str), String> {
+    let id = args.first().ok_or("cast needs the id of a receiver")?;
+    let source = args.get(1).map_or(
+        nd_core::capture::SourceType::Monitor.as_str(),
+        String::as_str,
+    );
+    if nd_service::wire::source_from_arg(source).is_none() {
+        return Err(format!("unknown source `{}`", source.escape_debug()));
+    }
+    Ok((id, source))
 }
 
 /// The receiver and the absolute paths `SendMedia` takes, from the words
