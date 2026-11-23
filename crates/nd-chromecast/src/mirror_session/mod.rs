@@ -139,18 +139,12 @@ async fn mirror(
     // A played file answers position, pause and seek through its control,
     // and starts where the player left it, as on a DLNA television.
     if let Some(control) = media.and_then(|media| media.control.as_ref()) {
-        control.attach(&gst_pipeline);
-        if let Some(start) = media.and_then(|media| media.start) {
-            let control = control.clone();
-            let mut prepare = tokio::task::spawn_blocking(move || control.prepare(start));
-            tokio::select! {
-                result = &mut prepare => result.map_err(|err| NdError::Gst(err.to_string()))??,
-                _ = cancel.changed() => {
-                    let _ = gst_pipeline.set_state(gst::State::Null);
-                    let _ = prepare.await;
-                    return Ok(());
-                }
-            }
+        let start = media.and_then(|media| media.start);
+        if !control
+            .attach_and_prepare(&gst_pipeline, start, cancel)
+            .await?
+        {
+            return Ok(());
         }
     }
     adopt_capture_size(&mut cfg, &gst_pipeline).await;

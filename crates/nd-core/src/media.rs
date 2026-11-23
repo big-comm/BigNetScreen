@@ -251,6 +251,38 @@ impl FilePlaybackControl {
             .set(Some(pipeline));
     }
 
+    /// Attaches to `pipeline` and, given a start, applies it on a worker
+    /// before a receiver can consume any buffers. `Ok(false)` when `cancel`
+    /// fired first; the pipeline is then stopped.
+    ///
+    /// # Errors
+    ///
+    /// The start is invalid or the pipeline refused it.
+    pub async fn attach_and_prepare(
+        &self,
+        pipeline: &gst::Pipeline,
+        start: Option<PlaybackStart>,
+        cancel: &mut tokio::sync::watch::Receiver<bool>,
+    ) -> crate::Result<bool> {
+        self.attach(pipeline);
+        let Some(start) = start else {
+            return Ok(true);
+        };
+        let control = self.clone();
+        let mut prepare = tokio::task::spawn_blocking(move || control.prepare(start));
+        tokio::select! {
+            result = &mut prepare => {
+                result.map_err(|err| crate::NdError::Gst(err.to_string()))??;
+                Ok(true)
+            }
+            _ = cancel.changed() => {
+                let _ = pipeline.set_state(gst::State::Null);
+                let _ = prepare.await;
+                Ok(false)
+            }
+        }
+    }
+
     /// Prepare on a worker before a receiver can consume any buffers.
     pub fn prepare(&self, start: PlaybackStart) -> crate::Result<()> {
         let start = start.validate()?;

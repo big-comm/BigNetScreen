@@ -151,18 +151,12 @@ async fn stream(
         .as_ref()
         .and_then(|media| media.control.as_ref())
     {
-        control.attach(&gst_pipeline);
-        if let Some(start) = source.media.as_ref().and_then(|media| media.start) {
-            let control = control.clone();
-            let mut prepare = tokio::task::spawn_blocking(move || control.prepare(start));
-            tokio::select! {
-                result = &mut prepare => result.map_err(|err| NdError::Gst(err.to_string()))??,
-                _ = cancel.changed() => {
-                    let _ = gst_pipeline.set_state(gst::State::Null);
-                    let _ = prepare.await;
-                    return Ok(());
-                }
-            }
+        let start = source.media.as_ref().and_then(|media| media.start);
+        if !control
+            .attach_and_prepare(&gst_pipeline, start, &mut cancel)
+            .await?
+        {
+            return Ok(());
         }
     }
 
