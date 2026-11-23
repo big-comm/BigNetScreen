@@ -52,6 +52,19 @@ futures = "0.3"
 gstreamer = "0.25"
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "net", "io-util", "time", "sync", "macros"] }
 
+[workspace.lints.rust]
+deprecated = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+
+[workspace.lints.clippy]
+dbg_macro = "deny"
+# `process::exit` runs no destructors: return `ExitCode` from `main`.
+exit = "deny"
+todo = "deny"
+undocumented_unsafe_blocks = "deny"
+# `expect` states the invariant; `?` reports a failure that can happen.
+unwrap_used = "deny"
+
 [profile.release]
 opt-level = 3
 lto = "fat"

@@ -137,15 +137,18 @@ fn original_size_comes_from_file() {
 /// Writes a test media file with a `gst-launch` description, until it ends.
 fn write_fixture(description: &str) {
     let fixture = gst::parse::launch(description)
-        .unwrap()
+        .expect("the fixture description must parse")
         .downcast::<gst::Pipeline>()
-        .unwrap();
+        .expect("a launch line with several elements is a pipeline");
     let guard = PipelineGuard::new(fixture);
-    guard.pipeline().set_state(gst::State::Playing).unwrap();
+    guard
+        .pipeline()
+        .set_state(gst::State::Playing)
+        .expect("the fixture pipeline must start");
     let message = guard
         .pipeline()
         .bus()
-        .unwrap()
+        .expect("a pipeline has a bus")
         .timed_pop_filtered(
             gst::ClockTime::from_seconds(20),
             &[gst::MessageType::Eos, gst::MessageType::Error],

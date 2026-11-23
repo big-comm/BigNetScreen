@@ -45,3 +45,6 @@ async-trait.workspace = true
 # The Rust library name is gettextrs; used by i18n.rs.
 [package.metadata.cargo-machete]
 ignored = ["gettext-rs"]
+
+[lints]
+workspace = true

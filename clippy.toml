@@ -26,3 +26,6 @@ disallowed-types = [
     { path = "libadwaita::ViewStack", reason = "leaks its transition animation (libadwaita 1.9); use `gtk::Stack` with `big_gtk_kit::view_switcher::toggles_for`" },
     { path = "libadwaita::ViewSwitcher", reason = "needs an `AdwViewStack`, which leaks (libadwaita 1.9); use `big_gtk_kit::view_switcher::toggles_for` over a `gtk::Stack`" },
 ]
+
+# The workspace denies `unwrap_used`; a test states its expectation by panicking.
+allow-unwrap-in-tests = true

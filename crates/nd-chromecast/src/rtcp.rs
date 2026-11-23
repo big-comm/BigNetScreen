@@ -274,8 +274,8 @@ pub(crate) fn parse_cast_feedbacks(packet: &[u8]) -> Vec<CastFeedback> {
         if classify_block(block) != ReceiverPacket::CastFeedback || block.len() < 20 {
             continue;
         }
-        let receiver_ssrc = u32::from_be_bytes(block[4..8].try_into().unwrap());
-        let sender_ssrc = u32::from_be_bytes(block[8..12].try_into().unwrap());
+        let receiver_ssrc = u32::from_be_bytes([block[4], block[5], block[6], block[7]]);
+        let sender_ssrc = u32::from_be_bytes([block[8], block[9], block[10], block[11]]);
         let mut reference_time = None;
         for xr in &blocks {
             if xr[1] != PT_EXTENDED_REPORTS || xr[4..8] != receiver_ssrc.to_be_bytes() {

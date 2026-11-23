@@ -40,3 +40,6 @@ async-trait.workspace = true
 # `test-util` gives the paused clock: the idle-exit test would otherwise have
 # to wait the real grace period to prove anything.
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "test-util"] }
+
+[lints]
+workspace = true

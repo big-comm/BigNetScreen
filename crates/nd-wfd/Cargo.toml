@@ -23,3 +23,6 @@ zbus = { version = "6", default-features = false, features = ["tokio", "proxy", 
 nd-capture.workspace = true
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[lints]
+workspace = true

@@ -33,9 +33,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let announcement = &found[0];
     let sink = DlnaSink::describe(announcement).await?;
-    let location = upnp::Endpoint::parse(&announcement.location).unwrap();
+    let location = upnp::Endpoint::parse(&announcement.location)
+        .ok_or("the renderer announced a location that is not an http URL")?;
     let description = upnp::describe(&location).await?;
-    let control = upnp::Service::find(&description, &location, avtransport::SERVICE).unwrap();
+    let control = upnp::Service::find(&description, &location, avtransport::SERVICE)
+        .ok_or("the renderer describes no AVTransport service")?;
     println!(
         "\n{} → {} ({})",
         sink.info().display_name,

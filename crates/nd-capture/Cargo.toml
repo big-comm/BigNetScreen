@@ -33,3 +33,6 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 gstreamer.workspace = true
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 gstreamer-app = "0.25"
+
+[lints]
+workspace = true

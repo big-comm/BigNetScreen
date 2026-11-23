@@ -621,7 +621,7 @@ mod lifecycle_tests {
     use super::*;
     fn rx_threads() -> usize {
         std::fs::read_dir("/proc/self/task")
-            .unwrap()
+            .expect("procfs lists the threads of this process")
             .filter_map(std::result::Result::ok)
             .filter(|e| {
                 std::fs::read_to_string(e.path().join("comm"))
