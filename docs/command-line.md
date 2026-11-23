@@ -1,5 +1,15 @@
 # Command-line programs
 
+## bignetscreen
+
+The window. Without arguments it opens; the options below print and exit
+without a display.
+
+| Option | Effect |
+| --- | --- |
+| `-h`, `--help` | Print the usage and exit. |
+| `-V`, `--version` | Print the version and exit. |
+
 ## bignetscreend
 
 The session service. D-Bus starts it when a client asks for
@@ -49,5 +59,6 @@ printed with its control characters escaped.
 
 | Exit status | Meaning |
 | --- | --- |
-| 0 | Done. |
-| 1 | A usage error, the session bus or service unreachable, or the service refused. |
+| 0 | Done, or printed the usage. |
+| 1 | The session bus or the service is unreachable, or the service refused. |
+| 2 | A usage error: an unknown command or a missing or malformed argument. Nothing was sent to the service. |

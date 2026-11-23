@@ -57,14 +57,49 @@ async fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match run(&args).await {
         Ok(()) => ExitCode::SUCCESS,
-        Err(message) => {
+        Err(Failure::Usage(message)) => {
+            eprintln!("{message}");
+            ExitCode::from(2)
+        }
+        Err(Failure::Service(message)) => {
             eprintln!("{message}");
             ExitCode::FAILURE
         }
     }
 }
 
-async fn run(args: &[String]) -> Result<(), String> {
+/// Why a command failed, which decides the exit status.
+enum Failure {
+    /// The words make no command: exit status 2.
+    Usage(String),
+    /// The bus, the service or the receiver said no: exit status 1.
+    Service(String),
+}
+
+impl From<String> for Failure {
+    fn from(message: String) -> Self {
+        Failure::Usage(message)
+    }
+}
+
+impl From<&str> for Failure {
+    fn from(message: &str) -> Self {
+        Failure::Usage(message.to_owned())
+    }
+}
+
+/// Reaches the service, starting it if needed. Called only once a command's
+/// words are known to be valid, so a usage error never touches the bus.
+async fn connect() -> Result<ServiceProxy<'static>, Failure> {
+    let connection = zbus::Connection::session()
+        .await
+        .map_err(|err| Failure::Service(format!("no session bus: {err}")))?;
+    ServiceProxy::new(&connection)
+        .await
+        .map_err(|err| Failure::Service(format!("the session service is unreachable: {err}")))
+}
+
+async fn run(args: &[String]) -> Result<(), Failure> {
     let Some(command) = args.first().map(String::as_str) else {
         println!("{USAGE}");
         return Ok(());
@@ -74,16 +109,9 @@ async fn run(args: &[String]) -> Result<(), String> {
         return Ok(());
     }
 
-    let connection = zbus::Connection::session()
-        .await
-        .map_err(|err| format!("no session bus: {err}"))?;
-    let service = ServiceProxy::new(&connection)
-        .await
-        .map_err(|err| format!("the session service is unreachable: {err}"))?;
-
     match command {
         "list" => {
-            for receiver in service.receivers().await.map_err(bus)? {
+            for receiver in connect().await?.receivers().await.map_err(bus)? {
                 println!(
                     "{}\t{}\t{}\t{}\t{}",
                     printable(&receiver.id),
@@ -95,26 +123,27 @@ async fn run(args: &[String]) -> Result<(), String> {
             }
         }
         "screens" => {
-            for (name, description) in service.screens().await.map_err(bus)? {
+            for (name, description) in connect().await?.screens().await.map_err(bus)? {
                 println!("{}\t{}", printable(&name), printable(&description));
             }
         }
-        "status" => println!("{}", describe(&service).await?),
+        "status" => println!("{}", describe(&connect().await?).await?),
         "watch" => {
+            let service = connect().await?;
             println!("{}", describe(&service).await?);
             let mut changes = service.receive_status_changed().await;
             while changes.next().await.is_some() {
                 println!("{}", describe(&service).await?);
             }
         }
-        "rescan" => service.rescan().await.map_err(bus)?,
+        "rescan" => connect().await?.rescan().await.map_err(bus)?,
         "discovery" => {
             let on = match args.get(1).map(String::as_str) {
                 Some("on") => true,
                 Some("off") => false,
                 _ => return Err("discovery takes on or off".into()),
             };
-            service.set_auto_discovery(on).await.map_err(bus)?;
+            connect().await?.set_auto_discovery(on).await.map_err(bus)?;
         }
         "cast" => {
             let id = args.get(1).ok_or("cast needs the id of a receiver")?;
@@ -122,10 +151,10 @@ async fn run(args: &[String]) -> Result<(), String> {
                 nd_core::capture::SourceType::Monitor.as_str(),
                 String::as_str,
             );
-            service.cast(id, source, &[]).await.map_err(bus)?;
+            connect().await?.cast(id, source, &[]).await.map_err(bus)?;
         }
-        "stop" => service.stop().await.map_err(bus)?,
-        "restart" => service.restart_when_idle().await.map_err(bus)?,
+        "stop" => connect().await?.stop().await.map_err(bus)?,
+        "restart" => connect().await?.restart_when_idle().await.map_err(bus)?,
         "send" => {
             let id = args.get(1).ok_or("send needs the id of a receiver")?;
             let paths: Vec<String> = args
@@ -142,16 +171,17 @@ async fn run(args: &[String]) -> Result<(), String> {
             if paths.is_empty() {
                 return Err("send needs at least one file".into());
             }
-            service.send_media(id, &paths).await.map_err(bus)?;
+            connect().await?.send_media(id, &paths).await.map_err(bus)?;
         }
         "media" => {
             let (what, value, path) = media_arguments(&args[1..])?;
-            service
+            connect()
+                .await?
                 .control_media(what, value, &path)
                 .await
                 .map_err(bus)?;
         }
-        other => return Err(format!("unknown command `{other}`\n\n{USAGE}")),
+        other => return Err(format!("unknown command `{other}`\n\n{USAGE}").into()),
     }
     Ok(())
 }
@@ -194,7 +224,7 @@ fn media_arguments(args: &[String]) -> Result<(&str, f64, String), String> {
 ///
 /// The service reports a shape, never a sentence: it has no locale worth
 /// trusting and its clients may each have a different one.
-async fn describe(service: &ServiceProxy<'_>) -> Result<String, String> {
+async fn describe(service: &ServiceProxy<'_>) -> Result<String, Failure> {
     let status = service.status().await.map_err(bus)?;
     let session = service.session().await.map_err(bus)?;
     let line = match status.kind() {
@@ -231,11 +261,11 @@ async fn describe(service: &ServiceProxy<'_>) -> Result<String, String> {
     Ok(printable(&line))
 }
 
-fn bus(err: zbus::Error) -> String {
-    format!(
+fn bus(err: zbus::Error) -> Failure {
+    Failure::Service(format!(
         "the session service refused: {}",
         printable(&err.to_string())
-    )
+    ))
 }
 
 /// `text` with every control character, tab and newline included, and every
