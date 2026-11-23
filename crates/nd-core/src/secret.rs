@@ -46,7 +46,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn hex_spells_each_byte_in_two_digits() {
+    fn hex_spells_each_byte() {
         assert_eq!(hex(&[0x00, 0x0f, 0xa5, 0xff]), "000fa5ff");
         assert_eq!(hex(&[]), "");
     }

@@ -12,7 +12,7 @@
 //!   bounded window.
 //! - The peer list follows the signals; re-reading `Peers` would cost one
 //!   proxy, a `GetAll` and a match rule per peer on every read.
-//! - [`group`] forms the group with a chosen sink; [`neighbours`] tells
+//! - `group` forms the group with a chosen sink; `neighbours` tells
 //!   whether the sink joined it.
 //!
 //! Unavailable under Flatpak, which has no system bus.
@@ -340,7 +340,7 @@ impl P2pDevice {
             .map_err(|e| classify(e, "StopFind"))
     }
 
-    /// Keeps the scan alive for [`FIND_WINDOW`], renewing it before it
+    /// Keeps the scan alive for `FIND_WINDOW`, renewing it before it
     /// expires, so a receiver switched on shortly after still appears.
     ///
     /// While a stream is running, scanning stops (see [`nd_core::radio`]).

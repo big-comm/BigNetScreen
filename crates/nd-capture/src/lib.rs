@@ -25,6 +25,11 @@
 //!
 //! A capture the window did not ask for ([`Requester::Other`]) always goes
 //! through the portal, with no token, so the desktop asks the person each time.
+//!
+//! - [`display_config`]: keeping the user's own screen out of the virtual monitor's way.
+//! - [`kwin`]: the `zkde_screencast` backend.
+//! - [`mutter`]: the `org.gnome.Mutter.ScreenCast` backend.
+//! - `portal_start`: the portal's ScreenCast Start response, `pipewire-serial` included.
 
 pub mod display_config;
 pub mod kwin;

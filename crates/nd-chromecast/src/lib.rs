@@ -5,6 +5,18 @@
 //! however many protocols are listed. [`MdnsSink`] streams to a Chromecast,
 //! by mirroring ([`mirror_session`]) or, when the receiver has no mirroring
 //! app, by the HTTP path ([`session`]). AirPlay receivers are listed only.
+//!
+//! - [`cast`]: the CASTV2 control channel over TLS.
+//! - [`file_server`]: files from disk to one receiver over HTTP.
+//! - `flow`: the ACK window of one mirroring track.
+//! - [`identity`]: which device answers for each receiver, remembered on first use.
+//! - [`media`]: file queues and playback controls on a Cast, DLNA or decoded sink.
+//! - [`mirror`]: the OFFER/ANSWER negotiation of mirroring.
+//! - [`mirror_session`]: a mirroring session, from negotiation to streaming.
+//! - `rate`: the mirroring bitrate following what the link carries.
+//! - [`rtcp`]: Cast Streaming RTCP, sender reports out and receiver feedback in.
+//! - [`rtp`]: Cast Streaming RTP packetisation.
+//! - [`session`]: the HTTP path through the Default Media Receiver.
 
 pub mod cast;
 pub mod file_server;

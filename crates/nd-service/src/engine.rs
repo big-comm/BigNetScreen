@@ -4,8 +4,8 @@
 //! running stream, the files being sent, and the preferences the next session
 //! will obey. Closing the window stops drawing and nothing else.
 //!
-//! [`discovery`] finds receivers, [`session`] starts and reaps casts and file
-//! sessions, [`snapshot`] builds what clients see; `crate::dbus` exports it.
+//! `discovery` finds receivers, `session` starts and reaps casts and file
+//! sessions, `snapshot` builds what clients see; `crate::dbus` exports it.
 //!
 //! It runs as one task that owns its state outright. Callers send a
 //! [`Command`]; the state is published as a [`Snapshot`] on a `watch` channel.

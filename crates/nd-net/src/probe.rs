@@ -19,7 +19,7 @@ const PROBE_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// Times one TCP handshake to `endpoint`.
 ///
-/// `None` means no answer within [`PROBE_TIMEOUT`], or a refused connection.
+/// `None` means no answer within `PROBE_TIMEOUT`, or a refused connection.
 /// Both are reported the same way on purpose: from the point of view of someone
 /// watching a screen, "the receiver is not answering" is one situation.
 pub async fn round_trip(endpoint: SocketAddr) -> Option<Duration> {

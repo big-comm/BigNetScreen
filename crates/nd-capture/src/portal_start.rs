@@ -1,6 +1,6 @@
 //! ScreenCast Start, read as the documented `(u, a{sv})` response, portal v6's
 //! `pipewire-serial` included.
-//! https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.ScreenCast.html
+//! <https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.ScreenCast.html>
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
