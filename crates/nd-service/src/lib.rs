@@ -98,5 +98,10 @@ mod tests {
         assert_eq!(text.title, "Sala");
         assert_eq!(text.join, "Assistir");
         assert_eq!(text.ended, "The sharing has ended.");
+
+        // A client's text is cut to a sentence's length.
+        let long = "a".repeat(1000);
+        let text = web_page_text(String::new(), &[("prompt".into(), long)]);
+        assert_eq!(text.prompt.chars().count(), 400);
     }
 }

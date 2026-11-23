@@ -47,6 +47,17 @@ async fn inspect_media(paths: Vec<String>) -> zbus::fdo::Result<Vec<MediaFile>> 
     Ok(files)
 }
 
+/// Only the window may name a screen: any other caller captures through the
+/// portal, which asks the person and cannot be told one.
+fn check_screen_request(requester: Requester, screen: Option<&str>) -> zbus::fdo::Result<()> {
+    if requester == Requester::Other && screen.is_some() {
+        return Err(zbus::fdo::Error::NotSupported(
+            crate::wire::refusal::SCREEN_NEEDS_WINDOW.into(),
+        ));
+    }
+    Ok(())
+}
+
 fn media_command(command: &str, argument: f64, path: &str) -> zbus::fdo::Result<MediaCommand> {
     crate::wire::media_command_from_args(command, argument, path)
         .ok_or_else(|| zbus::fdo::Error::InvalidArgs(format!("unknown media command `{command}`")))
@@ -151,11 +162,7 @@ impl Service {
         let (source, screen) = crate::wire::source_from_arg(source)
             .ok_or_else(|| zbus::fdo::Error::InvalidArgs(format!("unknown source `{source}`")))?;
         let requester = crate::caller::requester(&header, connection).await;
-        if requester == Requester::Other && screen.is_some() {
-            return Err(zbus::fdo::Error::NotSupported(
-                crate::wire::refusal::SCREEN_NEEDS_WINDOW.into(),
-            ));
-        }
+        check_screen_request(requester, screen.as_deref())?;
         self.engine
             .cast(id.to_string(), source, screen, requester, page_text)
             .await
@@ -589,6 +596,18 @@ mod tests {
     use tokio::sync::{mpsc, watch};
 
     use nd_core::settings::Settings;
+
+    #[test]
+    fn screen_named_by_window_only() {
+        assert!(check_screen_request(Requester::Window, Some("DP-1")).is_ok());
+        assert!(check_screen_request(Requester::Window, None).is_ok());
+        assert!(check_screen_request(Requester::Other, None).is_ok());
+        assert!(matches!(
+            check_screen_request(Requester::Other, Some("DP-1")),
+            Err(zbus::fdo::Error::NotSupported(reason))
+                if reason == crate::wire::refusal::SCREEN_NEEDS_WINDOW
+        ));
+    }
 
     /// Bounds from the D-Bus contract: an absolute seek is a finite position
     /// from the start, a volume a finite level from 0 to 1.
