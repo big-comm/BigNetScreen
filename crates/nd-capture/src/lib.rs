@@ -448,6 +448,7 @@ pub async fn select_backend_for(
             let backend = MutterWithPortalFallback::new();
             let size = virtual_size(virtual_limit);
             backend.mutter.set_virtual_size(size.0, size.1).await;
+            backend.mutter.set_monitor_connector(screen.clone()).await;
             if backend.mutter.is_available().await {
                 tracing::info!("capturing through Mutter (forced by BIGNETSCREEN_CAPTURE)");
                 return Box::new(backend);
