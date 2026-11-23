@@ -5,14 +5,14 @@
 //! an optional system dependency, checked by [`runtime_check`] before any
 //! capture starts. See `docs/ndi.md`.
 
-use std::sync::{Mutex, OnceLock};
+use std::sync::OnceLock;
 
 use async_trait::async_trait;
 use futures::StreamExt;
 use gstreamer::{self as gst, prelude::*};
 use nd_core::capture::CaptureSource;
 use nd_core::pipeline::{self, PipelineEvent, PipelineGuard, StreamConfig};
-use nd_core::sink::{Sink, SinkInfo, SinkKind, SinkState, SinkStatus, StreamLink};
+use nd_core::sink::{Publication, Sink, SinkInfo, SinkKind, SinkState, SinkStatus, StreamLink};
 use nd_core::{NdError, Result};
 
 pub const ID: &str = "local:ndi-publisher";
@@ -76,7 +76,7 @@ const RECEIVERS_POLL: std::time::Duration = std::time::Duration::from_secs(1);
 pub struct NdiPublisher {
     name: String,
     status: SinkStatus,
-    cancel: Mutex<Option<tokio::sync::watch::Sender<bool>>>,
+    publication: Publication,
 }
 
 impl NdiPublisher {
@@ -84,7 +84,7 @@ impl NdiPublisher {
         Self {
             name,
             status: SinkStatus::new(),
-            cancel: Mutex::new(None),
+            publication: Publication::default(),
         }
     }
 
@@ -233,33 +233,12 @@ impl Sink for NdiPublisher {
         self.status.link()
     }
     async fn start_stream(&self, source: CaptureSource) -> Result<()> {
-        self.status.reset();
-        self.status.set(SinkState::WaitStreaming);
-        let (cancel, cancelled) = tokio::sync::watch::channel(false);
-        *self
-            .cancel
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(cancel);
-        let result = self.publish(source, cancelled).await;
-        self.cancel
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .take();
-        match &result {
-            Ok(()) => self.status.reset(),
-            Err(err) => self.status.fail(err.to_string()),
-        }
-        result
+        self.publication
+            .run(&self.status, |cancelled| self.publish(source, cancelled))
+            .await
     }
     async fn stop_stream(&self) -> Result<()> {
-        if let Some(cancel) = self
-            .cancel
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .as_ref()
-        {
-            cancel.send_replace(true);
-        }
+        self.publication.stop();
         Ok(())
     }
 }
