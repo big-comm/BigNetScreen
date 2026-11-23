@@ -46,8 +46,10 @@ change once an upstream release requires 0.41 or later.
 
 ## Release metadata
 
-`build.rs` sets `COMMIT_ID=RELEASE` and `BUILD_REL_DATE` to the date 0.15.3
-was published, instead of calling gst-plugin-version-helper. Outside a git
-checkout of its own the helper used the mtime of `Cargo.toml`, so two builds of
-the same source carried different plugin dates, and it pulled in chrono, which
-RUSTSEC-2026-0543 marks unmaintained. Drop this change with the directory.
+`build.rs` sets `COMMIT_ID=RELEASE` and `BUILD_REL_DATE` to the
+`release_date` in `Cargo.toml`, the values gst-plugin-version-helper gives a
+build outside git, instead of calling the helper. Inside a BigNetScreen checkout
+the helper ran `git log`, found BigNetScreen's repository and stamped the
+plugin with its commit, so the version string changed with every commit; it
+also pulled in chrono, which RUSTSEC-2026-0543 marks unmaintained. Drop this
+change with the directory.
