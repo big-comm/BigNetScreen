@@ -37,7 +37,7 @@ impl Default for ServiceState {
         Self {
             receivers: Vec::new(),
             session: wire::Session::idle(),
-            link_probe: "pending".into(),
+            link_probe: wire::link_probe::PENDING.into(),
             status: wire::Status::of(StatusKind::Searching),
             issues: Vec::new(),
             media: wire::Media::idle(),
@@ -181,7 +181,8 @@ impl ServiceState {
             return None;
         }
         let kind = wire::kind_from_name(&session.kind);
-        let round_trip = (self.link_probe == "available").then_some(session.round_trip_ms);
+        let round_trip =
+            (self.link_probe == wire::link_probe::AVAILABLE).then_some(session.round_trip_ms);
         Some(SessionInfo {
             id: session.id.clone(),
             name: session.display_name.clone(),
@@ -201,7 +202,7 @@ impl ServiceState {
             state: wire::state_from_name(&session.state)
                 .unwrap_or(nd_core::sink::SinkState::Disconnected),
             measurable: session.measurable,
-            probe_failed: self.link_probe == "unreachable",
+            probe_failed: self.link_probe == wire::link_probe::UNREACHABLE,
             round_trip_ms: round_trip,
             access: (!session.url.is_empty()).then(|| nd_core::sink::SinkAccess {
                 url: session.url.clone(),

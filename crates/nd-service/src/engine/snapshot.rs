@@ -34,7 +34,7 @@ impl Snapshot {
         Self {
             receivers: Vec::new(),
             session: Session::idle(),
-            link_probe: "pending".into(),
+            link_probe: wire::link_probe::PENDING.into(),
             status: Status::of(if settings.auto_discovery {
                 StatusKind::Searching
             } else {
@@ -105,9 +105,9 @@ impl Engine {
             receivers,
             session,
             link_probe: match self.measured {
-                None => "pending",
-                Some(None) => "unreachable",
-                Some(Some(_)) => "available",
+                None => wire::link_probe::PENDING,
+                Some(None) => wire::link_probe::UNREACHABLE,
+                Some(Some(_)) => wire::link_probe::AVAILABLE,
             }
             .into(),
             status: self.status.clone(),

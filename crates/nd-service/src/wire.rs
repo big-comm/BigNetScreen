@@ -195,6 +195,17 @@ impl StatusKind {
     }
 }
 
+/// The values of the `LinkProbe` property: whether the receiver answered the
+/// round-trip probe of the running session.
+pub mod link_probe {
+    /// Not measured yet.
+    pub const PENDING: &str = "pending";
+    /// Measured, and the receiver did not answer.
+    pub const UNREACHABLE: &str = "unreachable";
+    /// Measured: `Session.round_trip_ms` holds the result.
+    pub const AVAILABLE: &str = "available";
+}
+
 /// Why the service refused or ended a request: the last `: `-separated part
 /// of the error it returns, for clients to put into words.
 pub mod refusal {
