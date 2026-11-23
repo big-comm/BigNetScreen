@@ -110,32 +110,14 @@ async fn run(args: &[String]) -> Result<(), Failure> {
     }
 
     match command {
-        "list" => {
-            for receiver in connect().await?.receivers().await.map_err(bus)? {
-                println!(
-                    "{}\t{}\t{}\t{}\t{}",
-                    printable(&receiver.id),
-                    printable(&receiver.display_name),
-                    printable(&receiver.kind),
-                    printable(&receiver.state),
-                    printable(&receiver.address)
-                );
-            }
-        }
+        "list" => print_receivers(&connect().await?).await?,
         "screens" => {
             for (name, description) in connect().await?.screens().await.map_err(bus)? {
                 println!("{}\t{}", printable(&name), printable(&description));
             }
         }
         "status" => println!("{}", describe(&connect().await?).await?),
-        "watch" => {
-            let service = connect().await?;
-            println!("{}", describe(&service).await?);
-            let mut changes = service.receive_status_changed().await;
-            while changes.next().await.is_some() {
-                println!("{}", describe(&service).await?);
-            }
-        }
+        "watch" => watch(&connect().await?).await?,
         "rescan" => connect().await?.rescan().await.map_err(bus)?,
         "discovery" => {
             let on = match args.get(1).map(String::as_str) {
@@ -156,21 +138,7 @@ async fn run(args: &[String]) -> Result<(), Failure> {
         "stop" => connect().await?.stop().await.map_err(bus)?,
         "restart" => connect().await?.restart_when_idle().await.map_err(bus)?,
         "send" => {
-            let id = args.get(1).ok_or("send needs the id of a receiver")?;
-            let paths: Vec<String> = args
-                .iter()
-                .skip(2)
-                // Absolute, because the service has its own working directory
-                // and a relative path would resolve somewhere else entirely.
-                .map(|path| {
-                    std::fs::canonicalize(path)
-                        .map(|path| path.display().to_string())
-                        .unwrap_or_else(|_| path.clone())
-                })
-                .collect();
-            if paths.is_empty() {
-                return Err("send needs at least one file".into());
-            }
+            let (id, paths) = send_arguments(&args[1..])?;
             connect().await?.send_media(id, &paths).await.map_err(bus)?;
         }
         "media" => {
@@ -182,6 +150,51 @@ async fn run(args: &[String]) -> Result<(), Failure> {
                 .map_err(bus)?;
         }
         other => return Err(format!("unknown command `{other}`\n\n{USAGE}").into()),
+    }
+    Ok(())
+}
+
+/// The receiver and the absolute paths `SendMedia` takes, from the words
+/// after `send`.
+fn send_arguments(args: &[String]) -> Result<(&str, Vec<String>), String> {
+    let id = args.first().ok_or("send needs the id of a receiver")?;
+    let paths: Vec<String> = args[1..]
+        .iter()
+        // Absolute, because the service has its own working directory and a
+        // relative path would resolve somewhere else entirely.
+        .map(|path| {
+            std::fs::canonicalize(path)
+                .map(|path| path.display().to_string())
+                .unwrap_or_else(|_| path.clone())
+        })
+        .collect();
+    if paths.is_empty() {
+        return Err("send needs at least one file".into());
+    }
+    Ok((id, paths))
+}
+
+/// The receivers, one per line, tab separated.
+async fn print_receivers(service: &ServiceProxy<'_>) -> Result<(), Failure> {
+    for receiver in service.receivers().await.map_err(bus)? {
+        println!(
+            "{}\t{}\t{}\t{}\t{}",
+            printable(&receiver.id),
+            printable(&receiver.display_name),
+            printable(&receiver.kind),
+            printable(&receiver.state),
+            printable(&receiver.address)
+        );
+    }
+    Ok(())
+}
+
+/// The status now and again at every change, until the service goes away.
+async fn watch(service: &ServiceProxy<'_>) -> Result<(), Failure> {
+    println!("{}", describe(service).await?);
+    let mut changes = service.receive_status_changed().await;
+    while changes.next().await.is_some() {
+        println!("{}", describe(service).await?);
     }
     Ok(())
 }
