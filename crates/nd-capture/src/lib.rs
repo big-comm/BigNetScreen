@@ -592,7 +592,7 @@ mod tests {
     }
 
     #[test]
-    fn a_screen_among_several_is_asked_for_every_time() {
+    fn one_of_several_screens_asks() {
         // A laptop with an external monitor: the token from the first cast
         // skipped the portal's picker on every later one.
         assert!(!restores_selection(SourceType::Monitor, Some(2)));

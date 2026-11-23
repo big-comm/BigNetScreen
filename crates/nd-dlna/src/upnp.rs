@@ -580,7 +580,7 @@ mod tests {
     }
 
     #[test]
-    fn a_handed_over_service_is_checked_again() {
+    fn handed_over_service_rechecked() {
         let url = "http://192.168.1.59:55000/avt";
         let service = Service::from_parts(
             url,
