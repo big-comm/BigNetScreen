@@ -52,7 +52,10 @@ pub use scale::{
     SCALE_CAPS, VideoTarget, delivered_capture_size, gpu_path_requested, negotiated_video_size,
     pin_video_size,
 };
-pub use source::{AudioSource, CAPTURE_SOURCE_NAME, Monitor, SQUARE_PIXELS, VideoSource};
+pub use source::{
+    AudioSource, CAPTURE_SOURCE_NAME, FILE_AUDIO_QUEUE_NAME, FILE_DECODER_NAME, FILE_VOLUME_NAME,
+    Monitor, SQUARE_PIXELS, VideoSource,
+};
 pub use stream_config::{
     AUDIO_QUEUE_BUFFERS, AUDIO_QUEUE_MS, MIRROR_AUDIO_QUEUE_BUFFERS, MIRROR_AUDIO_QUEUE_MS,
     StreamConfig, VIDEO_QUEUE_BUFFERS, VIDEO_QUEUE_MS,
@@ -100,10 +103,10 @@ pub type PipelineEvents = futures::channel::mpsc::Receiver<PipelineEvent>;
 /// audio leaves `file-audio-queue` unlinked, which is ended at once. A photo
 /// is held on screen by `imagefreeze` and never ends.
 fn finish_file_sources(pipeline: &gst::Pipeline) {
-    let Some(decoder) = pipeline.by_name("filedec") else {
+    let Some(decoder) = pipeline.by_name(FILE_DECODER_NAME) else {
         return;
     };
-    if let Some(queue) = pipeline.by_name("file-audio-queue") {
+    if let Some(queue) = pipeline.by_name(FILE_AUDIO_QUEUE_NAME) {
         let weak = queue.downgrade();
         decoder.connect_no_more_pads(move |_| {
             if let Some(queue) = weak.upgrade()
@@ -148,7 +151,8 @@ fn finish_file_sources(pipeline: &gst::Pipeline) {
 /// Holds a file's tracks at the transport-stream muxer (`mux`) until every
 /// track has caps there, so its first program table lists them all.
 fn start_mux_with_every_track(pipeline: &gst::Pipeline) {
-    let (Some(_), Some(mux)) = (pipeline.by_name("filedec"), pipeline.by_name("mux")) else {
+    let (Some(_), Some(mux)) = (pipeline.by_name(FILE_DECODER_NAME), pipeline.by_name("mux"))
+    else {
         return;
     };
     let held = Arc::new(Mutex::new(Vec::new()));

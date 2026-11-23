@@ -32,6 +32,13 @@ fn audio_buffer_property() -> String {
 
 /// The capture element's name, so its negotiated caps can be read back.
 pub const CAPTURE_SOURCE_NAME: &str = "capture";
+/// The decoder of a media file; its picture and its sound both come from it.
+pub const FILE_DECODER_NAME: &str = "filedec";
+/// The volume element of a media file's sound, which the player controls set.
+pub const FILE_VOLUME_NAME: &str = "file-volume";
+/// The queue between the file decoder and the mixer, ended at once when the
+/// file has no sound.
+pub const FILE_AUDIO_QUEUE_NAME: &str = "file-audio-queue";
 
 /// Pins the captured frames to square pixels.
 ///
@@ -102,7 +109,7 @@ pub enum VideoSource {
     /// A media file or URL played to the receiver in place of the screen.
     ///
     /// A Miracast receiver is only a display, so the file is decoded and
-    /// re-encoded here. The decoder is named `filedec` because
+    /// re-encoded here. The decoder is named [`FILE_DECODER_NAME`] because
     /// [`AudioSource::MediaFile`] takes the sound from the same one rather than
     /// decoding the file twice.
     Media {
@@ -195,22 +202,24 @@ fn media_description(
 ) -> String {
     let decoder = match source {
         crate::media::MediaSource::File(path) => format!(
-            "filesrc location={} ! decodebin name=filedec",
+            "filesrc location={} ! decodebin name={FILE_DECODER_NAME}",
             quoted(&path.to_string_lossy())
         ),
         crate::media::MediaSource::Url(uri) => {
-            format!("uridecodebin uri={} name=filedec", quoted(uri))
+            format!("uridecodebin uri={} name={FILE_DECODER_NAME}", quoted(uri))
         }
     };
     match kind {
         // Sent once, a single frame shows nothing on a receiver expecting a
         // stream, so `imagefreeze` repeats it for the whole session.
         crate::media::MediaKind::Photo => {
-            format!("{decoder} filedec. ! queue ! imagefreeze name=file-photo ! videoconvert")
+            format!(
+                "{decoder} {FILE_DECODER_NAME}. ! queue ! imagefreeze name=file-photo ! videoconvert"
+            )
         }
         crate::media::MediaKind::Video => format!(
             "{decoder} \
-             filedec. ! queue ! identity name=file-video-sync sync=true ! videoconvert"
+             {FILE_DECODER_NAME}. ! queue ! identity name=file-video-sync sync=true ! videoconvert"
         ),
         // A song has no picture; the decoder is still declared for the audio
         // branch, and the screen shows what is playing.
@@ -350,13 +359,14 @@ impl AudioSource {
             // unlinked, and a muxer would wait forever for that track; the
             // mixed-in silence keeps the branch producing. Not
             // `ignore-inactive-pads`: before any pad has data, it ends the mix.
-            AudioSource::MediaFile => "audiomixer name=filemix latency=20000000 \
+            AudioSource::MediaFile => format!(
+                "audiomixer name=filemix latency=20000000 \
                  audiotestsrc name=file-silence is-live=true wave=silence samplesperbuffer=480 \
                  ! audioconvert ! audioresample ! audio/x-raw,rate=48000,channels=2 ! filemix. \
-                 filedec. ! queue name=file-audio-queue ! identity name=file-audio-sync sync=true ! audioconvert ! audioresample \
+                 {FILE_DECODER_NAME}. ! queue name={FILE_AUDIO_QUEUE_NAME} ! identity name=file-audio-sync sync=true ! audioconvert ! audioresample \
                  ! audio/x-raw,rate=48000,channels=2 ! filemix. \
-                 filemix. ! volume name=file-volume"
-                .to_string(),
+                 filemix. ! volume name={FILE_VOLUME_NAME}"
+            ),
         }
     }
 }

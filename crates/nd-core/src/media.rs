@@ -264,7 +264,7 @@ impl FilePlaybackControl {
                 .set_state(gst::State::Paused)
                 .map_err(|e| crate::NdError::Gst(e.to_string()))?;
             let decoder = pipeline
-                .by_name("filedec")
+                .by_name(crate::pipeline::FILE_DECODER_NAME)
                 .ok_or_else(|| crate::NdError::Gst("media decoder is missing".into()))?;
             // Synthetic live tracks let the pipeline reach PAUSED while an
             // HTTP decoder is still discovering its streams.
@@ -289,7 +289,7 @@ impl FilePlaybackControl {
         let Some(pipeline) = self.pipeline() else {
             return PlaybackState::default();
         };
-        let Some(decoder) = pipeline.by_name("filedec") else {
+        let Some(decoder) = pipeline.by_name(crate::pipeline::FILE_DECODER_NAME) else {
             return PlaybackState::default();
         };
         if pipeline.current_state() < gst::State::Paused {
@@ -309,9 +309,11 @@ impl FilePlaybackControl {
             can_pause: true,
             can_seek,
             volume: pipeline
-                .by_name("file-volume")
+                .by_name(crate::pipeline::FILE_VOLUME_NAME)
                 .map(|v| v.property("volume")),
-            muted: pipeline.by_name("file-volume").map(|v| v.property("mute")),
+            muted: pipeline
+                .by_name(crate::pipeline::FILE_VOLUME_NAME)
+                .map(|v| v.property("mute")),
         }
     }
 
@@ -336,16 +338,20 @@ impl FilePlaybackControl {
                 gst::SeekFlags::ACCURATE,
             ),
             MediaCommand::SetVolume(level) if level.is_finite() && (0.0..=1.0).contains(level) => {
-                let volume = pipeline.by_name("file-volume").ok_or_else(|| {
-                    crate::NdError::Unsupported("media volume is unavailable".into())
-                })?;
+                let volume = pipeline
+                    .by_name(crate::pipeline::FILE_VOLUME_NAME)
+                    .ok_or_else(|| {
+                        crate::NdError::Unsupported("media volume is unavailable".into())
+                    })?;
                 volume.set_property("volume", *level);
                 Ok(())
             }
             MediaCommand::SetMute(muted) => {
-                let volume = pipeline.by_name("file-volume").ok_or_else(|| {
-                    crate::NdError::Unsupported("media mute is unavailable".into())
-                })?;
+                let volume = pipeline
+                    .by_name(crate::pipeline::FILE_VOLUME_NAME)
+                    .ok_or_else(|| {
+                        crate::NdError::Unsupported("media mute is unavailable".into())
+                    })?;
                 volume.set_property("mute", *muted);
                 Ok(())
             }
@@ -376,7 +382,7 @@ fn seek(
 ) -> crate::Result<()> {
     let target = target.ok_or_else(|| crate::NdError::Gst("invalid seek position".into()))?;
     let decoder = pipeline
-        .by_name("filedec")
+        .by_name(crate::pipeline::FILE_DECODER_NAME)
         .ok_or_else(|| crate::NdError::Gst("media decoder is missing".into()))?;
     let position = gst::ClockTime::try_from_seconds_f64(target)
         .map_err(|err| crate::NdError::Gst(err.to_string()))?;
