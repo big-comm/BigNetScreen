@@ -504,6 +504,37 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn other_hosts_get_nothing() {
+        // The file is for the receiver of the session only: a request from
+        // any other address is dropped unanswered, token or not.
+        let path = std::env::temp_dir().join(format!("nd-http-{}-foreign.mp4", std::process::id()));
+        std::fs::write(&path, b"PRIVATE").unwrap();
+        let server = FileServer::start(
+            "127.0.0.2".parse().unwrap(),
+            0,
+            vec![MediaFile::inspect(&path).unwrap()],
+        )
+        .await
+        .unwrap();
+        let url = server.url(0);
+        let (authority, target) = url
+            .strip_prefix("http://")
+            .unwrap()
+            .split_once('/')
+            .unwrap();
+        let mut client = TcpStream::connect(authority).await.unwrap();
+        let _ = client
+            .write_all(format!("GET /{target} HTTP/1.1\r\nHost: localhost\r\n\r\n").as_bytes())
+            .await;
+        let mut response = String::new();
+        let _ = tokio::time::timeout(Duration::from_secs(2), client.read_to_string(&mut response))
+            .await
+            .expect("connection closes");
+        assert_eq!(response, "");
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[tokio::test]
     async fn accepted_connections_close_with_server() {
         let (server, authority, target, path) = fixture(b"PRIVATE", "drop").await;
         let mut client = TcpStream::connect(authority).await.unwrap();
