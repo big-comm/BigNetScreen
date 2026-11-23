@@ -65,15 +65,7 @@ fn apply_encoder_policy(driver: GpuDriver) {
     static APPLIED: OnceLock<()> = OnceLock::new();
     APPLIED.get_or_init(|| {
         let candidates = pipeline::encoder_candidates(driver, pipeline::Acceleration::preferred());
-        let known = [
-            H264Encoder::VaH264,
-            H264Encoder::VaapiH264,
-            H264Encoder::NvH264,
-            H264Encoder::V4l2H264,
-            H264Encoder::X264,
-            H264Encoder::OpenH264,
-        ];
-        for encoder in known {
+        for encoder in H264Encoder::ALL {
             let Some(factory) = gst::ElementFactory::find(encoder.element()) else {
                 continue;
             };
