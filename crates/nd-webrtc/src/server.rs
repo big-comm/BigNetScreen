@@ -709,6 +709,22 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn whep_needs_the_token() {
+        // Without the token the PIN hands out, the stream is not there at all.
+        let door = door("1234", free_port()).await;
+        for raw in [
+            post("/whep", "application/sdp", "v=0"),
+            post("/whep?token=deadbeef", "application/sdp", "v=0"),
+            post("/whep?token=feedfac", "application/sdp", "v=0"),
+            "PATCH /whep/resource/abc?token=deadbeef HTTP/1.1\r\nHost: x\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".into(),
+            "DELETE /whep/resource/abc HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n".into(),
+        ] {
+            let (status, _, _) = request(door.local_addr(), &raw).await;
+            assert_eq!(status, 404, "{raw}");
+        }
+    }
+
+    #[tokio::test]
     async fn absent_element_is_bad_gateway() {
         let door = door("1234", free_port()).await;
         let (status, _, _) = request(
