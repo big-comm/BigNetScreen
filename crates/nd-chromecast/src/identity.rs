@@ -20,6 +20,11 @@ use nd_core::{NdError, Result};
 /// The token the interface turns into a sentence (`describe_refusal`).
 pub const IDENTITY_CHANGED: &str = "receiver-identity-changed";
 
+/// Whether `error` is the refusal of a receiver that proved another identity.
+pub fn refused_for_identity(error: &str) -> bool {
+    error.ends_with(IDENTITY_CHANGED)
+}
+
 /// Receivers remembered; past this the oldest are forgotten.
 const MAX_REMEMBERED: usize = 256;
 
@@ -76,7 +81,7 @@ fn forget_in(path: &Path, receiver: &str) -> Result<()> {
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let text = read_store(path)?;
-    let name = hex(receiver.as_bytes());
+    let name = nd_core::secret::hex(receiver.as_bytes());
     let kept: String = text
         .lines()
         .filter(|line| line.split_once(' ').is_none_or(|(n, _)| n != name))
@@ -129,7 +134,7 @@ fn check_in(path: &Path, receiver: &str, device_key: Option<&[u8]>) -> Result<()
 /// device proves another key or none after proving one, the new store
 /// contents when its key is to be remembered, and `None` when nothing changes.
 fn remembered(text: &str, receiver: &str, device_key: Option<&[u8]>) -> Result<Option<String>> {
-    let name = hex(receiver.as_bytes());
+    let name = nd_core::secret::hex(receiver.as_bytes());
     let mut entries: Vec<(&str, &str)> = text.lines().filter_map(|l| l.split_once(' ')).collect();
     let known = entries
         .iter()
@@ -137,7 +142,7 @@ fn remembered(text: &str, receiver: &str, device_key: Option<&[u8]>) -> Result<O
         .map(|(_, key)| *key);
 
     match (known, device_key) {
-        (Some(known), Some(key)) if known == hex(key) => Ok(None),
+        (Some(known), Some(key)) if known == nd_core::secret::hex(key) => Ok(None),
         (Some(_), Some(_)) => Err(NdError::Protocol(format!(
             "the device answering for this receiver proved a different identity key \
              than the first time: {IDENTITY_CHANGED}"
@@ -153,7 +158,7 @@ fn remembered(text: &str, receiver: &str, device_key: Option<&[u8]>) -> Result<O
             Ok(None)
         }
         (None, Some(key)) => {
-            let key = hex(key);
+            let key = nd_core::secret::hex(key);
             entries.push((&name, &key));
             let skip = entries.len().saturating_sub(MAX_REMEMBERED);
             let mut contents = String::new();
@@ -166,10 +171,6 @@ fn remembered(text: &str, receiver: &str, device_key: Option<&[u8]>) -> Result<O
             Ok(Some(contents))
         }
     }
-}
-
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 #[cfg(test)]
@@ -249,7 +250,7 @@ mod tests {
         }
         let text = std::fs::read_to_string(&path).unwrap();
         assert_eq!(text.lines().count(), MAX_REMEMBERED);
-        let first = format!("{} ", hex(b"tv-0"));
+        let first = format!("{} ", nd_core::secret::hex(b"tv-0"));
         assert!(!text.lines().any(|line| line.starts_with(&first)));
         // Forgotten, so a new key is a first use again.
         check_in(&path, "tv-0", Some(b"other")).unwrap();

@@ -185,7 +185,7 @@ impl Engine {
         self.probing = false;
         match status.error {
             Some(error) => {
-                if error.ends_with(nd_chromecast::identity::IDENTITY_CHANGED)
+                if nd_chromecast::identity::refused_for_identity(&error)
                     && let Some(target) = target
                 {
                     self.refused = Some((target, error.clone()));
