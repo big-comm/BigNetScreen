@@ -29,7 +29,7 @@ nd-net.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 # The QR code with the page's address; only the matrix, drawn by hand into a texture.
-qrcode = { version = "0.14", default-features = false }
+qrcode = { version = "0.15", default-features = false }
 futures.workspace = true
 tokio = { workspace = true, features = ["process"] }
 gettext-rs = { version = "0.8", features = ["gettext-system"] }

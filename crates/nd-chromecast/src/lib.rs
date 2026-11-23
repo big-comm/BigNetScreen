@@ -251,7 +251,7 @@ impl MdnsSink {
         let raw_name = service
             .get_property_val_str("fn")
             .map(|s| s.to_string())
-            .unwrap_or_else(|| fullname.split('.').next().unwrap_or(&fullname).to_string());
+            .unwrap_or_else(|| mdns_sd::instance_name_unescaped(&fullname));
         let display_name = sanitize_name(&raw_name);
 
         let address = best_address(service.get_addresses().iter().map(|s| s.to_ip_addr()));
