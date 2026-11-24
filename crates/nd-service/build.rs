@@ -9,7 +9,6 @@
 //!
 //! `SOURCE_DATE_EPOCH` wins when a reproducible build sets it.
 
-// allow-noisy-log: standard output carries Cargo's directives.
 fn main() {
     println!("cargo::rerun-if-env-changed=SOURCE_DATE_EPOCH");
     // Rerun whenever an input of the programs changes, so the stamp is their

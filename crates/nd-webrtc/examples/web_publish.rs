@@ -44,7 +44,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     loop {
         tokio::select! {
             _ = tokio::signal::ctrl_c() => break,
-            // allow-noisy-log: an example's console, printed when the receiver count changes.
             Ok(()) = receivers.changed() => println!("receivers: {}", *receivers.borrow_and_update()),
             event = futures::StreamExt::next(session.events()) => {
                 println!("pipeline event: {event:?}");

@@ -20,7 +20,6 @@ const ACCEPT_RETRY: Duration = Duration::from_millis(100);
 /// Waits out a failed `accept` before the loop tries again. Logged at debug
 /// level: out of descriptors it repeats ten times a second.
 pub async fn after_accept_error(err: &std::io::Error) {
-    // allow-noisy-log: debug level, the only trace of descriptor exhaustion.
     tracing::debug!(%err, "failed to accept a connection");
     tokio::time::sleep(ACCEPT_RETRY).await;
 }

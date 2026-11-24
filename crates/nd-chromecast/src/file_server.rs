@@ -232,7 +232,6 @@ impl FileServer {
                         .await
                         {
                             Ok(Ok(())) => {}
-                            // allow-noisy-log: debug level, one line per failed request from the receiver.
                             Ok(Err(err)) => tracing::debug!(%err, "a file request failed"),
                             Err(err) => tracing::debug!(%err, "file connection expired"),
                         }

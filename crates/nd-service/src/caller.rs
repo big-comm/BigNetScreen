@@ -47,7 +47,6 @@ fn requester_from(
         Ok((caller, service)) if is_window_executable(&caller, &service) => Requester::Window,
         Ok(_) => Requester::Other,
         Err(err) => {
-            // allow-noisy-log: once per cast, why the desktop's dialog appeared.
             tracing::info!(
                 ?err,
                 "the caller could not be identified; it is not the window"

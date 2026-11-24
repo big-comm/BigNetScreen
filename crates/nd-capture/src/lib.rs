@@ -440,7 +440,6 @@ pub async fn select_backend_for(
     requester: Requester,
 ) -> Box<dyn CaptureBackend> {
     if requester == Requester::Other {
-        // allow-noisy-log: once per cast, the backend a support report needs.
         tracing::info!(
             "not asked by the window: capturing through the portal, which asks every time"
         );

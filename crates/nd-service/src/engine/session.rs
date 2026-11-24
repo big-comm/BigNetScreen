@@ -59,7 +59,6 @@ impl Engine {
             return Err(refusal::NOT_CASTABLE.into());
         }
 
-        // allow-noisy-log: once per cast, what was asked and by whom.
         tracing::info!(
             name = %sink_info.display_name,
             ?source,

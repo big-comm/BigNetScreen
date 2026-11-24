@@ -332,7 +332,6 @@ impl P2pDevice {
                         ))
                     })?;
                     if let Some(link) = addresses.into_iter().next() {
-                        // allow-noisy-log: once per session, the link a support report needs.
                         tracing::info!(ip = %link.ip, link.prefix, "P2P group formed");
                         return Ok(link);
                     }
