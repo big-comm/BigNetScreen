@@ -18,10 +18,14 @@ fn layout_pages_and_breakpoints() {
     adw::init().unwrap();
     let errors = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
     let observed = errors.clone();
-    let css = gtk::CssProvider::new();
+    let css = big_gtk_kit::css::provider();
     css.connect_parsing_error(move |_, _, error| observed.borrow_mut().push(error.to_string()));
     css.load_from_string(include_str!("../style.css"));
     assert!(errors.borrow().is_empty(), "CSS: {:?}", errors.borrow());
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the sheet whose parse errors were just checked; css::install reports none"
+    )]
     gtk::style_context_add_provider_for_display(
         &gtk::gdk::Display::default().unwrap(),
         &css,

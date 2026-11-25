@@ -409,6 +409,7 @@ impl Component for SharePage {
             }
             ShareMsg::TrustAgain(id) => {
                 let dialog = big_gtk_kit::alert::Alert::new(
+                    Some(root),
                     Some(&tr!("Trust this receiver again?")),
                     Some(&tr!(
                         "The next device that answers for this receiver will be trusted and \
@@ -425,7 +426,7 @@ impl Component for SharePage {
                 dialog.connect_response(Some("trust"), move |_, _| {
                     input.emit(ShareMsg::TrustConfirmed(id.clone()))
                 });
-                dialog.present(Some(root));
+                dialog.present();
             }
             ShareMsg::TrustConfirmed(id) => {
                 sender.oneshot_command(async move {
@@ -461,11 +462,12 @@ impl Component for SharePage {
             Err(err) => {
                 tracing::warn!(%err, "could not forget the receiver's identity");
                 let dialog = big_gtk_kit::alert::Alert::new(
+                    Some(root),
                     Some(&tr!("Could not forget this receiver's identity")),
                     Some(&err),
                 );
                 dialog.add_response("close", &tr!("Close"));
-                dialog.present(Some(root));
+                dialog.present();
             }
         }
         self.update_view(widgets, sender);

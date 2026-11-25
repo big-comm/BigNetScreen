@@ -480,14 +480,14 @@ impl Component for AppModel {
                     .as_ref()
                     .and_then(WeakDialog::upgrade)
                     .unwrap_or_else(|| {
-                        Dialog::builder()
+                        Dialog::builder(Some(root))
                             .title(tr!("Settings"))
                             .content_width(560)
                             .child(&self.settings_view)
                             .build()
                     });
                 self.settings_dialog = Some(dialog.downgrade());
-                dialog.present(Some(root));
+                dialog.present();
             }
             // The service checks the plugins and refuses with a reason the
             // status line explains.

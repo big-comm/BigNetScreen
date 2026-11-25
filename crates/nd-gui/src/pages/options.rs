@@ -577,7 +577,7 @@ impl MicrophoneCard {
             sender,
             OptionsMsg::Microphone,
         );
-        let volume = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, 100.0, 5.0);
+        let volume = big_gtk_kit::slider::with_range(gtk::Orientation::Horizontal, 0.0, 100.0, 5.0);
         volume.set_draw_value(true);
         volume.set_value_pos(gtk::PositionType::Right);
         volume.set_digits(0);
@@ -880,8 +880,9 @@ fn open_sound_settings(root: &gtk::ScrolledWindow) {
             .map_err(|err| err.to_string())
         });
     if let Err(reason) = result {
-        let dialog = big_gtk_kit::alert::Alert::new(Some(&tr!("Sound settings")), Some(&reason));
+        let dialog =
+            big_gtk_kit::alert::Alert::new(Some(root), Some(&tr!("Sound settings")), Some(&reason));
         dialog.add_response("close", &tr!("Close"));
-        dialog.present(Some(root));
+        dialog.present();
     }
 }

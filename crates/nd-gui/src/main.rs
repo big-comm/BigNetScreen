@@ -71,7 +71,10 @@ fn main() {
     tracing::info!(?settings, "preferences");
 
     let app = RelmApp::new(APP_ID);
-    relm4::set_global_css(include_str!("style.css"));
+    big_gtk_kit::css::install(
+        include_str!("style.css"),
+        gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+    );
     big_gtk_kit::install();
     app.run::<AppModel>(());
 }

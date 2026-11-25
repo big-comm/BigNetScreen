@@ -116,45 +116,17 @@ pub(super) fn open_file_dialog(
     sender: relm4::Sender<MediaMsg>,
     folder: bool,
 ) {
+    use big_gtk_kit::file_dialog::{self, FileRequest};
     let window = root.root().and_downcast::<gtk::Window>();
-    let dialog = gtk::FileDialog::builder()
-        .title(if folder {
-            tr!("Choose a folder")
-        } else {
-            tr!("Choose files")
-        })
-        .modal(true)
-        .build();
-
-    if folder {
-        dialog.select_folder(
-            window.as_ref(),
-            gtk::gio::Cancellable::NONE,
-            move |result| {
-                if let Ok(file) = result
-                    && let Some(path) = file.path()
-                {
-                    sender.emit(MediaMsg::Picked(vec![path]));
-                }
-            },
-        );
+    let request = if folder {
+        FileRequest::select_folder().titled(tr!("Choose a folder"))
     } else {
-        dialog.open_multiple(
-            window.as_ref(),
-            gtk::gio::Cancellable::NONE,
-            move |result| {
-                if let Ok(files) = result {
-                    let paths: Vec<PathBuf> = files
-                        .into_iter()
-                        .flatten()
-                        .filter_map(|object| object.downcast::<gtk::gio::File>().ok())
-                        .filter_map(|file| file.path())
-                        .collect();
-                    if !paths.is_empty() {
-                        sender.emit(MediaMsg::Picked(paths));
-                    }
-                }
-            },
-        );
-    }
+        FileRequest::open_files().titled(tr!("Choose files"))
+    };
+    file_dialog::present_multiple(window.as_ref(), request, move |answer| {
+        let paths = file_dialog::local_paths(answer);
+        if !paths.is_empty() {
+            sender.emit(MediaMsg::Picked(paths));
+        }
+    });
 }

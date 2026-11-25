@@ -65,7 +65,7 @@ pub struct HoverCards {
     hovered: Option<usize>,
     /// What the running timer does: open this row's card, or close.
     settle_to: Option<usize>,
-    timer: Option<glib::SourceId>,
+    timer: big_gtk_kit::timer::OnceTimer,
     emit: Rc<dyn Fn(CardEvent)>,
 }
 
@@ -139,7 +139,7 @@ impl HoverCards {
             open: None,
             hovered: None,
             settle_to: None,
-            timer: None,
+            timer: big_gtk_kit::timer::OnceTimer::new(),
             emit,
         }
     }
@@ -182,8 +182,6 @@ impl HoverCards {
                 }
             }
             CardEvent::Settled => {
-                // The source has run and is gone; only its id is left.
-                self.timer = None;
                 if by_pointer {
                     match self.settle_to.or(self.hovered) {
                         Some(index) => self.show(index, Opener::Pointer),
@@ -303,15 +301,11 @@ impl HoverCards {
         self.cancel();
         self.settle_to = settle_to;
         let emit = self.emit.clone();
-        self.timer = Some(glib::timeout_add_local_once(delay, move || {
-            emit(CardEvent::Settled)
-        }));
+        self.timer.arm(delay, move || emit(CardEvent::Settled));
     }
 
     fn cancel(&mut self) {
-        if let Some(timer) = self.timer.take() {
-            big_gtk_kit::source::remove(timer);
-        }
+        self.timer.cancel();
     }
 }
 
