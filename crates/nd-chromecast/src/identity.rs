@@ -177,16 +177,26 @@ fn remembered(text: &str, receiver: &str, device_key: Option<&[u8]>) -> Result<O
 mod tests {
     use super::*;
 
-    fn store(name: &str) -> PathBuf {
+    /// A store folder of one test's own, removed when the test ends.
+    struct Store(PathBuf);
+
+    impl Drop for Store {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn store(name: &str) -> (Store, PathBuf) {
         let dir =
             std::env::temp_dir().join(format!("nd-cast-identity-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        dir.join("cast-receivers")
+        let path = dir.join("cast-receivers");
+        (Store(dir), path)
     }
 
     #[test]
     fn check_waits_only_to_write() {
-        let path = store("no-wait");
+        let (_store, path) = store("no-wait");
         check_in(&path, "tv", Some(b"key")).unwrap();
         // Another receiver is mid-write.
         let _held = STORE.lock().unwrap();
@@ -205,7 +215,7 @@ mod tests {
 
     #[test]
     fn only_first_key_is_accepted() {
-        let path = store("tofu");
+        let (_store, path) = store("tofu");
         check_in(&path, "tv._googlecast._tcp.local.", Some(b"key-a")).unwrap();
         check_in(&path, "tv._googlecast._tcp.local.", Some(b"key-a")).unwrap();
         let changed = check_in(&path, "tv._googlecast._tcp.local.", Some(b"key-b")).unwrap_err();
@@ -219,7 +229,7 @@ mod tests {
 
     #[test]
     fn forgotten_receiver_pins_next_key() {
-        let path = store("forget");
+        let (_store, path) = store("forget");
         check_in(&path, "tv", Some(b"key-a")).unwrap();
         check_in(&path, "other", Some(b"key-a")).unwrap();
         forget_in(&path, "tv").unwrap();
@@ -234,7 +244,7 @@ mod tests {
 
     #[test]
     fn unproved_receiver_stays_unknown() {
-        let path = store("none");
+        let (_store, path) = store("none");
         check_in(&path, "tv", None).unwrap();
         assert!(!path.exists());
         check_in(&path, "tv", Some(b"key-a")).unwrap();
@@ -244,7 +254,7 @@ mod tests {
 
     #[test]
     fn store_evicts_the_oldest() {
-        let path = store("bound");
+        let (_store, path) = store("bound");
         for i in 0..=MAX_REMEMBERED {
             check_in(&path, &format!("tv-{i}"), Some(b"key")).unwrap();
         }

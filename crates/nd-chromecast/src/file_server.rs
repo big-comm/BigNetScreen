@@ -409,12 +409,18 @@ mod tests {
     use tokio::io::AsyncWriteExt;
 
     fn inspect_fixture(path: &Path) -> std::result::Result<MediaFile, String> {
-        let dir = std::env::temp_dir().join(format!("nd-file-test-{}", std::process::id()));
+        let name = path.file_name().unwrap();
+        // One folder per name: the tests run in parallel in one process.
+        let dir = std::env::temp_dir().join(format!(
+            "nd-file-test-{}-{}",
+            std::process::id(),
+            name.to_string_lossy()
+        ));
         std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join(path.file_name().unwrap());
+        let path = dir.join(name);
         std::fs::write(&path, []).unwrap();
         let result = MediaFile::inspect(&path);
-        std::fs::remove_file(&path).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
         result
     }
 
