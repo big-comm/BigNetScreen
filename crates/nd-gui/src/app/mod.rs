@@ -697,7 +697,7 @@ fn main_menu() -> gtk::gio::Menu {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::pages::hover_cards::CardEvent;
+    use big_gtk_kit::hover_card::CardEvent;
 
     /// Runs on a session bus where nothing provides the sharing service, as
     /// the hidden session's own bus is.

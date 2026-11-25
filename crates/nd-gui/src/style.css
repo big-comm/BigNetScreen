@@ -68,7 +68,8 @@
 /* Sidebar options: an icon tile, the name and the value. The row under the
    pointer takes a ring in the accent 3 px inside its edges; once its card
    opens, the row turns the card's surface and the bridge carries the ring
-   into the card's own (hover_cards.rs: RING, RING_INSET). */
+   into the card's own, which big_gtk_kit::hover_card draws (side_card.rs:
+   RING, RING_INSET). */
 .bns-sidebar { background-color: @sidebar_bg_color; }
 .options-list > row.option-row { padding: 6px 12px; min-height: 48px; transition: none; }
 overlay:not(.cards-open) .options-list > row.option-row:hover:not(:disabled),
@@ -90,21 +91,7 @@ overlay:not(.cards-open) .options-list > row.option-row:hover:not(:disabled),
 .option-row.applied .option-value { color: @accent_color; font-weight: bold; opacity: 1; }
 /* The open card shows the value; the row's keeps its place. */
 .option-row.card-open .option-value { opacity: 0; }
-.option-card {
-  background-color: @popover_bg_color;
-  color: @popover_fg_color;
-  border-radius: 12px;
-  padding: 16px;
-  outline: 2px solid alpha(@accent_bg_color, 0.6);
-  outline-offset: -5px;
-  box-shadow: 0 0 0 1px alpha(black, 0.10), 8px 10px 24px -6px alpha(black, 0.28);
-}
-.option-card.joined { border-top-left-radius: 0; }
-.option-card.joined:dir(rtl) { border-top-left-radius: 12px; border-top-right-radius: 0; }
-.option-bridge {
-  background-color: @popover_bg_color;
-  box-shadow: inset 0 2px alpha(@accent_bg_color, 0.6), inset 0 -2px alpha(@accent_bg_color, 0.6);
-}
+.option-card { padding: 16px; }
 .card-description { opacity: 0.75; }
 /* A card's choices are tiles; the picked one is tinted and outlined. The
    radio stays for screen readers and the keyboard, out of sight. */

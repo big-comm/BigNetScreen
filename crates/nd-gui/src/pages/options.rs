@@ -2,7 +2,7 @@
 //! the sound, the microphone, the picture and the delay.
 //!
 //! Each row shows its value and opens a card with the choices beside it
-//! ([`super::hover_cards`]), on the window's overlay. The settings
+//! ([`big_gtk_kit::hover_card`]), on the window's overlay. The settings
 //! page persists them: a change goes out as a whole [`Settings`], and the
 //! saved value comes back through [`OptionsMsg::Settings`].
 
@@ -14,8 +14,9 @@ use nd_core::capture::SourceType;
 use nd_core::latency::Profile;
 use nd_core::settings::{self, Quality, Settings};
 
-use super::hover_cards::{self, CardEvent, HoverCards};
 use crate::tr;
+use big_gtk_kit::hover_card::{CardEvent, HoverCards};
+use big_gtk_kit::side_card::CARD_WIDTH;
 
 /// What the receiver will show.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -747,9 +748,10 @@ fn row(icon: &str, title: &str, description: &str, choices: &impl IsA<gtk::Widge
     content.append(choices);
     // A long line wraps instead of widening the card.
     let card = adw::Clamp::builder()
+        .css_classes(["option-card"])
         .child(&content)
-        .maximum_size(hover_cards::CARD_WIDTH)
-        .tightening_threshold(hover_cards::CARD_WIDTH)
+        .maximum_size(CARD_WIDTH)
+        .tightening_threshold(CARD_WIDTH)
         .build();
     Row {
         row,

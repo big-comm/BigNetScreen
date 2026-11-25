@@ -118,10 +118,12 @@ fn layout_pages_and_breakpoints() {
     capture("share-streaming-dark");
     share.emit(share::ShareMsg::Session(None));
     options.emit(options::OptionsMsg::Card(
-        hover_cards::CardEvent::Activated(3),
+        big_gtk_kit::hover_card::CardEvent::Activated(3),
     ));
     capture("quality-card-dark");
-    options.emit(options::OptionsMsg::Card(hover_cards::CardEvent::Escape));
+    options.emit(options::OptionsMsg::Card(
+        big_gtk_kit::hover_card::CardEvent::Escape,
+    ));
     share.widgets().files_slot.append(media.widget());
     share.emit(share::ShareMsg::Files {
         files: true,
