@@ -31,27 +31,29 @@ const MAX_REMEMBERED: usize = 256;
 /// Serialises read-modify-write of the file between concurrent sessions.
 static STORE: Mutex<()> = Mutex::new(());
 
+/// The test build's store for `receiver`: a folder of this process for each
+/// receiver, which the test that connects to it removes. Tests that connect to
+/// a local receiver must not touch the real file.
 #[cfg(test)]
-fn store_path() -> Option<PathBuf> {
-    use std::os::unix::fs::DirBuilderExt;
-    use std::sync::OnceLock;
+fn store_path(receiver: &str) -> Option<PathBuf> {
+    Some(test_store(receiver).join("cast-receivers"))
+}
 
-    // Tests that connect to a local receiver must not touch the real file.
-    // Creating the directory fails on a name planted in the shared temp dir.
-    static DIR: OnceLock<PathBuf> = OnceLock::new();
-    let dir = DIR.get_or_init(|| {
-        let dir = std::env::temp_dir().join(format!("nd-cast-identity-{}", std::process::id()));
-        std::fs::DirBuilder::new()
-            .mode(0o700)
-            .create(&dir)
-            .expect("a private store directory for this test process");
-        dir
-    });
-    Some(dir.join("cast-receivers"))
+#[cfg(test)]
+pub(crate) fn test_store(receiver: &str) -> PathBuf {
+    let name: String = receiver
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect();
+    // Beside the test binary, in the build tree, rather than a shared temp
+    // folder another user could plant the name in first.
+    std::env::current_exe()
+        .expect("the test binary's path")
+        .with_file_name(format!("nd-cast-identity-{}-{name}", std::process::id()))
 }
 
 #[cfg(not(test))]
-fn store_path() -> Option<PathBuf> {
+fn store_path(_receiver: &str) -> Option<PathBuf> {
     nd_core::persistence::app_dir(nd_core::persistence::BaseDir::Data)
         .map(|dir| dir.join("cast-receivers"))
 }
@@ -59,7 +61,7 @@ fn store_path() -> Option<PathBuf> {
 /// Accepts the receiver when it proves the key it proved before, and
 /// remembers the key of one seen for the first time.
 pub fn check_and_remember(receiver: &str, device_key: Option<&[u8]>) -> Result<()> {
-    let Some(path) = store_path() else {
+    let Some(path) = store_path(receiver) else {
         tracing::warn!("no data directory; the receiver's identity cannot be remembered");
         return Ok(());
     };
@@ -70,7 +72,7 @@ pub fn check_and_remember(receiver: &str, device_key: Option<&[u8]>) -> Result<(
 /// answers next is remembered in its place. The person's decision, after the
 /// receiver was refused for [`IDENTITY_CHANGED`].
 pub fn forget(receiver: &str) -> Result<()> {
-    match store_path() {
+    match store_path(receiver) {
         Some(path) => forget_in(&path, receiver),
         None => Ok(()),
     }
