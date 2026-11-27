@@ -75,7 +75,7 @@ checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 [[package]]
 name = "big-gtk-kit"
 version = "0.1.0"
-source = "git+file:///code/big-gtk-kit?rev=310857467b22c0b55621f68fce56e7106aa78bf9#310857467b22c0b55621f68fce56e7106aa78bf9"
+source = "git+file:///code/big-gtk-kit?rev=8d3f454cd517b481f3019e434d87ff66e6a1db67#8d3f454cd517b481f3019e434d87ff66e6a1db67"
 dependencies = [
  "futures-channel",
  "gdk4-wayland",
