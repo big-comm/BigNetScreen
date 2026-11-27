@@ -18,7 +18,7 @@ jobs:
   build:
     name: Build, lint and tests
     runs-on: ubuntu-latest
-    container: archlinux:latest
+    container: archlinux:latest@sha256:375a401bb3c6376b37f40b6dfa25067db37ec78d0b7af67ae6315f43a0184a9d
 
     steps:
       - name: Install system dependencies
@@ -30,15 +30,18 @@ jobs:
             gst-plugins-ugly gst-libav gst-plugin-pipewire \
             gst-plugin-rswebrtc pipewire libnice networkmanager gettext
 
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
+        with:
+
+          persist-credentials: false
       # Arch moves rust on its own; a target built by another rustc is rebuilt.
       - name: Rust version
         id: rust
         run: echo "version=$(rustc -V | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
 
       - name: Cargo cache
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             ~/.cargo/registry
@@ -62,20 +65,23 @@ jobs:
   msrv:
     name: Minimum Rust 1.98.1
     runs-on: ubuntu-latest
-    container: archlinux:latest
+    container: archlinux:latest@sha256:375a401bb3c6376b37f40b6dfa25067db37ec78d0b7af67ae6315f43a0184a9d
     steps:
       - name: System dependencies
         run: pacman -Syu --noconfirm --needed base-devel git gtk4 libadwaita gstreamer gst-plugins-base pipewire gettext
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@1.98.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@01e2821fc38dbca62c2557c927b33938a2e005fd # 1.98.1
       - run: cargo check --workspace --all-targets --locked
 
   data:
     name: Data files and translations
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - name: Install validators
         run: |
           sudo apt-get update
@@ -109,10 +115,12 @@ jobs:
     name: Dependency audit
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       # rustsec/audit-check@v2 runs on Node.js 20, which GitHub deprecated;
       # the same RustSec check, run directly, needs no Node.
-      - uses: taiki-e/install-action@v2
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2
         with:
           tool: cargo-audit,cargo-deny
       - name: RustSec advisories
