@@ -272,7 +272,12 @@ async fn serve_one(mut stream: TcpStream, files: &[MediaFile], token: &str) -> R
         write_bounded(&mut stream, b"HTTP/1.1 405 Method Not Allowed\r\nAllow: GET, HEAD\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await?;
         return Ok(());
     }
-    let mut handle = tokio::fs::File::open(&file.path)
+    // Non-blocking, so a file swapped for a FIFO since it was chosen opens at
+    // once and is refused below instead of holding a blocking thread forever.
+    let mut handle = tokio::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NONBLOCK)
+        .open(&file.path)
         .await
         .map_err(|e| NdError::Network(format!("could not open file: {e}")))?;
     let metadata = handle
@@ -442,6 +447,25 @@ mod tests {
             .split_once('/')
             .unwrap();
         (server, authority.into(), target.into(), path)
+    }
+
+    /// A media file replaced by a FIFO after it was chosen is refused at once.
+    #[tokio::test]
+    async fn swapped_fifo_is_refused() {
+        let (_server, authority, target, path) = fixture(b"x", "fifo").await;
+        std::fs::remove_file(&path).unwrap();
+        let made = std::process::Command::new("mkfifo")
+            .arg(&path)
+            .status()
+            .unwrap();
+        assert!(made.success());
+        let response = fetch(
+            &authority,
+            &format!("GET /{target} HTTP/1.1\r\nHost: localhost\r\n\r\n"),
+        )
+        .await;
+        assert!(response.is_empty(), "{response}");
+        std::fs::remove_file(path).unwrap();
     }
 
     #[tokio::test]

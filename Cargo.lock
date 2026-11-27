@@ -1261,6 +1261,7 @@ dependencies = [
  "futures",
  "gstreamer",
  "gstreamer-app",
+ "libc",
  "mdns-sd",
  "nd-capture",
  "nd-core",
