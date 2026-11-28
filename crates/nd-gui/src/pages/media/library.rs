@@ -6,8 +6,9 @@
 
 use super::MediaMsg;
 use crate::{tr, tr_n};
+use big_os_kit::settings::{UserDir, home_dir, user_dir};
 use nd_chromecast::file_server::{MediaFile, MediaKind};
-use relm4::gtk::{self, glib, prelude::*};
+use relm4::gtk::{self, prelude::*};
 use std::path::PathBuf;
 
 /// The most files the grid shows, newest first.
@@ -103,11 +104,11 @@ pub(super) fn scan_library(
 /// The XDG folder for this kind of file, falling back to the home directory.
 pub(super) fn user_directory(kind: MediaKind) -> Option<PathBuf> {
     let directory = match kind {
-        MediaKind::Photo => glib::user_special_dir(glib::UserDirectory::Pictures),
-        MediaKind::Video => glib::user_special_dir(glib::UserDirectory::Videos),
-        MediaKind::Music => glib::user_special_dir(glib::UserDirectory::Music),
+        MediaKind::Photo => user_dir(UserDir::Pictures),
+        MediaKind::Video => user_dir(UserDir::Videos),
+        MediaKind::Music => user_dir(UserDir::Music),
     };
-    directory.or_else(|| glib::home_dir().into())
+    directory.or_else(home_dir)
 }
 
 /// Opens the desktop's file chooser.

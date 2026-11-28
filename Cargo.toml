@@ -46,6 +46,9 @@ nd-service = { path = "crates/nd-service" }
 # file:// source cannot ship, so it moves to https://github.com/biglinux/big-gtk-kit,
 # same revision, before a release.
 big-gtk-kit = { git = "file:///code/big-gtk-kit", rev = "082018536b8c6a19bead3fc0b2cf8a4d76b5be7c" }
+# The kit's GTK-free crate: atomic writes and the user's folders. Same
+# source and revision as big-gtk-kit.
+big-os-kit = { git = "file:///code/big-gtk-kit", rev = "082018536b8c6a19bead3fc0b2cf8a4d76b5be7c" }
 thiserror = "2"
 async-trait = "0.1"
 tracing = "0.1"
