@@ -45,7 +45,7 @@ nd-service = { path = "crates/nd-service" }
 # The shared BigLinux GTK kit. Development pin on the local checkout: a
 # file:// source cannot ship, so it moves to https://github.com/biglinux/big-gtk-kit,
 # same revision, before a release.
-big-gtk-kit = { git = "file:///code/big-gtk-kit", rev = "502c750f97b7e0d3922f9c1e08e69990e05340d4" }
+big-gtk-kit = { git = "file:///code/big-gtk-kit", rev = "727119ea897a4dd6c5fc30930997f3bbcd11eb12" }
 thiserror = "2"
 async-trait = "0.1"
 tracing = "0.1"

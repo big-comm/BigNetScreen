@@ -292,7 +292,10 @@ impl Component for AppModel {
             },
         );
         let settings_view = adw::ToolbarView::new();
-        settings_view.add_top_bar(&adw::HeaderBar::new());
+        // Built by the kit, so a double-click on a button in the bar never maximizes.
+        settings_view.add_top_bar(&big_gtk_kit::window_handle::header_bar(
+            adw::HeaderBar::builder(),
+        ));
         settings_view.set_content(Some(settings_page.widget()));
 
         let model = AppModel {
