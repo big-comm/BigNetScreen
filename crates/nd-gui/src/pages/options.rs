@@ -16,7 +16,7 @@ use nd_core::settings::{self, Quality, Settings};
 
 use crate::tr;
 use big_gtk_kit::hover_card::{CardEvent, HoverCards};
-use big_gtk_kit::side_card::CARD_WIDTH;
+use big_gtk_kit::side_card::{self, CARD_WIDTH};
 
 /// What the receiver will show.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -108,7 +108,7 @@ impl<T: Copy + PartialEq + 'static> Tiles<T> {
         let mut tiles = Vec::new();
         let mut first: Option<gtk::CheckButton> = None;
         for (value, name, detail) in choices {
-            let tile = tile(&name, &detail);
+            let tile = side_card::tile(&name, &detail);
             tile.set_group(first.as_ref());
             first.get_or_insert_with(|| tile.clone());
             let input = sender.input_sender().clone();
@@ -738,17 +738,19 @@ fn row(icon: &str, title: &str, description: &str, choices: &impl IsA<gtk::Widge
         .xalign(0.0)
         .wrap(true)
         .max_width_chars(36)
-        .css_classes(["card-description"])
+        .css_classes(["dimmed"])
         .build();
+    // kept: the body of `side_card::card`, which also wraps it in the scroller
+    // `HoverCards` adds itself; the kit's classes give it the kit's look.
     let content = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .spacing(12)
+        .css_classes(["side-card-content"])
         .build();
     content.append(&about);
     content.append(choices);
     // A long line wraps instead of widening the card.
     let card = adw::Clamp::builder()
-        .css_classes(["option-card"])
         .child(&content)
         .maximum_size(CARD_WIDTH)
         .tightening_threshold(CARD_WIDTH)
@@ -759,44 +761,6 @@ fn row(icon: &str, title: &str, description: &str, choices: &impl IsA<gtk::Widge
         reason,
         card,
     }
-}
-
-/// A choice in a card: its name, with a line on what it does.
-fn tile(name: &str, detail: &str) -> gtk::CheckButton {
-    let text = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(2)
-        .hexpand(true)
-        .valign(gtk::Align::Center)
-        .build();
-    text.append(
-        &gtk::Label::builder()
-            .label(name)
-            .xalign(0.0)
-            .wrap(true)
-            .css_classes(["option-name"])
-            .build(),
-    );
-    if !detail.is_empty() {
-        text.append(
-            &gtk::Label::builder()
-                .label(detail)
-                .xalign(0.0)
-                .wrap(true)
-                .css_classes(["option-detail"])
-                .build(),
-        );
-    }
-    let tile = gtk::CheckButton::builder()
-        .child(&text)
-        .css_classes(["option"])
-        .build();
-    // Named by its name alone: GTK would run both labels together.
-    tile.update_property(&[gtk::accessible::Property::Label(name)]);
-    if !detail.is_empty() {
-        tile.update_property(&[gtk::accessible::Property::Description(detail)]);
-    }
-    tile
 }
 
 fn caption(text: &str) -> gtk::Label {
