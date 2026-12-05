@@ -130,7 +130,11 @@ async fn mirror(
     status: &SinkStatus,
     cancel: &mut tokio::sync::watch::Receiver<bool>,
 ) -> Result<()> {
-    let mut cfg = mirror_config(video, size).await?;
+    let audio = media.map_or_else(
+        pipeline::AudioSource::detect,
+        nd_core::capture::MediaPlayback::audio_source,
+    );
+    let mut cfg = mirror_config(video, audio, size).await?;
     if *cancel.borrow() {
         return Ok(());
     }
@@ -258,7 +262,11 @@ async fn negotiate_mode(
 
 /// The mode to offer before the receiver has spoken, with an encoder proven
 /// to start at it.
-async fn mirror_config(video: &pipeline::VideoSource, size: (u32, u32)) -> Result<StreamConfig> {
+async fn mirror_config(
+    video: &pipeline::VideoSource,
+    audio: pipeline::AudioSource,
+    size: (u32, u32),
+) -> Result<StreamConfig> {
     let (width, height) = StreamConfig::fit_within(
         size,
         StreamConfig::preferred_or(pipeline::CHROMECAST_MAX_RESOLUTION),
@@ -283,11 +291,7 @@ async fn mirror_config(video: &pipeline::VideoSource, size: (u32, u32)) -> Resul
         profile: pipeline::H264Profile::High,
         // A file's sound comes from its own decoder; the computer's would be
         // silent, or another application.
-        audio: if video.is_media() {
-            pipeline::AudioSource::MediaFile
-        } else {
-            pipeline::AudioSource::detect()
-        },
+        audio,
         ..Default::default()
     };
     // Chosen before the receiver has spoken, because the pipeline has to exist

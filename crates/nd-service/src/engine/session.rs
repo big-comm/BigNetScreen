@@ -253,6 +253,7 @@ mod tests {
             content_type: "image/png",
             native: true,
             size: 0,
+            tracks: nd_core::media::TrackChoice::default(),
         };
         engine.media_session = Some(
             MediaSession::start(

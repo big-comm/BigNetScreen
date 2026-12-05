@@ -162,6 +162,7 @@ impl<'a> DecodedQueue<'a> {
                 title: file.title(),
                 control: Some(control.clone()),
                 start: self.start,
+                tracks: file.tracks(),
             },
             frame,
         );

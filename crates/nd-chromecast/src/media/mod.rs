@@ -135,6 +135,13 @@ impl MediaItem {
             Self::Url { uri, .. } => MediaSource::Url(uri.clone()),
         }
     }
+
+    fn tracks(&self) -> nd_core::media::TrackChoice {
+        match self {
+            Self::File(file) => file.tracks.clone(),
+            Self::Url { .. } => nd_core::media::TrackChoice::default(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -582,6 +589,7 @@ mod tests {
             content_type: "video/mp4",
             native: true,
             size: 1,
+            tracks: nd_core::media::TrackChoice::default(),
         })
     }
 
@@ -662,8 +670,8 @@ mod tests {
         let item =
             MediaItem::url(server.url(0), "audio/wav".into(), "Test audio".into(), true).unwrap();
         tokio::task::spawn_blocking(move || {
-            let source = VideoSource::Media { source: item.source(), kind: item.kind(), title: item.title() };
-            let description = format!("{} ! fakesink sync=false {} ! audioconvert ! audio/x-raw,format=F32LE,channels=1,rate=48000 ! appsink name=samples sync=false max-buffers=1 drop=true", source.description(), AudioSource::MediaFile.description());
+            let source = VideoSource::Media { source: item.source(), kind: item.kind(), title: item.title(), subtitle: None };
+            let description = format!("{} ! fakesink sync=false {} ! audioconvert ! audio/x-raw,format=F32LE,channels=1,rate=48000 ! appsink name=samples sync=false max-buffers=1 drop=true", source.description(), AudioSource::MediaFile { track: Some(0) }.description());
             let (pipeline, _) = pipeline::build_pipeline(&description, 0).unwrap();
             let _guard = PipelineGuard::new(pipeline.clone());
             let control = FilePlaybackControl::default();

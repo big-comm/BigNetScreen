@@ -53,8 +53,9 @@ pub use scale::{
     pin_video_size,
 };
 pub use source::{
-    AudioSource, CAPTURE_SOURCE_NAME, FILE_AUDIO_QUEUE_NAME, FILE_DECODER_NAME, FILE_VOLUME_NAME,
-    Monitor, SQUARE_PIXELS, VideoSource,
+    AudioSource, CAPTURE_SOURCE_NAME, FILE_AUDIO_QUEUE_NAME, FILE_DECODER_NAME,
+    FILE_SUBTITLE_PARSER_NAME, FILE_SUBTITLES_NAME, FILE_VOLUME_NAME, Monitor, SQUARE_PIXELS,
+    VideoSource,
 };
 pub use stream_config::{
     AUDIO_QUEUE_BUFFERS, AUDIO_QUEUE_MS, MIRROR_AUDIO_QUEUE_BUFFERS, MIRROR_AUDIO_QUEUE_MS,
@@ -429,12 +430,13 @@ mod tests {
             source: crate::media::MediaSource::File(path.clone()),
             kind: crate::media::MediaKind::Music,
             title: "Regression".into(),
+            subtitle: None,
         };
         // Exercise the finite decoder, silence mixer and synthetic picture without network or encoders.
         let description = format!(
             "{} ! video/x-raw,width=320,height=240 ! fakesink sync=true {} ! audioconvert ! fakesink sync=true",
             source.description(),
-            AudioSource::MediaFile.description()
+            AudioSource::MediaFile { track: Some(0) }.description()
         );
         let (pipeline, mut events) = build_pipeline(&description, 0).unwrap();
         let guard = PipelineGuard::new(pipeline.clone());
@@ -471,11 +473,12 @@ mod tests {
                 source: crate::media::MediaSource::File(path.clone()),
                 kind: crate::media::MediaKind::Video,
                 title: "Test".into(),
+                subtitle: None,
             };
             let description = format!(
                 "{} ! fakesink name=video-check sync=true {} ! audioconvert ! fakesink sync=true",
                 video.description(),
-                AudioSource::MediaFile.description()
+                AudioSource::MediaFile { track: Some(0) }.description()
             );
             let (pipeline, mut events) = build_pipeline(&description, 0).unwrap();
             let guard = PipelineGuard::new(pipeline.clone());

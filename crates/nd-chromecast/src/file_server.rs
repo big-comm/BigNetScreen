@@ -47,6 +47,8 @@ pub struct MediaFile {
     /// Whether a Chromecast can fetch this file as it is; otherwise it is
     /// decoded here and streamed. See [`Self::check_streams`].
     pub native: bool,
+    /// The tracks to send, as chosen in the player that sent the file.
+    pub tracks: nd_core::media::TrackChoice,
 }
 
 impl MediaFile {
@@ -98,12 +100,14 @@ impl MediaFile {
             content_type,
             size: metadata.len(),
             native,
+            tracks: nd_core::media::TrackChoice::default(),
         })
     }
 
-    /// Whether a Chromecast can fetch this file as it is.
+    /// Whether a Chromecast can fetch this file as it is: it plays a file's
+    /// first audio track and no subtitle, so any other choice is decoded here.
     pub fn plays_natively(&self) -> bool {
-        self.native
+        self.native && self.tracks.is_default()
     }
 
     /// The name to show on the receiver.
@@ -657,6 +661,21 @@ mod tests {
         assert!(!decoded.plays_natively());
         assert!(inspect_fixture(Path::new("/tmp/notes.txt")).is_err());
         assert!(inspect_fixture(Path::new("/tmp/notes")).is_err());
+    }
+
+    /// A Chromecast plays a file's first audio track and no subtitle.
+    #[test]
+    fn chosen_tracks_are_decoded_here() {
+        let mut film = inspect_fixture(Path::new("/tmp/film.mp4")).unwrap();
+        film.tracks.audio = Some(1);
+        assert!(!film.plays_natively());
+        film.tracks = nd_core::media::TrackChoice {
+            subtitle: Some(nd_core::media::Subtitle::Track(0)),
+            ..Default::default()
+        };
+        assert!(!film.plays_natively());
+        film.tracks = nd_core::media::TrackChoice::default();
+        assert!(film.plays_natively());
     }
 
     #[test]

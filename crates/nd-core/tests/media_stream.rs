@@ -24,13 +24,14 @@ fn first_pmt_announces_the_picture() {
     let cfg = StreamConfig {
         width: 320,
         height: 240,
-        audio: AudioSource::MediaFile,
+        audio: AudioSource::MediaFile { track: Some(0) },
         ..Default::default()
     };
     let source = VideoSource::Media {
         source: nd_core::media::MediaSource::File(path.clone()),
         kind: nd_core::media::MediaKind::Video,
         title: "first table".into(),
+        subtitle: None,
     };
     let description =
         pipeline::ts_http_pipeline_description(&cfg, &source, VideoTarget::Exact((320, 240)), None);
@@ -85,11 +86,12 @@ fn position_tracks_playback() {
         source: MediaSource::File(path.clone()),
         kind: MediaKind::Video,
         title: "position".into(),
+        subtitle: None,
     };
     let description = format!(
         "{} ! fakesink sync=false {} ! fakesink sync=false",
         video.description(),
-        AudioSource::MediaFile.description()
+        AudioSource::MediaFile { track: Some(0) }.description()
     );
     let (built, _events) = pipeline::build_pipeline(&description, 0).unwrap();
     let guard = PipelineGuard::new(built);
@@ -132,6 +134,206 @@ fn original_size_comes_from_file() {
     assert_eq!(frame, Some((640, 360)));
     // Unreadable: no guess.
     assert_eq!(tv_frame(&MediaSource::File(path), 0), None);
+}
+
+/// The tracks a player chose are the ones sent: an audio track by its place
+/// or none, a subtitle track by its place, or a subtitle file, which a start
+/// past the beginning moves with the picture.
+#[test]
+fn chosen_tracks_are_sent() {
+    use nd_core::media::{Subtitle, TrackChoice};
+    pipeline::init().unwrap();
+    let temp =
+        |name: &str| std::env::temp_dir().join(format!("nd-tracks-{}-{name}", std::process::id()));
+    let (first, second, beside, film) = (
+        temp("a.srt"),
+        temp("b.srt"),
+        temp("c.srt"),
+        temp("film.mkv"),
+    );
+    std::fs::write(&first, "1\n00:00:00,000 --> 00:00:20,000\nFIRST\n").unwrap();
+    std::fs::write(&second, "1\n00:00:00,000 --> 00:00:20,000\nSECOND\n").unwrap();
+    std::fs::write(
+        &beside,
+        "1\n00:00:00,000 --> 00:00:04,000\nEARLY\n\n2\n00:00:04,000 --> 00:00:20,000\nLATE\n",
+    )
+    .unwrap();
+    write_fixture(&format!(
+        "matroskamux name=mux ! filesink location=\"{}\" \
+         videotestsrc num-buffers=300 ! video/x-raw,width=160,height=90,framerate=30/1 \
+         ! vp8enc deadline=1 ! mux. \
+         audiotestsrc num-buffers=469 freq=440 ! audio/x-raw,rate=48000,channels=1 ! vorbisenc ! mux. \
+         audiotestsrc num-buffers=469 freq=880 ! audio/x-raw,rate=48000,channels=1 ! vorbisenc ! mux. \
+         filesrc location=\"{}\" ! subparse ! mux. \
+         filesrc location=\"{}\" ! subparse ! mux.",
+        film.display(),
+        first.display(),
+        second.display()
+    ));
+
+    let first_track = TrackChoice {
+        audio: Some(0),
+        subtitle: Some(Subtitle::Track(1)),
+    };
+    assert_eq!(
+        play_tracks(&film, first_track, 0.0),
+        (Some(440), "SECOND".into())
+    );
+    let second_track = TrackChoice {
+        audio: Some(1),
+        subtitle: Some(Subtitle::Track(0)),
+    };
+    assert_eq!(
+        play_tracks(&film, second_track, 0.0),
+        (Some(880), "FIRST".into())
+    );
+    let silent_with_file = TrackChoice {
+        audio: None,
+        subtitle: Some(Subtitle::File(beside.clone())),
+    };
+    assert_eq!(
+        play_tracks(&film, silent_with_file, 6.0),
+        (None, "LATE".into())
+    );
+    for path in [first, second, beside, film] {
+        std::fs::remove_file(path).unwrap();
+    }
+}
+
+/// Plays `film` with `tracks` from `seconds` for half a second: the pitch of
+/// the sound sent in hertz, `None` for silence, and the subtitle shown.
+fn play_tracks(
+    film: &std::path::Path,
+    tracks: nd_core::media::TrackChoice,
+    seconds: f64,
+) -> (Option<u32>, String) {
+    use nd_core::media::{FilePlaybackControl, MediaKind, MediaSource, PlaybackStart};
+    let video = VideoSource::Media {
+        source: MediaSource::File(film.to_path_buf()),
+        kind: MediaKind::Video,
+        title: "tracks".into(),
+        subtitle: tracks.subtitle.clone(),
+    };
+    let description = format!(
+        "{} ! fakesink sync=false {} ! audioconvert \
+         ! audio/x-raw,format=S16LE,channels=1,rate=48000 ! appsink name=sound sync=false",
+        video.description(),
+        AudioSource::MediaFile {
+            track: tracks.audio
+        }
+        .description()
+    );
+    let (built, _events) =
+        pipeline::build_pipeline(&description, 0).expect("the track pipeline must build");
+    let guard = PipelineGuard::new(built);
+    let (texts, drawn) = std::sync::mpsc::channel();
+    let segment = std::sync::Mutex::new(gst::FormattedSegment::<gst::ClockTime>::new());
+    guard
+        .pipeline()
+        .by_name(pipeline::FILE_SUBTITLES_NAME)
+        .expect("a chosen subtitle has its overlay")
+        .static_pad("subtitle_sink")
+        .expect("the overlay takes subtitles")
+        .add_probe(
+            gst::PadProbeType::BUFFER | gst::PadProbeType::EVENT_DOWNSTREAM,
+            move |_, info| {
+                if let Some(gst::EventView::Segment(event)) = info.event().map(|e| e.view())
+                    && let Ok(time) = event.segment().clone().downcast::<gst::ClockTime>()
+                {
+                    *segment.lock().expect("the segment lock is never poisoned") = time;
+                }
+                if let Some(buffer) = info.buffer()
+                    && let (Some(pts), Some(duration)) = (buffer.pts(), buffer.duration())
+                {
+                    let segment = segment.lock().expect("the segment lock is never poisoned");
+                    // When on the picture's clock the line shows: a line
+                    // that began before the start shows from the start.
+                    let from = segment.to_running_time(pts.max(segment.start().unwrap_or(pts)));
+                    let until = segment.to_running_time(pts + duration);
+                    let map = buffer
+                        .map_readable()
+                        .expect("a subtitle buffer is readable");
+                    let text = String::from_utf8_lossy(&map).trim().to_string();
+                    let _ = texts.send((text, from, until));
+                }
+                gst::PadProbeReturn::Ok
+            },
+        );
+    let control = FilePlaybackControl::default();
+    control.attach(guard.pipeline());
+    control
+        .prepare(PlaybackStart {
+            seconds,
+            paused: false,
+            volume: 1.0,
+            muted: false,
+            height: 0,
+        })
+        .expect("the start must be accepted");
+    guard
+        .pipeline()
+        .set_state(gst::State::Playing)
+        .expect("the track pipeline must play");
+    let sound = guard
+        .pipeline()
+        .by_name("sound")
+        .expect("the description names its sink");
+    let mut samples = Vec::new();
+    while samples.len() < 48_000 / 2 {
+        let sample = sound
+            .emit_by_name::<Option<gst::Sample>>(
+                "try-pull-sample",
+                &[&gst::ClockTime::from_seconds(5)],
+            )
+            .expect("the sound branch must produce data");
+        let map = sample
+            .buffer()
+            .and_then(|buffer| buffer.map_readable().ok())
+            .expect("a sound sample is readable");
+        samples.extend(
+            map.as_slice()
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|bytes| i16::from_le_bytes(*bytes)),
+        );
+    }
+    // The line on the picture a quarter second in. The start's preroll may
+    // have passed a line the seek then dropped, so the last one wins.
+    let moment = gst::ClockTime::from_mseconds(250);
+    let text = drawn
+        .try_iter()
+        .filter(|(_, from, until)| {
+            from.is_some_and(|from| from <= moment) && until.is_some_and(|until| moment < until)
+        })
+        .map(|(text, _, _)| text)
+        .last()
+        .expect("a subtitle must be on the picture");
+    drop(guard);
+    // The mixer fills the moments the file is late with silence, so the
+    // tone is told by its strength at each pitch rather than by counting.
+    let (low, high) = (strength(&samples, 440.0), strength(&samples, 880.0));
+    let pitch = if samples.iter().all(|sample| sample.unsigned_abs() < 1000) {
+        None
+    } else if low > 10.0 * high {
+        Some(440)
+    } else if high > 10.0 * low {
+        Some(880)
+    } else {
+        panic!("neither tone stands out: 440 Hz at {low}, 880 Hz at {high}");
+    };
+    (pitch, text)
+}
+
+/// The strength of `hertz` in 48 kHz `samples` (the Goertzel algorithm).
+fn strength(samples: &[i16], hertz: f64) -> f64 {
+    let coefficient = 2.0 * (2.0 * std::f64::consts::PI * hertz / 48_000.0).cos();
+    let (mut previous, mut before) = (0.0, 0.0);
+    for sample in samples {
+        let current = f64::from(*sample) + coefficient * previous - before;
+        (before, previous) = (previous, current);
+    }
+    previous * previous + before * before - coefficient * previous * before
 }
 
 /// Writes a test media file with a `gst-launch` description, until it ends.

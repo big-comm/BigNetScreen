@@ -14,7 +14,7 @@ use futures::StreamExt;
 use nd_capture::Requester;
 use nd_chromecast::file_server::MediaFile;
 use nd_chromecast::media::MediaItem;
-use nd_core::media::{MediaCommand, PlaybackStart};
+use nd_core::media::{MediaCommand, PlaybackStart, Subtitle, TrackChoice};
 
 use crate::engine::{self, Command};
 use crate::wire::{Issue, Media, PlayerSession, Receiver, Session, Status};
@@ -45,6 +45,74 @@ async fn inspect_media(paths: Vec<String>) -> zbus::fdo::Result<Vec<MediaFile>> 
     .await
     .map_err(|err| zbus::fdo::Error::Failed(err.to_string()))??;
     Ok(files)
+}
+
+/// The largest subtitle file read; a film's subtitles are a few hundred
+/// kilobytes.
+const MAX_SUBTITLE_BYTES: u64 = 16 * 1024 * 1024;
+
+/// The subtitle formats `subparse` reads, by extension.
+const SUBTITLE_EXTENSIONS: [&str; 7] = ["srt", "sub", "smi", "sami", "ssa", "ass", "vtt"];
+
+/// Reads the player's track choice: the audio track's place or -1 for none,
+/// the subtitle track's place or -1 for none, and a subtitle file, which
+/// wins over a subtitle track when not empty.
+async fn track_choice(
+    (audio, subtitle, subtitle_file): (i32, i32, String),
+) -> zbus::fdo::Result<TrackChoice> {
+    let place = |place: i32| {
+        u32::try_from(place)
+            .ok()
+            .filter(|place| *place <= nd_core::media::MAX_TRACK_PLACE)
+            .ok_or_else(|| {
+                zbus::fdo::Error::InvalidArgs(format!(
+                    "track place {place} is not between -1 and {}",
+                    nd_core::media::MAX_TRACK_PLACE
+                ))
+            })
+    };
+    let audio = if audio == -1 {
+        None
+    } else {
+        Some(place(audio)?)
+    };
+    let subtitle = if !subtitle_file.is_empty() {
+        Some(Subtitle::File(subtitle_path(subtitle_file).await?))
+    } else if subtitle == -1 {
+        None
+    } else {
+        Some(Subtitle::Track(place(subtitle)?))
+    };
+    Ok(TrackChoice { audio, subtitle })
+}
+
+/// A subtitle file a caller named: an absolute path to a regular file of a
+/// format `subparse` reads, within [`MAX_SUBTITLE_BYTES`].
+async fn subtitle_path(path: String) -> zbus::fdo::Result<std::path::PathBuf> {
+    let path = std::path::PathBuf::from(path);
+    let invalid = |why: &str| zbus::fdo::Error::InvalidArgs(format!("{}: {why}", path.display()));
+    if !path.is_absolute() {
+        return Err(invalid("not an absolute path"));
+    }
+    let extension = path
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .map(str::to_ascii_lowercase);
+    if !extension.is_some_and(|extension| SUBTITLE_EXTENSIONS.contains(&extension.as_str())) {
+        return Err(invalid("not a subtitle file"));
+    }
+    let checked = path.clone();
+    let metadata = tokio::task::spawn_blocking(move || std::fs::metadata(checked))
+        .await
+        .map_err(|err| zbus::fdo::Error::Failed(err.to_string()))?
+        .map_err(|err| invalid(&err.to_string()))?;
+    if !metadata.is_file() {
+        return Err(invalid("not a regular file"));
+    }
+    if metadata.len() > MAX_SUBTITLE_BYTES {
+        return Err(invalid("too large for a subtitle file"));
+    }
+    Ok(path)
 }
 
 /// Only the window may name a screen: any other caller captures through the
@@ -251,19 +319,23 @@ impl Service {
     }
 
     /// Starts only while idle and returns a session id unique across restarts.
+    /// `tracks` are those of the first file, the one the player shows; see
+    /// [`track_choice`].
     async fn start_player(
         &self,
         target: &str,
         paths: Vec<String>,
         start: (f64, bool, f64, bool, u32),
+        tracks: (i32, i32, String),
         #[zbus(header)] header: zbus::message::Header<'_>,
         #[zbus(connection)] connection: &zbus::Connection,
     ) -> zbus::fdo::Result<String> {
-        let files = inspect_media(paths)
-            .await?
-            .into_iter()
-            .map(MediaItem::File)
-            .collect();
+        let tracks = track_choice(tracks).await?;
+        let mut files = inspect_media(paths).await?;
+        if let Some(first) = files.first_mut() {
+            first.tracks = tracks;
+        }
+        let files = files.into_iter().map(MediaItem::File).collect();
         self.start_items(target, files, start, header, connection)
             .await
     }
@@ -325,9 +397,10 @@ impl Service {
     }
 
     #[zbus(property)]
-    /// 2: the start tuple carries the frame height as a fifth field.
+    /// 3: `StartPlayer` takes the tracks to send as a fourth argument. 2: the
+    /// start tuple carries the frame height as a fifth field.
     async fn player_api(&self) -> u32 {
-        2
+        3
     }
 
     #[zbus(property)]
@@ -405,6 +478,7 @@ pub trait Service {
         target: &str,
         paths: &[String],
         start: (f64, bool, f64, bool, u32),
+        tracks: (i32, i32, &str),
     ) -> zbus::Result<String>;
     fn start_player_url(
         &self,
@@ -743,6 +817,7 @@ mod tests {
     fn answer_player_calls(
         mut incoming: mpsc::Receiver<Command>,
         expected_sender: String,
+        expected_subtitle: std::path::PathBuf,
     ) -> tokio::task::JoinHandle<()> {
         tokio::spawn(async move {
             match incoming.recv().await.unwrap() {
@@ -755,7 +830,16 @@ mod tests {
                 } => {
                     assert_eq!(sender, expected_sender);
                     assert_eq!(target, "living-room");
-                    assert_eq!(files.len(), 1);
+                    let [MediaItem::File(file)] = &files[..] else {
+                        panic!("expected one file, got {files:?}");
+                    };
+                    assert_eq!(
+                        file.tracks,
+                        TrackChoice {
+                            audio: Some(1),
+                            subtitle: Some(Subtitle::File(expected_subtitle)),
+                        }
+                    );
                     assert_eq!(
                         start,
                         nd_core::media::PlaybackStart {
@@ -870,6 +954,9 @@ mod tests {
         assert_eq!(std::env::var("BNS_TEST_PRIVATE_BUS").as_deref(), Ok("1"));
         let path = std::env::temp_dir().join(format!("bns-player-api-{}.mp3", std::process::id()));
         std::fs::write(&path, []).unwrap();
+        let subtitle =
+            std::env::temp_dir().join(format!("bns-player-api-{}.srt", std::process::id()));
+        std::fs::write(&subtitle, "1\n00:00:00,000 --> 00:00:01,000\nHello\n").unwrap();
         let (commands, incoming) = mpsc::channel(32);
         let (_snapshots, receiver) = watch::channel(engine::Snapshot::initial(Settings::default()));
         let service = serve(engine::Handle {
@@ -881,15 +968,33 @@ mod tests {
         let client = zbus::Connection::session().await.unwrap();
         let proxy = ServiceProxy::new(&client).await.unwrap();
         let expected_sender = client.unique_name().unwrap().to_string();
-        let engine = answer_player_calls(incoming, expected_sender);
+        let engine = answer_player_calls(incoming, expected_sender, subtitle.clone());
         tokio::time::timeout(Duration::from_secs(5), async {
-            assert_eq!(proxy.player_api().await.unwrap(), 2);
+            assert_eq!(proxy.player_api().await.unwrap(), 3);
             assert!(proxy.player_session().await.unwrap().id.is_empty());
+            let file = [path.display().to_string()];
+            let start = (1.0, true, 0.25, true, 720);
+            // Refused before the engine hears of them.
+            for tracks in [
+                (64, -1, ""),
+                (0, -2, ""),
+                (0, -1, "relative.srt"),
+                (0, -1, "/"),
+            ] {
+                assert!(
+                    proxy
+                        .start_player("living-room", &file, start, tracks)
+                        .await
+                        .is_err(),
+                    "{tracks:?}"
+                );
+            }
             let id = proxy
                 .start_player(
                     "living-room",
-                    &[path.display().to_string()],
-                    (1.0, true, 0.25, true, 720),
+                    &file,
+                    start,
+                    (1, 0, &subtitle.display().to_string()),
                 )
                 .await
                 .unwrap();
@@ -921,5 +1026,6 @@ mod tests {
         .unwrap();
         drop(service);
         std::fs::remove_file(path).unwrap();
+        std::fs::remove_file(subtitle).unwrap();
     }
 }

@@ -89,6 +89,49 @@ impl PlaybackStart {
     }
 }
 
+/// The tracks of a file a decoder sends, as the person chose them in a player.
+///
+/// A place counts the file's tracks of that kind in the order its container
+/// lists them, which is the order a player's track menu shows them in.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TrackChoice {
+    /// The audio track's place, or `None` to send no sound.
+    pub audio: Option<u32>,
+    /// The subtitle drawn into the picture.
+    pub subtitle: Option<Subtitle>,
+}
+
+impl Default for TrackChoice {
+    /// The first audio track and no subtitle: what a receiver fetching the
+    /// file itself plays.
+    fn default() -> Self {
+        Self {
+            audio: Some(0),
+            subtitle: None,
+        }
+    }
+}
+
+impl TrackChoice {
+    /// Whether a receiver that fetches the file itself plays these tracks.
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+/// The highest track place a [`TrackChoice`] may name: each place before the
+/// chosen one costs the pipeline a branch.
+pub const MAX_TRACK_PLACE: u32 = 63;
+
+/// A subtitle drawn into the picture.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Subtitle {
+    /// The place among the file's subtitle tracks.
+    Track(u32),
+    /// A subtitle file beside the video, such as an `.srt`.
+    File(std::path::PathBuf),
+}
+
 /// The largest frame a television is sent: 4K UHD.
 const TV_FRAME_MAX: (u32, u32) = (3840, 2160);
 
@@ -420,7 +463,15 @@ fn seek(
         .map_err(|err| crate::NdError::Gst(err.to_string()))?;
     decoder
         .seek_simple(gst::SeekFlags::FLUSH | precision, position)
-        .map_err(|err| crate::NdError::Gst(err.to_string()))
+        .map_err(|err| crate::NdError::Gst(err.to_string()))?;
+    // A subtitle file is read apart from the decoder: left where it was, its
+    // lines would show at their old time against the moved picture.
+    if let Some(subtitles) = pipeline.by_name(crate::pipeline::FILE_SUBTITLE_PARSER_NAME) {
+        subtitles
+            .seek_simple(gst::SeekFlags::FLUSH | precision, position)
+            .map_err(|err| crate::NdError::Gst(err.to_string()))?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -644,7 +695,7 @@ mod tests {
         gst::init().unwrap();
         let description = format!(
             "audiotestsrc is-live=true samplesperbuffer=480 ! audio/x-raw,rate=48000 ! identity name=filedec {} ! audio/x-raw,format=F32LE ! appsink name=measure sync=false max-buffers=1 drop=true",
-            AudioSource::MediaFile.description()
+            AudioSource::MediaFile { track: Some(0) }.description()
         );
         let pipeline = gst::parse::launch(&description)
             .unwrap()
@@ -722,13 +773,14 @@ mod tests {
             source: crate::media::MediaSource::File(path.clone()),
             kind: MediaKind::Video,
             title: "test".into(),
+            subtitle: None,
         };
         let cfg = StreamConfig {
             width: 320,
             height: 240,
             fps: 30,
             encoder: H264Encoder::X264,
-            audio: AudioSource::MediaFile,
+            audio: AudioSource::MediaFile { track: Some(0) },
             ..Default::default()
         };
         let sender = wfd_sender_into(&receiver, &source, &cfg);
@@ -785,11 +837,12 @@ mod tests {
             source: crate::media::MediaSource::File(path.clone()),
             kind: MediaKind::Video,
             title: "test".into(),
+            subtitle: None,
         };
         let description = format!(
             "{} ! fakesink name=video sync=true signal-handoffs=true {} ! fakesink name=audio sync=true signal-handoffs=true",
             video.description(),
-            AudioSource::MediaFile.description()
+            AudioSource::MediaFile { track: Some(0) }.description()
         );
         let (pipeline, _) = pipeline::build_pipeline(&description, 0).unwrap();
         let guard = PipelineGuard::new(pipeline.clone());
