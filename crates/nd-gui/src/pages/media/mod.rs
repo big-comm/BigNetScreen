@@ -647,6 +647,7 @@ mod tests {
             native: true,
             size: 1024,
             tracks: nd_core::media::TrackChoice::default(),
+            text_subtitle: false,
         };
         let first = file("/tmp/Video & friends.mp4");
         let second = file("/tmp/Another video.mp4");

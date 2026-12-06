@@ -54,6 +54,9 @@ impl CastChannel {
     /// - metadata. Without it the receiver shows a bare URL (the token and
     ///   an index). `metadataType` 0 is the
     ///   generic one, understood by every receiver.
+    ///
+    /// `subtitles` names the text track sent beside the file, shown at once:
+    /// where the receiver fetches it and how it looks.
     pub async fn load_item(
         &self,
         app: &LaunchedApp,
@@ -61,29 +64,36 @@ impl CastChannel {
         file: &crate::media::MediaItem,
         sender_name: &str,
         start: Option<nd_core::media::PlaybackStart>,
+        subtitles: Option<&TextTrack<'_>>,
     ) -> Result<Value> {
-        let response = self
-            .request(
-                NS_MEDIA,
-                &app.transport_id,
-                json!({
-                    "type": "LOAD",
-                    "sessionId": app.session_id,
-                    "autoplay": start.is_none(),
-                    "currentTime": start.map(|s| s.seconds).unwrap_or(0.0),
-                    "media": {
-                        "contentId": url,
-                        "contentType": file.content_type(),
-                        "streamType": "BUFFERED",
-                        "metadata": {
-                            "metadataType": 0,
-                            "title": file.title(),
-                            "subtitle": sender_name,
-                        },
-                    },
-                }),
-            )
-            .await?;
+        let mut load = json!({
+            "type": "LOAD",
+            "sessionId": app.session_id,
+            "autoplay": start.is_none(),
+            "currentTime": start.map(|s| s.seconds).unwrap_or(0.0),
+            "media": {
+                "contentId": url,
+                "contentType": file.content_type(),
+                "streamType": "BUFFERED",
+                "metadata": {
+                    "metadataType": 0,
+                    "title": file.title(),
+                    "subtitle": sender_name,
+                },
+            },
+        });
+        if let Some(track) = subtitles {
+            load["media"]["tracks"] = json!([{
+                "trackId": SUBTITLE_TRACK_ID,
+                "type": "TEXT",
+                "subtype": "SUBTITLES",
+                "trackContentId": track.url,
+                "trackContentType": "text/vtt",
+            }]);
+            load["media"]["textTrackStyle"] = text_track_style(track.style);
+            load["activeTrackIds"] = json!([SUBTITLE_TRACK_ID]);
+        }
+        let response = self.request(NS_MEDIA, &app.transport_id, load).await?;
 
         // A refusal comes back as a message, not as a transport error: without
         // this check the queue would move on believing the item was playing.
@@ -163,5 +173,82 @@ impl CastChannel {
             }
         }
         Ok(response)
+    }
+}
+
+/// The id of the one text track an item is loaded with.
+const SUBTITLE_TRACK_ID: u32 = 1;
+
+/// A text track sent beside a file; see [`CastChannel::load_item`].
+pub struct TextTrack<'a> {
+    pub url: &'a str,
+    pub style: &'a nd_core::subtitles::SubtitleStyle,
+}
+
+/// The player's subtitle style in Cast's `TextTrackStyle`. The receiver
+/// takes no margin; a box is drawn as the text's background.
+fn text_track_style(style: &nd_core::subtitles::SubtitleStyle) -> Value {
+    use nd_core::subtitles::{Backdrop, NORMAL_SIZE};
+    let (edge, edge_color, background) = match style.backdrop {
+        Backdrop::Box => ("NONE", style.outline_color, style.shadow_color.css()),
+        Backdrop::Outline if style.outline_size > 0.0 => {
+            ("OUTLINE", style.outline_color, "#00000000".into())
+        }
+        Backdrop::Outline if style.shadow_offset > 0.0 => {
+            ("DROP_SHADOW", style.shadow_color, "#00000000".into())
+        }
+        Backdrop::Outline => ("NONE", style.outline_color, "#00000000".into()),
+    };
+    let mut track_style = json!({
+        "fontScale": f64::from(style.size) / f64::from(NORMAL_SIZE),
+        "fontGenericFamily": "SANS_SERIF",
+        "fontStyle": if style.bold { "BOLD" } else { "NORMAL" },
+        "foregroundColor": style.color.css(),
+        "edgeType": edge,
+        "edgeColor": edge_color.css(),
+        "backgroundColor": background,
+        "windowType": "NONE",
+    });
+    if !style.font.is_empty() {
+        track_style["fontFamily"] = json!(style.font);
+    }
+    track_style
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nd_core::subtitles::{Argb, Backdrop, SubtitleStyle};
+
+    /// Oracle: Cast's `TextTrackStyle` (edge types, `#RRGGBBAA` colors).
+    #[test]
+    fn style_reaches_the_receiver() {
+        let classic = text_track_style(&SubtitleStyle::default());
+        assert_eq!(classic["edgeType"], "OUTLINE");
+        assert_eq!(classic["edgeColor"], "#000000FF");
+        assert_eq!(classic["foregroundColor"], "#FFFFFFFF");
+        assert_eq!(classic["backgroundColor"], "#00000000");
+        assert_eq!(classic["fontScale"], 1.0);
+        assert!(classic.get("fontFamily").is_none());
+        let boxed = text_track_style(&SubtitleStyle {
+            backdrop: Backdrop::Box,
+            shadow_color: Argb(0xC000_0000),
+            size: 54,
+            bold: true,
+            font: "Cantarell".into(),
+            ..SubtitleStyle::default()
+        });
+        assert_eq!(boxed["edgeType"], "NONE");
+        assert_eq!(boxed["backgroundColor"], "#000000C0");
+        assert_eq!(boxed["fontScale"], 1.5);
+        assert_eq!(boxed["fontStyle"], "BOLD");
+        assert_eq!(boxed["fontFamily"], "Cantarell");
+        let shadow = text_track_style(&SubtitleStyle {
+            outline_size: 0.0,
+            shadow_offset: 2.0,
+            ..SubtitleStyle::default()
+        });
+        assert_eq!(shadow["edgeType"], "DROP_SHADOW");
+        assert_eq!(shadow["edgeColor"], "#00000080");
     }
 }

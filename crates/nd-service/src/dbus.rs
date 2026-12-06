@@ -371,6 +371,17 @@ impl Service {
         let tracks = track_choice(tracks, self::subtitle_style(&subtitle_style)?).await?;
         let mut files = inspect_media(paths).await?;
         if let Some(first) = files.first_mut() {
+            if let Some(Subtitle::Track(place)) = tracks.subtitle {
+                let source = nd_core::media::MediaSource::File(first.path.clone());
+                first.text_subtitle = tokio::task::spawn_blocking(move || {
+                    nd_core::media::subtitle_is_text(&source, place)
+                })
+                .await
+                .map_err(|err| zbus::fdo::Error::Failed(err.to_string()))?
+                .ok_or_else(|| {
+                    zbus::fdo::Error::InvalidArgs(format!("the file has no subtitle track {place}"))
+                })?;
+            }
             first.tracks = tracks;
         }
         let files = files.into_iter().map(MediaItem::File).collect();

@@ -206,6 +206,21 @@ pub fn cast_plays_streams(source: &MediaSource) -> Option<bool> {
     plays_streams(source, cast_plays_stream)
 }
 
+/// Whether the file's `place`-th subtitle track is text, which a receiver can
+/// be sent as text, rather than pictures (DVD, DVB, Blu-ray), which are
+/// drawn into the picture. `None` when the file could not be read or has no
+/// such track. Blocking.
+pub fn subtitle_is_text(source: &MediaSource, place: u32) -> Option<bool> {
+    use gstreamer_pbutils::prelude::DiscovererStreamInfoExt;
+    let discovered = discover(source)?;
+    let track = discovered
+        .subtitle_streams()
+        .into_iter()
+        .nth(usize::try_from(place).ok()?)?;
+    let caps = track.caps()?;
+    Some(caps.structure(0)?.name().starts_with("text/"))
+}
+
 /// A film's streams in the terms DLNA names its MP4 profiles by
 /// (`AVC_MP4_HP_HD_AAC`): the H.264 profile, whether the picture is HD, and
 /// the sound a receiver plays first.

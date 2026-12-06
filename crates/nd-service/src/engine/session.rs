@@ -124,7 +124,7 @@ impl Engine {
         // A Chromecast fetches its own formats directly; anything else is
         // decoded here and streamed, the way DLNA always is.
         let fetchable = files.iter().all(|item| match item {
-            MediaItem::File(file) => file.plays_natively(),
+            MediaItem::File(file) => file.cast_fetches(),
             MediaItem::Url { .. } => true,
         });
         if sink_info.kind == SinkKind::Chromecast && fetchable {
@@ -254,6 +254,7 @@ mod tests {
             native: true,
             size: 0,
             tracks: nd_core::media::TrackChoice::default(),
+            text_subtitle: false,
         };
         engine.media_session = Some(
             MediaSession::start(

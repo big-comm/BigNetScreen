@@ -17,6 +17,8 @@
 mod device_auth;
 mod media_receiver;
 mod wire;
+
+pub use media_receiver::TextTrack;
 mod writer;
 
 use std::collections::HashMap;

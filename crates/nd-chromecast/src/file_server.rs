@@ -49,6 +49,9 @@ pub struct MediaFile {
     pub native: bool,
     /// The tracks to send, as chosen in the player that sent the file.
     pub tracks: nd_core::media::TrackChoice,
+    /// Whether a chosen subtitle track is text, which a Chromecast draws
+    /// itself; see [`Self::cast_fetches`].
+    pub text_subtitle: bool,
 }
 
 impl MediaFile {
@@ -101,13 +104,25 @@ impl MediaFile {
             size: metadata.len(),
             native,
             tracks: nd_core::media::TrackChoice::default(),
+            text_subtitle: false,
         })
     }
 
-    /// Whether a Chromecast can fetch this file as it is: it plays a file's
+    /// Whether a receiver can fetch this file as it is: it plays a file's
     /// first audio track and no subtitle, so any other choice is decoded here.
     pub fn plays_natively(&self) -> bool {
         self.native && self.tracks.is_default()
+    }
+
+    /// Whether a Chromecast can fetch this file as it is: the first audio
+    /// track, and a subtitle only as text, which it is sent beside the file
+    /// and draws itself.
+    pub fn cast_fetches(&self) -> bool {
+        let subtitle_as_text = match &self.tracks.subtitle {
+            None | Some(nd_core::media::Subtitle::File(_)) => true,
+            Some(nd_core::media::Subtitle::Track(_)) => self.text_subtitle,
+        };
+        self.native && self.tracks.audio == Some(0) && subtitle_as_text
     }
 
     /// The name to show on the receiver.
@@ -171,8 +186,16 @@ fn unplayable(extension: &str) -> String {
 pub struct FileServer {
     token: String,
     address: SocketAddr,
+    /// The first file's subtitles in WebVTT, once they are read; see
+    /// [`Self::publish_subtitles`].
+    subtitles: Subtitles,
     task: tokio::task::JoinHandle<()>,
 }
+
+type Subtitles = Arc<std::sync::Mutex<Option<Arc<str>>>>;
+
+/// The path, after the token, of the first file's subtitles.
+const SUBTITLES_PATH: &str = "subtitles.vtt";
 
 impl Drop for FileServer {
     fn drop(&mut self) {
@@ -198,9 +221,11 @@ impl FileServer {
         let token = nd_core::secret::random_token()?;
         tracing::info!(%address, count = files.len(), "serving media files");
         let files = Arc::new(files);
+        let subtitles = Subtitles::default();
 
         let task = tokio::spawn({
             let token = token.clone();
+            let subtitles = subtitles.clone();
             async move {
                 let mut clients = tokio::task::JoinSet::new();
                 let mut refused_any = false;
@@ -228,10 +253,11 @@ impl FileServer {
                     }
                     let files = files.clone();
                     let token = token.clone();
+                    let subtitles = subtitles.clone();
                     clients.spawn(async move {
                         match tokio::time::timeout(
                             Duration::from_secs(3600),
-                            serve_one(stream, &files, &token),
+                            serve_one(stream, &files, &token, &subtitles),
                         )
                         .await
                         {
@@ -247,6 +273,7 @@ impl FileServer {
         Ok(Self {
             token,
             address,
+            subtitles,
             task,
         })
     }
@@ -255,16 +282,42 @@ impl FileServer {
     pub fn url(&self, index: usize) -> String {
         format!("http://{}/{}/{index}", self.address, self.token,)
     }
+
+    /// The URL of the first file's subtitles, answered once they are
+    /// published.
+    pub fn subtitles_url(&self) -> String {
+        format!("http://{}/{}/{SUBTITLES_PATH}", self.address, self.token)
+    }
+
+    /// Serves `webvtt` as the first file's subtitles from now on.
+    pub fn publish_subtitles(&self, webvtt: Arc<str>) {
+        *self
+            .subtitles
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(webvtt);
+    }
 }
 
 const NOT_FOUND: &[u8] =
     b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
 
 /// Reads one request and answers it.
-async fn serve_one(mut stream: TcpStream, files: &[MediaFile], token: &str) -> Result<()> {
+async fn serve_one(
+    mut stream: TcpStream,
+    files: &[MediaFile],
+    token: &str,
+    subtitles: &Subtitles,
+) -> Result<()> {
     let request = read_request(&mut stream).await?;
     let (method, target) =
         request_line(&request).ok_or_else(|| NdError::Protocol("malformed HTTP request".into()))?;
+    if is_subtitles(target, token) {
+        let webvtt = subtitles
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        return serve_subtitles(&mut stream, method, webvtt.as_deref()).await;
+    }
 
     // A wrong token and an unknown index both get 404, so a protected file
     // cannot be told from a missing one.
@@ -380,6 +433,38 @@ async fn send_bytes(
 /// Returns `None` for anything else, including a correct token with junk after
 /// it. There is no filename in this path by design: the index is looked up in a
 /// list fixed when the session started.
+/// Whether `target` asks for the subtitles, with the session's token.
+fn is_subtitles(target: &str, token: &str) -> bool {
+    let path = target.split('?').next().unwrap_or(target);
+    path.strip_prefix('/')
+        .and_then(|rest| rest.split_once('/'))
+        .is_some_and(|(given, name)| {
+            name == SUBTITLES_PATH && nd_core::secret::same_secret(given, token)
+        })
+}
+
+/// Answers a request for the subtitles. The receiver's player fetches them
+/// from its own web origin, so the answer allows any.
+async fn serve_subtitles(stream: &mut TcpStream, method: &str, webvtt: Option<&str>) -> Result<()> {
+    let head = |status: &str, length: usize| {
+        format!(
+            "HTTP/1.1 {status}\r\n\
+             Content-Type: text/vtt; charset=utf-8\r\n\
+             Content-Length: {length}\r\n\
+             Access-Control-Allow-Origin: *\r\n\
+             Connection: close\r\n\r\n"
+        )
+    };
+    let Some(webvtt) = webvtt.filter(|_| method == "GET" || method == "HEAD") else {
+        return write_bounded(stream, head("404 Not Found", 0).as_bytes()).await;
+    };
+    write_bounded(stream, head("200 OK", webvtt.len()).as_bytes()).await?;
+    if method == "GET" {
+        write_bounded(stream, webvtt.as_bytes()).await?;
+    }
+    Ok(())
+}
+
 fn parse_target(target: &str, token: &str) -> Option<usize> {
     let path = target.split('?').next().unwrap_or(target);
     let rest = path.strip_prefix('/')?;
@@ -451,6 +536,40 @@ mod tests {
             .split_once('/')
             .unwrap();
         (server, authority.into(), target.into(), path)
+    }
+
+    /// The subtitles answer only once published, with the token, and to any
+    /// web origin: the receiver's player fetches them from its own.
+    #[tokio::test]
+    async fn subtitles_served_once_published() {
+        let (server, authority, target, path) = fixture(b"film", "subtitles").await;
+        let token = target.split('/').next().unwrap();
+        let request = format!("GET /{token}/subtitles.vtt HTTP/1.1\r\nHost: localhost\r\n\r\n");
+        let early = fetch(&authority, &request).await;
+        assert!(early.starts_with("HTTP/1.1 404"), "{early}");
+        server.publish_subtitles("WEBVTT\n".into());
+        let served = fetch(&authority, &request).await;
+        assert!(served.starts_with("HTTP/1.1 200 OK\r\n"), "{served}");
+        assert!(
+            served.contains("Content-Type: text/vtt; charset=utf-8\r\n"),
+            "{served}"
+        );
+        assert!(
+            served.contains("Access-Control-Allow-Origin: *\r\n"),
+            "{served}"
+        );
+        assert!(served.ends_with("\r\n\r\nWEBVTT\n"), "{served}");
+        let wrong = fetch(
+            &authority,
+            "GET /wrong-token/subtitles.vtt HTTP/1.1\r\nHost: localhost\r\n\r\n",
+        )
+        .await;
+        assert!(wrong.starts_with("HTTP/1.1 404"), "{wrong}");
+        assert_eq!(
+            server.subtitles_url(),
+            format!("http://{authority}/{token}/subtitles.vtt")
+        );
+        std::fs::remove_file(path).unwrap();
     }
 
     /// A media file replaced by a FIFO after it was chosen is refused at once.
@@ -676,6 +795,31 @@ mod tests {
         assert!(!film.plays_natively());
         film.tracks = nd_core::media::TrackChoice::default();
         assert!(film.plays_natively());
+    }
+
+    /// A Chromecast draws a subtitle sent as text, never one of pictures,
+    /// and plays only a file's first sound.
+    #[test]
+    fn cast_fetches_text_subtitles() {
+        use nd_core::media::{Subtitle, TrackChoice};
+        let mut film = inspect_fixture(Path::new("/tmp/film.mp4")).unwrap();
+        film.tracks = TrackChoice {
+            subtitle: Some(Subtitle::File("/tmp/film.srt".into())),
+            ..TrackChoice::default()
+        };
+        assert!(film.cast_fetches());
+        assert!(
+            !film.plays_natively(),
+            "a DLNA television draws no text track"
+        );
+        film.tracks.subtitle = Some(Subtitle::Track(0));
+        assert!(!film.cast_fetches(), "a subtitle of pictures is drawn here");
+        film.text_subtitle = true;
+        assert!(film.cast_fetches());
+        film.tracks.audio = Some(1);
+        assert!(!film.cast_fetches());
+        let decoded = inspect_fixture(Path::new("/tmp/film.mkv")).unwrap();
+        assert!(!decoded.cast_fetches());
     }
 
     #[test]

@@ -342,6 +342,7 @@ impl MediaSession {
                 let outcome = async {
                 let local_files: Vec<_> =
                     files.iter().filter_map(|item| item.file().cloned()).collect();
+                let subtitles = files.first().and_then(MediaItem::file).and_then(read_subtitles);
                 let server = if local_files.is_empty() {
                     None
                 } else {
@@ -372,6 +373,7 @@ impl MediaSession {
                         files,
                         commands,
                         start,
+                        subtitles,
                     );
                     tokio::select! {
                         result = queue => result,
@@ -539,6 +541,21 @@ impl MediaSession {
     }
 }
 
+/// Starts reading the subtitle the player chose for `file` in WebVTT, for a
+/// Chromecast to draw: a subtitle file beside it, or a text track of its own.
+fn read_subtitles(file: &MediaFile) -> Option<cast_queue::PendingSubtitles> {
+    let subtitle = file.tracks.subtitle.clone()?;
+    let path = file.path.clone();
+    let reading = tokio::task::spawn_blocking(move || match subtitle {
+        nd_core::media::Subtitle::File(lines) => nd_core::subtitles::webvtt(&lines),
+        nd_core::media::Subtitle::Track(place) => nd_core::subtitles::embedded_webvtt(&path, place),
+    });
+    Some(cast_queue::PendingSubtitles {
+        style: file.tracks.subtitle_style.clone(),
+        reading,
+    })
+}
+
 /// Whether a DLNA television that lists `accepted` plays `file` as it is,
 /// with the tracks the player chose: music whose format it lists, and a film
 /// it lists in that container and DLNA profile ([`accepts_film`]).
@@ -621,6 +638,7 @@ mod tests {
             native: true,
             size: 1,
             tracks: nd_core::media::TrackChoice::default(),
+            text_subtitle: false,
         })
     }
 
