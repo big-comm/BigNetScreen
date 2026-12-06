@@ -10,9 +10,11 @@
 //! - [`file_server`]: files from disk to one receiver over HTTP.
 //! - `flow`: the ACK window of one mirroring track.
 //! - [`identity`]: which device answers for each receiver, remembered on first use.
+//! - `link`: the round trip and the receiver's playout delay, from its reports.
 //! - [`media`]: file queues and playback controls on a Cast, DLNA or decoded sink.
 //! - [`mirror`]: the OFFER/ANSWER negotiation of mirroring.
 //! - [`mirror_session`]: a mirroring session, from negotiation to streaming.
+//! - `playout`: the low-latency playout delay following what the link carries.
 //! - `rate`: the mirroring bitrate following what the link carries.
 //! - [`rtcp`]: Cast Streaming RTCP, sender reports out and receiver feedback in.
 //! - [`rtp`]: Cast Streaming RTP packetisation.
@@ -22,9 +24,11 @@ pub mod cast;
 pub mod file_server;
 mod flow;
 pub mod identity;
+mod link;
 pub mod media;
 pub mod mirror;
 pub mod mirror_session;
+mod playout;
 mod rate;
 pub mod rtcp;
 pub mod rtp;

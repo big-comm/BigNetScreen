@@ -65,6 +65,9 @@ const ANSWER_TIMEOUT: Duration = Duration::from_secs(15);
 /// the sweet spot depends on the network.
 pub const DEFAULT_TARGET_DELAY_MS: u32 = 150;
 
+/// Pins the playout delay for a measurement.
+const TARGET_DELAY_VARIABLE: &str = "BIGNETSCREEN_CAST_TARGET_DELAY_MS";
+
 /// The playout delay to request, given the latency profile.
 ///
 /// This is the Cast equivalent of the Miracast jitter buffer: the receiver
@@ -74,10 +77,16 @@ pub fn target_delay_ms() -> u32 {
     let default = nd_core::latency::cast_playout_delay_ms(DEFAULT_TARGET_DELAY_MS);
     resolve_target_delay_ms(
         default,
-        std::env::var("BIGNETSCREEN_CAST_TARGET_DELAY_MS")
-            .ok()
-            .as_deref(),
+        std::env::var(TARGET_DELAY_VARIABLE).ok().as_deref(),
     )
+}
+
+/// Whether the session moves its playout delay with the link: in the
+/// low-latency profile, unless `BIGNETSCREEN_CAST_TARGET_DELAY_MS` pins it
+/// for a measurement.
+pub(crate) fn adapts_playout_delay() -> bool {
+    nd_core::latency::current() == nd_core::latency::Profile::Low
+        && std::env::var_os(TARGET_DELAY_VARIABLE).is_none()
 }
 
 fn resolve_target_delay_ms(default: u32, override_value: Option<&str>) -> u32 {
@@ -181,6 +190,8 @@ pub struct OfferedStream {
 pub struct Offer {
     pub seq_num: i64,
     pub streams: Vec<OfferedStream>,
+    /// The playout delay asked for, in ms.
+    pub target_delay_ms: u32,
 }
 
 /// The bitrate to ask the encoder for.
@@ -233,6 +244,21 @@ impl Negotiated {
     /// Where to send the RTP.
     pub fn target(&self) -> (IpAddr, u16) {
         (self.receiver_ip, self.answer.udp_port)
+    }
+
+    /// The most playout delay the receiver declared it would hold, in ms.
+    pub(crate) fn max_delay_ms(&self) -> Option<u32> {
+        let video = self
+            .answer
+            .video_limits
+            .as_ref()
+            .and_then(|l| l.max_delay_ms);
+        let audio = self
+            .answer
+            .audio_limits
+            .as_ref()
+            .and_then(|l| l.max_delay_ms);
+        video.into_iter().chain(audio).min()
     }
 }
 
@@ -311,7 +337,14 @@ pub(crate) fn build_offer(cfg: &MirrorConfig, seq_num: i64) -> Result<(Value, Of
         },
     });
 
-    Ok((payload, Offer { seq_num, streams }))
+    Ok((
+        payload,
+        Offer {
+            seq_num,
+            streams,
+            target_delay_ms: cfg.target_delay_ms,
+        },
+    ))
 }
 
 /// Runs the full negotiation against an already connected receiver.

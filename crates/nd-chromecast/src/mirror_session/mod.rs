@@ -26,7 +26,7 @@ pub(crate) use pacing::MAX_VIDEO_BITRATE_KBPS;
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::Duration;
 
 use gst::prelude::*;
@@ -38,6 +38,7 @@ use nd_core::{NdError, Result};
 
 use crate::cast::{CastChannel, LaunchedApp};
 use crate::mirror::{self, MIRRORING_APP_ID, MirrorConfig, Negotiated};
+use crate::playout::PlayoutControl;
 use feedback::FeedbackRoutes;
 use pacing::BurstPacer;
 use sender::StreamSender;
@@ -230,7 +231,10 @@ async fn negotiate_mode(
         height: cfg.height,
         fps: cfg.fps,
         max_bitrate: cfg.bitrate_kbps * 1000,
-        with_audio: true,
+        // No sound to send, no audio track: a receiver that plays to the audio
+        // clock waits for its buffer to fill before it shows any picture,
+        // about 200 ms on current Google TV receivers.
+        with_audio: !matches!(cfg.audio, pipeline::AudioSource::Silence),
         ..Default::default()
     };
     let session = tokio::select! {
@@ -441,6 +445,7 @@ fn track_senders(
     session: &Negotiated,
     socket: &Arc<UdpSocket>,
     stop: &Arc<AtomicBool>,
+    playout_delay_ms: &Arc<AtomicU32>,
 ) -> Result<Vec<StreamSender>> {
     let mut senders = Vec::new();
     if let Some(stream) = session.video() {
@@ -451,11 +456,19 @@ fn track_senders(
             socket.clone(),
             cfg.fps,
             pacer,
+            playout_delay_ms.clone(),
         )?);
     }
     if let Some(stream) = session.audio() {
         let pacer = BurstPacer::new(stop.clone());
-        match StreamSender::new(gst_pipeline, stream, socket.clone(), cfg.fps, pacer) {
+        match StreamSender::new(
+            gst_pipeline,
+            stream,
+            socket.clone(),
+            cfg.fps,
+            pacer,
+            playout_delay_ms.clone(),
+        ) {
             Ok(sender) => senders.push(sender),
             // Video is what matters here, and the receiver accepted the
             // streams individually.
@@ -500,7 +513,15 @@ async fn stream(
     let socket = Arc::new(session_socket(target)?);
     tracing::debug!(source = ?socket.local_addr().ok(), %target, "mirroring session socket");
 
-    let senders = track_senders(cfg, &gst_pipeline, session, &socket, &workers.stop)?;
+    let playout_delay_ms = Arc::new(AtomicU32::new(session.offer.target_delay_ms));
+    let senders = track_senders(
+        cfg,
+        &gst_pipeline,
+        session,
+        &socket,
+        &workers.stop,
+        &playout_delay_ms,
+    )?;
     if senders.is_empty() {
         return Err(NdError::Unsupported(
             "the receiver accepted no usable stream".into(),
@@ -510,7 +531,13 @@ async fn stream(
     let mut routes = FeedbackRoutes::new(session);
     let inboxes: Vec<_> = senders
         .iter()
-        .map(|sender| routes.add_track(sender.ssrc(), sender.checkpoint.clone()))
+        .map(|sender| {
+            routes.add_track(
+                sender.ssrc(),
+                sender.checkpoint.clone(),
+                sender.link.clone(),
+            )
+        })
         .collect();
     workers
         .threads
@@ -531,12 +558,30 @@ async fn stream(
         .checked_sub(Duration::from_nanos(running.nseconds()))
         .unwrap_or(now);
 
+    let slips_timestamps =
+        session.audio().is_none() && nd_core::latency::current() == nd_core::latency::Profile::Low;
     for (mut sender, nacks) in senders.into_iter().zip(inboxes) {
         sender.clock_origin = clock_origin;
+        if slips_timestamps && sender.is_video() {
+            sender.timestamp_slip_target = sender::LOW_LATENCY_TIMESTAMP_SLIP;
+        }
         sender.base_origin = gst_pipeline.base_time().unwrap_or(gst::ClockTime::ZERO);
-        let video = sender
-            .is_video()
-            .then(|| VideoControl::new(&gst_pipeline, cfg.encoder, cfg.bitrate_kbps));
+        let video = sender.is_video().then(|| {
+            let playout = mirror::adapts_playout_delay().then(|| {
+                PlayoutControl::new(
+                    session.offer.target_delay_ms,
+                    session.max_delay_ms(),
+                    std::time::Instant::now(),
+                )
+            });
+            VideoControl::new(
+                &gst_pipeline,
+                cfg.encoder,
+                cfg.bitrate_kbps,
+                playout,
+                playout_delay_ms.clone(),
+            )
+        });
         let name = format!("cast-{}", sender.label());
         let worker = Worker::new(sender, nacks, signals.clone(), video);
         let thread = std::thread::Builder::new()

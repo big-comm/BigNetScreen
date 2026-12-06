@@ -7,7 +7,8 @@
 
 use std::collections::{HashSet, VecDeque};
 use std::net::UdpSocket;
-use std::sync::atomic::Ordering;
+use std::num::NonZeroU16;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -18,10 +19,12 @@ use gstreamer_app as gst_app;
 use nd_core::pipeline::{MIRROR_AUDIO_SINK, MIRROR_VIDEO_SINK};
 use nd_core::{NdError, Result};
 
+use super::feedback::NackBatch;
 use super::pacing::{BURST_BUDGET_BYTES, BURST_INTERVAL, BurstPacer};
 use crate::flow::{AckWindow, MAX_UNACKED_FRAMES};
+use crate::link::Link;
 use crate::mirror::{self, OfferedStream, StreamKeys};
-use crate::rtcp::{Nack, SenderStats, build_sender_report, ntp_timestamp};
+use crate::rtcp::{SenderStats, build_sender_report, ntp_timestamp};
 use crate::rtp::{Frame, Packetizer, encrypt_frame};
 
 /// How long to wait for a frame before checking for cancellation.
@@ -54,6 +57,36 @@ const RETRANSMIT_HISTORY_MAX: usize = MAX_UNACKED_FRAMES as usize;
 pub(super) const RECEIVER_SILENCE_TIMEOUT: Duration = Duration::from_secs(8);
 /// The interval between sender reports.
 const RTCP_INTERVAL: Duration = Duration::from_millis(500);
+/// How far video timestamps fall behind capture in a low-latency session
+/// without audio.
+///
+/// Chromium's Cast receiver (`components/cast_streaming`, the mirroring
+/// receiver of Google TV since Cast 3.74) ignores the playout delay: it plays
+/// frames by their RTP timestamp against a clock it starts when playback
+/// starts, so the time it takes to start stays as delay for the whole
+/// session. Frames stamped behind that clock are shown as soon as they are
+/// decoded. A receiver that schedules by the sender report sees no change,
+/// since the report's RTP time moves with the frames'. With audio the clock is
+/// the audio's, and slipping the picture alone would move it ahead of the
+/// sound.
+pub(super) const LOW_LATENCY_TIMESTAMP_SLIP: Duration = Duration::from_millis(150);
+/// When the slip starts, after the first frame: once the receiver plays.
+const TIMESTAMP_SLIP_START: Duration = Duration::from_secs(2);
+/// The least video allowed to wait for an acknowledgement: two 30 fps
+/// frames and 15 ms of capture jitter, Open Screen's `kMinSenderInFlight`.
+const MIN_IN_FLIGHT: Duration = Duration::from_micros(81_667);
+
+/// The most video that may wait for an acknowledgement before new frames are
+/// dropped, as Open Screen's `SenderImpl::GetMaxInFlightMediaDuration` bounds
+/// it: two round trips, at least [`MIN_IN_FLIGHT`], at most two thirds of the
+/// playout delay. Past it the receiver could only show the frame late, and
+/// every later frame queues behind it: a stall that never catches up.
+fn max_in_flight(round_trip: Option<Duration>, playout_delay_ms: u32) -> Duration {
+    let ceiling = MIN_IN_FLIGHT.max(Duration::from_millis(u64::from(playout_delay_ms)) * 2 / 3);
+    round_trip
+        .map_or(Duration::ZERO, |rtt| rtt * 2)
+        .clamp(MIN_IN_FLIGHT, ceiling)
+}
 
 /// Sender reports are on unless `BIGNETSCREEN_CAST_RTCP` turns them off for
 /// diagnosis: a long-lived stream needs its A/V clock mapping.
@@ -95,11 +128,19 @@ fn rtp_ticks(running_ns: u64, time_base: u32) -> u32 {
     (u128::from(running_ns) * u128::from(time_base) / 1_000_000_000) as u32
 }
 
-/// A frame kept for retransmission: full id, send instant and encrypted
-/// packets. Only the lookup of an incoming NACK uses the wire id's low byte.
-type HistoryEntry = (u32, Instant, Vec<Vec<u8>>);
+/// A frame kept for retransmission. Only the lookup of an incoming NACK uses
+/// the wire id's low byte.
+struct SentFrame {
+    id: u32,
+    sent: Instant,
+    /// The encrypted packets.
+    packets: Vec<Vec<u8>>,
+    /// When each packet last left, first send or repair: a request the
+    /// receiver made before it could have seen that send is stale.
+    packet_sent: Vec<Instant>,
+}
 /// A stream's window of recent frames.
-type History = VecDeque<HistoryEntry>;
+type History = VecDeque<SentFrame>;
 
 fn video_frame_interval(fps: u32) -> Duration {
     // Round up so timestamp rounding cannot turn two frames into a false gap.
@@ -136,6 +177,14 @@ pub(super) struct StreamSender {
     history: History,
     /// Expanded monotonic receiver checkpoint and the bounded sent window.
     pub(super) checkpoint: Arc<Mutex<AckWindow>>,
+    /// The round trip and the receiver's playout delay, from its reports.
+    /// Never locked together with `checkpoint`.
+    pub(super) link: Arc<Mutex<Link>>,
+    /// The playout delay the session wants, in ms, shared by its tracks.
+    playout_delay_ms: Arc<AtomicU32>,
+    /// A sender report after every frame, so the receiver answers, and asks
+    /// for what it lost, within a round trip.
+    report_every_frame: bool,
     /// A key frame this sender needs to resync. Only this track's thread may
     /// take it ([`Self::take_key_frame_request`]) and force the IDR.
     key_frame_request: bool,
@@ -148,6 +197,8 @@ pub(super) struct StreamSender {
     pub(super) frames_dropped: u64,
     /// The part of `frames_dropped` refused by a full ACK window.
     pub(super) dropped_window: u64,
+    /// The part refused by [`max_in_flight`].
+    pub(super) dropped_in_flight: u64,
     pub(super) stats: SenderStats,
     /// Outgoing-flow diagnostics: discontinuity in the frames' timestamps (a
     /// hole born before the network) and the largest wall-clock gap between
@@ -161,6 +212,12 @@ pub(super) struct StreamSender {
     has_media: bool,
     rtcp_enabled: bool,
     last_probe: Instant,
+    /// How far video timestamps are to fall behind capture; see
+    /// [`LOW_LATENCY_TIMESTAMP_SLIP`]. Zero leaves them alone.
+    pub(super) timestamp_slip_target: Duration,
+    /// How far they are behind now: the slip grows a little per frame.
+    timestamp_slip: Duration,
+    first_frame_sent: Option<Instant>,
 }
 
 impl StreamSender {
@@ -172,6 +229,7 @@ impl StreamSender {
         socket: Arc<UdpSocket>,
         fps: u32,
         pacer: BurstPacer,
+        playout_delay_ms: Arc<AtomicU32>,
     ) -> Result<Self> {
         let (element_name, label) = if stream.is_video {
             (MIRROR_VIDEO_SINK, "video")
@@ -206,11 +264,16 @@ impl StreamSender {
             label,
             history: VecDeque::new(),
             checkpoint: Arc::default(),
+            link: Arc::default(),
+            playout_delay_ms,
+            report_every_frame: stream.is_video
+                && nd_core::latency::current() == nd_core::latency::Profile::Low,
             key_frame_request: false,
             resyncing: stream.is_video,
             resync_requested: false,
             frames_dropped: 0,
             dropped_window: 0,
+            dropped_in_flight: 0,
             stats: SenderStats::default(),
             flow: FlowWatch::default(),
             clock_origin: SystemTime::UNIX_EPOCH,
@@ -220,6 +283,9 @@ impl StreamSender {
             has_media: false,
             rtcp_enabled: rtcp_enabled(),
             last_probe: Instant::now(),
+            timestamp_slip_target: Duration::ZERO,
+            timestamp_slip: Duration::ZERO,
+            first_frame_sent: None,
         })
     }
 
@@ -254,7 +320,15 @@ impl StreamSender {
             .ok_or_else(|| NdError::Gst("encoded Cast sample has no buffer".into()))?;
         let pts = self.session_time(sample_running_time(&sample)?);
 
-        let has_room = {
+        let in_flight_limit = self.is_video().then(|| {
+            let round_trip = self
+                .link
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .round_trip();
+            max_in_flight(round_trip, self.playout_delay_ms.load(Ordering::Relaxed))
+        });
+        let (window_full, in_flight_full) = {
             let window = self
                 .checkpoint
                 .lock()
@@ -265,17 +339,34 @@ impl StreamSender {
                     self.label
                 )));
             }
-            window.can_send()
+            // Not before the first acknowledgement: a receiver that lost the
+            // first frame, or is still starting its decoder, learns of it only
+            // from the frames that follow, and holding those back stalls the
+            // session before it starts.
+            let in_flight_full = window.checkpoint() >= 0
+                && in_flight_limit.is_some_and(|limit| {
+                    window
+                        .oldest_unacked_sent()
+                        .is_some_and(|sent| sent.elapsed() > limit)
+                });
+            (!window.can_send(), in_flight_full)
         };
+        if window_full {
+            self.dropped_window += 1;
+        } else if in_flight_full {
+            self.dropped_in_flight += 1;
+        }
+        let has_room = !window_full && !in_flight_full;
 
         // A key frame depends on nothing; the rest reference the previous
         // one. That is how the receiver knows where it can start decoding.
         let is_key = !buffer.flags().contains(gst::BufferFlags::DELTA_UNIT);
 
         // Before encrypting and packetising: a frame the receiver has no room
-        // for costs the same CPU and network as one it can use. "No room" is
-        // the eight-bit frame window alone; a tighter age or media-time budget
-        // drops audio whenever an ACK is slow to cross a wireless network.
+        // for costs the same CPU and network as one it can use. For audio "no
+        // room" is the eight-bit frame window alone: a media-time budget drops
+        // audio whenever an ACK is slow to cross a wireless network. Video
+        // also keeps to [`max_in_flight`].
         if self.skip_while_receiver_catches_up(is_key, has_room) {
             return Ok(true);
         }
@@ -296,7 +387,13 @@ impl StreamSender {
     fn send_frame(&mut self, frame: &[u8], is_key: bool, pts: gst::ClockTime) -> Result<bool> {
         let reference = (!is_key && self.frame_id > 0).then(|| self.frame_id - 1);
 
-        let rtp_timestamp = rtp_ticks(pts.nseconds(), self.time_base);
+        let first_frame_sent = *self.first_frame_sent.get_or_insert_with(Instant::now);
+        if first_frame_sent.elapsed() > TIMESTAMP_SLIP_START {
+            // Half a frame interval per frame keeps the timestamps rising.
+            self.timestamp_slip = (self.timestamp_slip + self.expected_frame_interval / 2)
+                .min(self.timestamp_slip_target);
+        }
+        let rtp_timestamp = rtp_ticks(self.slipped_ns(pts), self.time_base);
 
         let encrypted = encrypt_frame(&self.keys.key, &self.keys.iv_mask, self.frame_id, frame);
         let packets = self.packetizer.packetize(&Frame {
@@ -304,6 +401,7 @@ impl StreamSender {
             reference_frame_id: reference,
             rtp_timestamp,
             payload: &encrypted,
+            new_playout_delay_ms: self.playout_delay_change(),
         });
 
         // The acknowledgement read here prunes the history below; one read
@@ -320,22 +418,33 @@ impl StreamSender {
         // packet, but never before a valid encoded frame establishes a track.
         self.has_media = true;
         self.send_report_if_due();
+        let mut packet_sent = Vec::with_capacity(packets.len());
         for packet in &packets {
             match self.pacer.send(&self.socket, packet) {
                 Ok(_) => self.stats.record(packet.len().saturating_sub(12)),
                 Err(err) if err.kind() == std::io::ErrorKind::Interrupted => return Ok(false),
                 Err(err) => return Err(NdError::Network(err.to_string())),
             }
+            packet_sent.push(Instant::now());
         }
         // Keep it for a possible retransmission before moving on.
         let now = Instant::now();
-        self.history.push_back((self.frame_id, now, packets));
+        self.history.push_back(SentFrame {
+            id: self.frame_id,
+            sent: now,
+            packets,
+            packet_sent,
+        });
         prune_history(&mut self.history, now, acknowledged);
 
         self.flow
             .record(pts.nseconds(), self.expected_frame_interval);
 
-        self.send_report_if_due();
+        if self.report_every_frame {
+            self.send_report();
+        } else {
+            self.send_report_if_due();
+        }
 
         tracing::trace!(
             stream = self.label,
@@ -361,7 +470,6 @@ impl StreamSender {
     /// room to send it, and every frame until it arrives is dropped too.
     fn skip_while_receiver_catches_up(&mut self, is_key: bool, has_room: bool) -> bool {
         if !has_room {
-            self.dropped_window += 1;
             if self.is_video() {
                 self.resyncing = true;
                 self.resync_requested = false;
@@ -382,6 +490,28 @@ impl StreamSender {
             self.resync_requested = false;
         }
         false
+    }
+
+    /// The playout delay to announce on the next frame: the session's, while
+    /// the receiver reports applying another. Repeated on every frame until
+    /// it does, since the frame that carried it may be lost.
+    fn playout_delay_change(&self) -> Option<NonZeroU16> {
+        let wanted = self.playout_delay_ms.load(Ordering::Relaxed);
+        let applied = self
+            .link
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .receiver_delay_ms()?;
+        if u32::from(applied) == wanted {
+            return None;
+        }
+        u16::try_from(wanted).ok().and_then(NonZeroU16::new)
+    }
+
+    /// A running time as the RTP timestamps carry it, after the slip.
+    fn slipped_ns(&self, running: gst::ClockTime) -> u64 {
+        let slip = u64::try_from(self.timestamp_slip.as_nanos()).unwrap_or(u64::MAX);
+        running.nseconds().saturating_sub(slip)
     }
 
     /// Whether a key frame is needed to resync, clearing the request.
@@ -411,37 +541,62 @@ impl StreamSender {
     /// Queues the packets the receiver declared lost and resends one burst of
     /// the queue. Without retransmission one lost datagram leaves a frame
     /// incomplete and the receiver waits for it forever.
-    pub(super) fn retransmit(&mut self, nacks: &[Nack]) -> Retransmission {
+    ///
+    /// A request names every packet the receiver lacks when it writes it,
+    /// including packets of a frame still leaving here and repairs still on
+    /// the way. A packet sent less than a round trip before the request
+    /// arrived is not resent, as in Open Screen's
+    /// `SenderImpl::OnReceiverIsMissingPackets`: resending it doubles the
+    /// traffic of a frame in flight and reads as loss to [`crate::rate`].
+    pub(super) fn retransmit(&mut self, batches: &[NackBatch]) -> Retransmission {
         let acknowledged = self
             .checkpoint
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .checkpoint();
+        let round_trip = self
+            .link
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .round_trip()
+            .unwrap_or_default();
         let mut expired = 0;
+        let mut stale = 0;
         // Deduplicate whole-frame and bitmap requests. The work queue keeps
         // full frame ids, so delayed work cannot alias a newer eight-bit id.
-        for nack in nacks.iter().take(256) {
-            let Some((frame_id, _, packets)) = self
+        let requests = batches
+            .iter()
+            .flat_map(|batch| batch.nacks.iter().map(move |nack| (batch.arrival, nack)));
+        for (arrival, nack) in requests.take(256) {
+            let Some(frame) = self
                 .history
                 .iter()
-                .find(|(id, _, _)| *id as u8 == nack.frame_id)
+                .find(|frame| frame.id as u8 == nack.frame_id)
             else {
                 expired += 1;
                 continue;
             };
-            if i64::from(*frame_id) <= acknowledged {
+            if i64::from(frame.id) <= acknowledged {
                 continue;
             }
+            let too_recent = arrival.checked_sub(round_trip).unwrap_or(arrival);
             let ids = nack
                 .packet_ids()
                 .map(|ids| ids.into_iter().map(usize::from).collect::<Vec<_>>())
-                .unwrap_or_else(|| (0..packets.len()).collect());
+                .unwrap_or_else(|| (0..frame.packets.len()).collect());
             for id in ids {
                 if self.repair_queue.len() >= MAX_REPAIR_QUEUE {
                     break;
                 }
-                let key = (*frame_id, id);
-                if id < packets.len() && self.queued_repairs.insert(key) {
+                let Some(sent) = frame.packet_sent.get(id) else {
+                    continue;
+                };
+                if *sent > too_recent {
+                    stale += 1;
+                    continue;
+                }
+                let key = (frame.id, id);
+                if self.queued_repairs.insert(key) {
                     self.repair_queue.push_back(key);
                 }
             }
@@ -462,12 +617,11 @@ impl StreamSender {
             if i64::from(frame_id) <= acknowledged {
                 continue;
             }
-            let Some(packet) = self
-                .history
-                .iter()
-                .find(|(frame, _, _)| *frame == frame_id)
-                .and_then(|(_, _, packets)| packets.get(id))
-            else {
+            let Some(frame) = self.history.iter_mut().find(|frame| frame.id == frame_id) else {
+                expired += 1;
+                continue;
+            };
+            let Some(packet) = frame.packets.get(id) else {
                 expired += 1;
                 continue;
             };
@@ -475,9 +629,14 @@ impl StreamSender {
                 sent += 1;
                 bytes += packet.len();
                 self.stats.record(packet.len().saturating_sub(12));
+                frame.packet_sent[id] = Instant::now();
             }
         }
-        Retransmission { sent, expired }
+        Retransmission {
+            sent,
+            expired,
+            stale,
+        }
     }
 
     /// Resends the newest packet when the receiver has acknowledged nothing
@@ -495,10 +654,7 @@ impl StreamSender {
         };
         if needs_probe {
             self.last_probe = Instant::now();
-            if let Some(packet) = self
-                .history
-                .back()
-                .and_then(|(_, _, packets)| packets.last())
+            if let Some(packet) = self.history.back().and_then(|frame| frame.packets.last())
                 && self.pacer.send(&self.socket, packet).is_ok()
             {
                 self.stats.record(packet.len().saturating_sub(12));
@@ -508,12 +664,16 @@ impl StreamSender {
 
     /// Enabled by default; see [`rtcp_enabled`] for the diagnostic opt-out.
     pub(super) fn send_report_if_due(&mut self) {
-        if !self.rtcp_enabled
-            || !self.has_media
-            || self
-                .last_report
-                .is_some_and(|last| last.elapsed() < RTCP_INTERVAL)
+        if self
+            .last_report
+            .is_none_or(|last| last.elapsed() >= RTCP_INTERVAL)
         {
+            self.send_report();
+        }
+    }
+
+    fn send_report(&mut self) {
+        if !self.rtcp_enabled || !self.has_media {
             return;
         }
         let Some(running) = self.pipeline.current_running_time() else {
@@ -528,16 +688,22 @@ impl StreamSender {
         else {
             return;
         };
-        self.last_report = Some(Instant::now());
-        let timestamp = rtp_ticks(running.nseconds(), self.time_base);
-        let report = build_sender_report(
-            self.packetizer.ssrc(),
-            ntp_timestamp(now),
-            timestamp,
-            self.stats,
-        );
-        if let Err(err) = self.pacer.send(&self.socket, &report) {
-            tracing::debug!(stream = self.label, %err, "failed to send a sender report");
+        let timestamp = rtp_ticks(self.slipped_ns(running), self.time_base);
+        let ntp = ntp_timestamp(now);
+        let report = build_sender_report(self.packetizer.ssrc(), ntp, timestamp, self.stats);
+        match self.pacer.send(&self.socket, &report) {
+            Ok(_) => {
+                let sent = Instant::now();
+                self.last_report = Some(sent);
+                self.link
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .report_sent(ntp, sent);
+            }
+            Err(err) => {
+                self.last_report = Some(Instant::now());
+                tracing::debug!(stream = self.label, %err, "failed to send a sender report");
+            }
         }
     }
 }
@@ -608,8 +774,8 @@ impl FlowWatch {
 /// acknowledged frames older than [`RETRANSMIT_HISTORY`], and anything past
 /// [`RETRANSMIT_HISTORY_MAX`]. Unacknowledged frames stay regardless of age.
 fn prune_history(history: &mut History, now: Instant, acknowledged: i64) {
-    while history.front().is_some_and(|(id, sent, _)| {
-        i64::from(*id) <= acknowledged && now.duration_since(*sent) > RETRANSMIT_HISTORY
+    while history.front().is_some_and(|frame| {
+        i64::from(frame.id) <= acknowledged && now.duration_since(frame.sent) > RETRANSMIT_HISTORY
     }) || history.len() > RETRANSMIT_HISTORY_MAX
     {
         history.pop_front();
@@ -623,11 +789,14 @@ pub(super) struct Retransmission {
     pub(super) sent: usize,
     /// Requests for frames already gone from the history.
     pub(super) expired: usize,
+    /// Requested packets sent too recently for the request to have seen them.
+    pub(super) stale: usize,
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::rtcp::Nack;
 
     #[test]
     fn pts_converted_through_segment() {
@@ -739,7 +908,7 @@ mod tests {
         prune_history(&mut history, now, i64::MAX);
 
         assert!(history.len() < RETRANSMIT_HISTORY_MAX, "{}", history.len());
-        let oldest = now.duration_since(history.front().unwrap().1);
+        let oldest = now.duration_since(history.front().unwrap().sent);
         assert!(oldest <= RETRANSMIT_HISTORY, "{oldest:?}");
     }
 
@@ -748,7 +917,7 @@ mod tests {
         let (mut history, now) = history_of(120, Duration::from_millis(100));
         prune_history(&mut history, now, -1);
         assert_eq!(history.len(), 120);
-        assert_eq!(history.front().unwrap().0, 0);
+        assert_eq!(history.front().unwrap().id, 0);
     }
 
     #[test]
@@ -796,7 +965,9 @@ mod tests {
         let (_, offer) = mirror::build_offer(&mirror::MirrorConfig::default(), 1).unwrap();
         let stream = offer.streams.iter().find(|s| s.is_video).unwrap();
         let pacer = BurstPacer::new(Arc::default());
-        let sender = StreamSender::new(&pipeline, stream, Arc::new(socket), 30, pacer).unwrap();
+        let delay = Arc::new(AtomicU32::new(mirror::DEFAULT_TARGET_DELAY_MS));
+        let sender =
+            StreamSender::new(&pipeline, stream, Arc::new(socket), 30, pacer, delay).unwrap();
         (sender, frames, peer, pipeline)
     }
 
@@ -825,6 +996,9 @@ mod tests {
     #[test]
     fn dropped_video_resumes_at_key_frame() {
         let (mut sender, frames, peer, pipeline) = video_sender();
+        // Room in time for the whole frame window: only its count is tested.
+        sender.playout_delay_ms.store(60_000, Ordering::Relaxed);
+        *sender.link.lock().unwrap() = Link::with_round_trip(Duration::from_secs(10));
         let window = MAX_UNACKED_FRAMES;
         for index in 0..u64::from(window) {
             push(&frames, index, index == 0);
@@ -877,12 +1051,129 @@ mod tests {
         pipeline.set_state(gst::State::Null).unwrap();
     }
 
+    #[test]
+    fn video_waits_no_longer_than_the_in_flight_limit() {
+        let (mut sender, frames, _peer, pipeline) = video_sender();
+        let limit = max_in_flight(None, mirror::DEFAULT_TARGET_DELAY_MS);
+        push(&frames, 0, true);
+        pump_frame(&mut sender);
+        // Before the first acknowledgement the limit does not apply.
+        std::thread::sleep(limit);
+        push(&frames, 1, false);
+        pump_frame(&mut sender);
+        assert_eq!((sender.frame_id, sender.dropped_in_flight), (2, 0));
+
+        sender.checkpoint.lock().unwrap().acknowledge(0, None);
+        push(&frames, 2, false);
+        pump_frame(&mut sender);
+        assert_eq!(sender.frame_id, 3);
+        // Frame 1 now waits longer than the limit allows.
+        std::thread::sleep(limit);
+        push(&frames, 3, false);
+        pump_frame(&mut sender);
+        assert_eq!((sender.frame_id, sender.dropped_in_flight), (3, 1));
+        assert_eq!(sender.dropped_window, 0);
+        pipeline.set_state(gst::State::Null).unwrap();
+    }
+
+    #[test]
+    fn slipped_timestamps_keep_rising_and_reach_the_slip() {
+        let (mut sender, frames, peer, pipeline) = video_sender();
+        sender.timestamp_slip_target = LOW_LATENCY_TIMESTAMP_SLIP;
+        peer.set_nonblocking(true).unwrap();
+        push(&frames, 0, true);
+        pump_frame(&mut sender);
+        sender.first_frame_sent = Some(Instant::now() - TIMESTAMP_SLIP_START * 2);
+        for index in 1..30 {
+            push(&frames, index, false);
+            pump_frame(&mut sender);
+        }
+        let mut stamps = Vec::new();
+        let mut packet = [0u8; 1500];
+        while let Ok(size) = peer.recv(&mut packet) {
+            if size > 12 && packet[1] & 0x7f == mirror::RTP_PAYLOAD_H264 {
+                stamps.push(u32::from_be_bytes([
+                    packet[4], packet[5], packet[6], packet[7],
+                ]));
+            }
+        }
+        assert_eq!(stamps.len(), 30);
+        assert!(
+            stamps.windows(2).all(|pair| pair[1] > pair[0]),
+            "{stamps:?}"
+        );
+        // Frame 29 was captured 29 * 33 ms in; its stamp is the slip earlier.
+        let ticks_per_ms = mirror::VIDEO_TIME_BASE / 1000;
+        let captured = 29 * 33 * ticks_per_ms;
+        let slip = u32::try_from(LOW_LATENCY_TIMESTAMP_SLIP.as_millis()).unwrap() * ticks_per_ms;
+        assert_eq!(stamps[29] - stamps[0], captured - slip);
+        pipeline.set_state(gst::State::Null).unwrap();
+    }
+
+    #[test]
+    fn in_flight_limit_follows_open_screen() {
+        let ms = Duration::from_millis;
+        assert_eq!(max_in_flight(None, 150), MIN_IN_FLIGHT);
+        assert_eq!(max_in_flight(Some(ms(10)), 20), MIN_IN_FLIGHT);
+        assert_eq!(
+            max_in_flight(Some(ms(60)), 150),
+            ms(100),
+            "two thirds of the delay"
+        );
+        assert_eq!(max_in_flight(Some(ms(60)), 400), ms(120), "two round trips");
+    }
+
+    /// Open Screen's `OnReceiverIsMissingPackets` threshold: a packet sent
+    /// within a round trip of the request's arrival is not resent.
+    #[test]
+    fn requests_for_packets_on_their_way_are_not_served() {
+        let (mut sender, frames, _peer, pipeline) = video_sender();
+        push(&frames, 0, true);
+        pump_frame(&mut sender);
+        let nack = Nack {
+            frame_id: 0,
+            packet_id: 0xFFFF,
+            bitmask: 0,
+        };
+        let sent = sender.history[0].packet_sent[0];
+        let early = NackBatch {
+            arrival: sent - Duration::from_millis(1),
+            nacks: vec![nack],
+        };
+        let outcome = sender.retransmit(&[early]);
+        assert_eq!((outcome.sent, outcome.stale), (0, 1));
+
+        *sender.link.lock().unwrap() = Link::with_round_trip(Duration::from_millis(20));
+        let within_round_trip = NackBatch {
+            arrival: sent + Duration::from_millis(10),
+            nacks: vec![nack],
+        };
+        assert_eq!(sender.retransmit(&[within_round_trip]).sent, 0);
+
+        let late = NackBatch {
+            arrival: sent + Duration::from_millis(30),
+            nacks: vec![nack],
+        };
+        assert_eq!(sender.retransmit(&[late]).sent, 1);
+        assert!(
+            sender.history[0].packet_sent[0] > sent,
+            "the repair is a send"
+        );
+        pipeline.set_state(gst::State::Null).unwrap();
+    }
+
     /// Builds a history of `count` frames spaced `step` apart.
     fn history_of(count: usize, step: Duration) -> (History, Instant) {
         let start = Instant::now();
         let mut history = History::new();
         for i in 0..count {
-            history.push_back((i as u32, start + step * i as u32, vec![vec![0u8; 32]]));
+            let sent = start + step * i as u32;
+            history.push_back(SentFrame {
+                id: i as u32,
+                sent,
+                packets: vec![vec![0u8; 32]],
+                packet_sent: vec![sent],
+            });
         }
         (history, start + step * count.saturating_sub(1) as u32)
     }
