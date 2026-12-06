@@ -1,0 +1,180 @@
+//! Subtitle lines with their times, written out as WebVTT.
+
+use std::fmt::Write as _;
+
+/// The most lines taken from one track: a film has one or two thousand.
+pub(super) const MAX_CUES: usize = 100_000;
+/// The longest line taken, in bytes.
+pub(super) const MAX_LINE_BYTES: usize = 4096;
+/// How long a line without a duration of its own stays up.
+const DEFAULT_SECONDS: u64 = 4;
+
+/// One subtitle line and when it shows, in nanoseconds from the start.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Cue {
+    pub start: u64,
+    /// `None` until the next line, or [`DEFAULT_SECONDS`], gives it an end.
+    pub end: Option<u64>,
+    pub text: String,
+}
+
+/// The lines in WebVTT, in time order. A line without an end lasts until the
+/// next one starts, at most [`DEFAULT_SECONDS`].
+pub(super) fn webvtt(mut cues: Vec<Cue>) -> String {
+    cues.retain(|cue| !cue.text.trim().is_empty());
+    cues.sort_by_key(|cue| cue.start);
+    let mut text = String::from("WEBVTT\n");
+    for (index, cue) in cues.iter().enumerate() {
+        let longest = cue.start.saturating_add(DEFAULT_SECONDS * 1_000_000_000);
+        let next = cues.get(index.saturating_add(1)).map(|next| next.start);
+        let end = match (cue.end, next) {
+            (Some(end), _) => end,
+            (None, Some(next)) => next.min(longest),
+            (None, None) => longest,
+        };
+        if end <= cue.start {
+            continue;
+        }
+        let _ = write!(
+            text,
+            "\n{} --> {}\n{}\n",
+            timestamp(cue.start),
+            timestamp(end),
+            cue.text.trim()
+        );
+    }
+    text
+}
+
+/// `HH:MM:SS.mmm`.
+fn timestamp(nanoseconds: u64) -> String {
+    let milliseconds = nanoseconds / 1_000_000;
+    let (hours, rest) = (milliseconds / 3_600_000, milliseconds % 3_600_000);
+    let (minutes, rest) = (rest / 60_000, rest % 60_000);
+    let (seconds, milliseconds) = (rest / 1000, rest % 1000);
+    format!("{hours:02}:{minutes:02}:{seconds:02}.{milliseconds:03}")
+}
+
+/// Subtitle text as WebVTT shows it: italic, bold and underline kept, other
+/// markup (`<font>`, ASS overrides) dropped, and what WebVTT reads as markup
+/// or a cue timing escaped.
+pub(super) fn plain_text(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(c) = rest.chars().next() {
+        let width = c.len_utf8();
+        match c {
+            '<' => {
+                let tag = rest.find('>').and_then(|end| rest.get(..=end));
+                let skip = match tag {
+                    Some(tag @ ("<i>" | "</i>" | "<b>" | "</b>" | "<u>" | "</u>")) => {
+                        out.push_str(tag);
+                        tag.len()
+                    }
+                    Some(tag) if is_markup(tag) => tag.len(),
+                    _ => {
+                        out.push_str("&lt;");
+                        width
+                    }
+                };
+                rest = rest.get(skip..).unwrap_or("");
+                continue;
+            }
+            '&' => out.push_str("&amp;"),
+            '>' => out.push_str("&gt;"),
+            '\r' => {}
+            c => out.push(c),
+        }
+        rest = rest.get(width..).unwrap_or("");
+    }
+    while out.contains("\n\n") {
+        out = out.replace("\n\n", "\n");
+    }
+    out
+}
+
+/// Whether `tag`, from `<` to `>`, is markup: a letter or `/` and a letter
+/// right after the `<`.
+fn is_markup(tag: &str) -> bool {
+    let mut name = tag.chars().skip(1);
+    match name.next() {
+        Some('/') => name.next().is_some_and(|c| c.is_ascii_alphabetic()),
+        Some(c) => c.is_ascii_alphabetic(),
+        None => false,
+    }
+}
+
+/// The text of an ASS or SSA event: the field after the eighth comma, with
+/// override blocks (`{\i1}`) dropped and `\N` as a line break.
+pub(super) fn ass_text(event: &str) -> String {
+    let text = event.splitn(9, ',').nth(8).unwrap_or(event);
+    let mut out = String::with_capacity(text.len());
+    let mut in_override = false;
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '{' => in_override = true,
+            '}' if in_override => in_override = false,
+            _ if in_override => {}
+            '\\' if matches!(chars.peek(), Some('N' | 'n')) => {
+                chars.next();
+                out.push('\n');
+            }
+            '\\' if chars.peek() == Some(&'h') => {
+                chars.next();
+                out.push(' ');
+            }
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SECOND: u64 = 1_000_000_000;
+
+    #[test]
+    fn lines_become_webvtt_in_order() {
+        let vtt = webvtt(vec![
+            Cue {
+                start: 4 * SECOND,
+                end: None,
+                text: "two".into(),
+            },
+            Cue {
+                start: SECOND,
+                end: Some(2 * SECOND + 500_000_000),
+                text: "one".into(),
+            },
+            Cue {
+                start: 3_725 * SECOND,
+                end: None,
+                text: " ".into(),
+            },
+        ]);
+        assert_eq!(
+            vtt,
+            "WEBVTT\n\n00:00:01.000 --> 00:00:02.500\none\n\n00:00:04.000 --> 00:00:08.000\ntwo\n"
+        );
+    }
+
+    #[test]
+    fn markup_is_kept_or_escaped() {
+        assert_eq!(
+            plain_text("<i>Hi</i> & <font color=\"red\">you</font> 1 < 2 -->"),
+            "<i>Hi</i> &amp; you 1 &lt; 2 --&gt;"
+        );
+        assert_eq!(plain_text("a\r\n\r\nb"), "a\nb");
+    }
+
+    #[test]
+    fn ass_events_give_their_text() {
+        assert_eq!(
+            ass_text("12,0,Default,,0,0,0,,{\\i1}Hello{\\i0}\\Nworld, again"),
+            "Hello\nworld, again"
+        );
+    }
+}

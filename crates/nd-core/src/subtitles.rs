@@ -5,6 +5,11 @@
 //! Sizes and margins are mpv's scaled pixels: a 720-line picture's pixels, so
 //! the same setting covers the same share of any screen.
 
+mod cues;
+mod demuxed;
+mod matroska;
+mod mp4;
+
 use gst::prelude::*;
 use gstreamer as gst;
 
@@ -297,9 +302,150 @@ pub fn webvtt(path: &std::path::Path) -> crate::Result<String> {
     Ok(text)
 }
 
+/// The containers whose subtitle tracks [`embedded_webvtt`] reads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Container {
+    Matroska,
+    Mp4,
+}
+
+impl Container {
+    /// Told by the file's first bytes: an EBML header, or an `ftyp` box.
+    fn of(file: &std::fs::File) -> Option<Self> {
+        use std::os::unix::fs::FileExt;
+        let mut start = [0; 8];
+        file.read_exact_at(&mut start, 0).ok()?;
+        match start {
+            [0x1A, 0x45, 0xDF, 0xA3, ..] => Some(Self::Matroska),
+            [_, _, _, _, b'f', b't', b'y', b'p'] => Some(Self::Mp4),
+            _ => None,
+        }
+    }
+}
+
+/// The `place`-th subtitle track of a Matroska or MP4 file in WebVTT. The
+/// file's index leads to the track's lines where it lists them; otherwise the
+/// whole file is read, which takes as long as copying it. Blocking.
+///
+/// # Errors
+///
+/// The file is neither Matroska nor MP4, cannot be read, or the track holds
+/// no text.
+pub fn embedded_webvtt(path: &std::path::Path, place: u32) -> crate::Result<String> {
+    let unreadable =
+        |why: String| crate::NdError::Unsupported(format!("{}: {why}", path.display()));
+    let file = std::fs::File::open(path).map_err(|err| unreadable(err.to_string()))?;
+    let container = Container::of(&file)
+        .ok_or_else(|| unreadable("neither a Matroska nor an MP4 file".into()))?;
+    let indexed = match container {
+        Container::Matroska => matroska::matroska_cues(&file, place),
+        Container::Mp4 => mp4::mp4_cues(&file, place),
+    };
+    let lines = match indexed {
+        Some(lines) => lines,
+        None => demuxed::demuxed_cues(path, container, place)?,
+    };
+    if lines.iter().all(|cue| cue.text.trim().is_empty()) {
+        return Err(unreadable(format!("subtitle track {place} holds no text")));
+    }
+    Ok(cues::webvtt(lines))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures");
+    const MAIN_TRACK: &str = "WEBVTT\n\n00:00:01.000 --> 00:00:02.500\nFirst <i>line</i>\n\n00:00:04.000 --> 00:00:05.000\nSecond &amp; last\n";
+    const OTHER_TRACK: &str = "WEBVTT\n\n00:00:00.500 --> 00:00:01.500\nOther track\n";
+
+    fn fixture(name: &str) -> std::path::PathBuf {
+        std::path::Path::new(FIXTURES).join(name)
+    }
+
+    #[test]
+    fn indexed_tracks_are_read_through_the_index() {
+        for name in ["subtitles-indexed.mkv", "subtitles.mp4"] {
+            let path = fixture(name);
+            let file = std::fs::File::open(&path).unwrap();
+            let indexed = match Container::of(&file) {
+                Some(Container::Matroska) => matroska::matroska_cues(&file, 1),
+                Some(Container::Mp4) => mp4::mp4_cues(&file, 1),
+                None => panic!("{name} is a fixture of a known container"),
+            };
+            assert!(indexed.is_some(), "{name}: the index leads to the lines");
+            // MP4 text keeps italics in style records, which are not read.
+            let main = match name {
+                "subtitles.mp4" => MAIN_TRACK.replace("<i>line</i>", "line"),
+                _ => MAIN_TRACK.to_owned(),
+            };
+            assert_eq!(embedded_webvtt(&path, 1).unwrap(), main, "{name}");
+            assert_eq!(embedded_webvtt(&path, 0).unwrap(), OTHER_TRACK, "{name}");
+            assert!(embedded_webvtt(&path, 2).is_err(), "{name}: no third track");
+        }
+    }
+
+    /// GStreamer's Matroska muxer indexes no subtitle blocks: the whole file
+    /// is read, with the same lines.
+    #[test]
+    fn unindexed_tracks_are_demuxed() {
+        crate::pipeline::init().unwrap();
+        let dir = std::env::temp_dir();
+        let lines = dir.join(format!("nd-unindexed-{}.srt", std::process::id()));
+        let film = dir.join(format!("nd-unindexed-{}.mkv", std::process::id()));
+        std::fs::write(
+            &lines,
+            "1\n00:00:01,000 --> 00:00:02,500\nFirst <i>line</i>\n\n2\n00:00:04,000 --> 00:00:05,000\nSecond & last\n",
+        )
+        .unwrap();
+        crate::pipeline::write_test_media(&format!(
+            "matroskamux name=mux ! filesink location=\"{}\" \
+             videotestsrc num-buffers=12 ! video/x-raw,width=16,height=16,framerate=2/1 \
+             ! vp8enc deadline=1 ! mux. filesrc location=\"{}\" ! subparse ! mux.",
+            film.display(),
+            lines.display()
+        ));
+        let file = std::fs::File::open(&film).unwrap();
+        assert!(
+            matroska::matroska_cues(&file, 0).is_none(),
+            "no index to the lines"
+        );
+        let read = embedded_webvtt(&film, 0);
+        std::fs::remove_file(&film).unwrap();
+        std::fs::remove_file(&lines).unwrap();
+        // GStreamer's muxer drops the italics when it writes the line.
+        assert_eq!(read.unwrap(), MAIN_TRACK.replace("<i>line</i>", "line"));
+    }
+
+    /// Every truncation of the fixtures and every byte of their headers set
+    /// to each of three values reads as lines, nothing or an error, never a
+    /// panic or a hang.
+    #[test]
+    fn damaged_files_are_refused() {
+        let scratch = std::env::temp_dir().join(format!("nd-damaged-{}", std::process::id()));
+        for name in ["subtitles-indexed.mkv", "subtitles.mp4"] {
+            let bytes = std::fs::read(fixture(name)).unwrap();
+            let read = |damaged: &[u8]| {
+                std::fs::write(&scratch, damaged).unwrap();
+                let file = std::fs::File::open(&scratch).unwrap();
+                let _ = matroska::matroska_cues(&file, 1);
+                let _ = mp4::mp4_cues(&file, 1);
+            };
+            for length in 0..bytes.len() {
+                read(bytes.get(..length).unwrap());
+            }
+            for at in 0..bytes.len() {
+                for value in [0x00, 0x7F, 0xFF] {
+                    let mut damaged = bytes.clone();
+                    if let Some(byte) = damaged.get_mut(at) {
+                        *byte = value;
+                    }
+                    read(&damaged);
+                }
+            }
+        }
+        std::fs::remove_file(&scratch).unwrap();
+    }
 
     #[test]
     fn colors_read_as_mpv_writes_them() {
