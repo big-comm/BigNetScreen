@@ -199,12 +199,83 @@ pub fn duration(source: &MediaSource) -> Option<f64> {
 /// black while the sound plays. `None` when the file could not be read.
 /// Blocking.
 pub fn cast_plays_streams(source: &MediaSource) -> Option<bool> {
+    plays_streams(source, cast_plays_stream)
+}
+
+/// A film's streams in the terms DLNA names its MP4 profiles by
+/// (`AVC_MP4_HP_HD_AAC`): the H.264 profile, whether the picture is HD, and
+/// the sound a receiver plays first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AvcFilm {
+    pub profile: AvcProfile,
+    /// Taller than standard definition's 576 lines.
+    pub hd: bool,
+    /// `None` for a film without sound.
+    pub audio: Option<FilmAudio>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AvcProfile {
+    Baseline,
+    Main,
+    High,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FilmAudio {
+    Aac,
+    Mp3,
+}
+
+/// Describes a film that a DLNA profile can name: one 8-bit H.264 picture,
+/// and AAC or MP3 as its first sound, the formats every television listing
+/// `video/mp4` decodes. `None` for anything else, or a file that could not
+/// be read. Blocking.
+pub fn avc_film(source: &MediaSource) -> Option<AvcFilm> {
+    use gstreamer_pbutils::prelude::DiscovererStreamInfoExt;
+    let discovered = discover(source)?;
+    let [video] = discovered.video_streams().try_into().ok()?;
+    let caps = video.caps()?;
+    let picture = caps.structure(0)?;
+    if picture.name() != "video/x-h264"
+        || picture
+            .get::<u32>("bit-depth-luma")
+            .is_ok_and(|depth| depth != 8)
+    {
+        return None;
+    }
+    let profile = match picture.get::<&str>("profile").ok()? {
+        "baseline" | "constrained-baseline" => AvcProfile::Baseline,
+        "main" => AvcProfile::Main,
+        "high" | "progressive-high" | "constrained-high" => AvcProfile::High,
+        _ => return None,
+    };
+    let audio = match discovered.audio_streams().first() {
+        None => None,
+        Some(sound) => {
+            let caps = sound.caps()?;
+            let sound = caps.structure(0)?;
+            match (sound.name().as_str(), sound.get::<i32>("mpegversion")) {
+                ("audio/mpeg", Ok(2 | 4)) => Some(FilmAudio::Aac),
+                ("audio/mpeg", Ok(1)) if mp3_or_aac(sound) => Some(FilmAudio::Mp3),
+                _ => return None,
+            }
+        }
+    };
+    Some(AvcFilm {
+        profile,
+        hd: video.height() > 576,
+        audio,
+    })
+}
+
+fn plays_streams(source: &MediaSource, plays: fn(&gst::StructureRef) -> bool) -> Option<bool> {
     use gstreamer_pbutils::prelude::DiscovererStreamInfoExt;
     let discovered = discover(source)?;
     let video = discovered.video_streams().into_iter().map(|s| s.caps());
     let audio = discovered.audio_streams().into_iter().map(|s| s.caps());
     Some(video.chain(audio).all(|caps| {
-        caps.and_then(|caps| caps.structure(0).map(cast_plays_stream))
+        caps.and_then(|caps| caps.structure(0).map(plays))
             .unwrap_or(false)
     }))
 }
@@ -213,12 +284,16 @@ fn cast_plays_stream(stream: &gst::StructureRef) -> bool {
     match stream.name().as_str() {
         "video/x-h264" | "video/x-vp8" | "video/x-vp9" => true,
         "audio/x-opus" | "audio/x-vorbis" | "audio/x-flac" | "audio/x-raw" => true,
-        // MPEG-1 layer 3 (MP3), or AAC; layer 2 is not played.
-        "audio/mpeg" => match stream.get::<i32>("mpegversion") {
-            Ok(1) => stream.get::<i32>("layer").map_or(true, |layer| layer == 3),
-            Ok(2 | 4) => true,
-            _ => false,
-        },
+        "audio/mpeg" => mp3_or_aac(stream),
+        _ => false,
+    }
+}
+
+/// MPEG-1 layer 3 (MP3), or AAC; layer 2 is not played.
+fn mp3_or_aac(stream: &gst::StructureRef) -> bool {
+    match stream.get::<i32>("mpegversion") {
+        Ok(1) => stream.get::<i32>("layer").map_or(true, |layer| layer == 3),
+        Ok(2 | 4) => true,
         _ => false,
     }
 }
@@ -630,12 +705,18 @@ mod tests {
         let dir = std::env::temp_dir();
         let played = dir.join(format!("bns-codecs-vp8-{}.webm", std::process::id()));
         let unplayed = dir.join(format!("bns-codecs-theora-{}.mkv", std::process::id()));
-        for (path, mux, video) in [
-            (&played, "webmmux", "vp8enc deadline=1"),
-            (&unplayed, "matroskamux", "theoraenc"),
+        let film = dir.join(format!("bns-codecs-h264-{}.mp4", std::process::id()));
+        let deep = dir.join(format!("bns-codecs-h264-10bit-{}.mp4", std::process::id()));
+        let h264 =
+            |format| format!("videoconvert ! video/x-raw,format={format} ! x264enc ! h264parse");
+        for (path, mux, video, audio) in [
+            (&played, "webmmux", "vp8enc deadline=1".into(), "vorbisenc"),
+            (&unplayed, "matroskamux", "theoraenc".into(), "vorbisenc"),
+            (&film, "mp4mux", h264("I420"), "avenc_aac ! aacparse"),
+            (&deep, "mp4mux", h264("I420_10LE"), "avenc_aac ! aacparse"),
         ] {
             crate::pipeline::write_test_media(&format!(
-                "{mux} name=mux ! filesink location=\"{}\" videotestsrc num-buffers=10 ! video/x-raw,width=64,height=48,framerate=10/1 ! {video} ! mux. audiotestsrc num-buffers=10 ! vorbisenc ! mux.",
+                "{mux} name=mux ! filesink location=\"{}\" videotestsrc num-buffers=10 ! video/x-raw,width=64,height=48,framerate=10/1 ! {video} ! mux. audiotestsrc num-buffers=10 ! {audio} ! mux.",
                 path.display()
             ));
         }
@@ -651,10 +732,28 @@ mod tests {
             cast_plays_streams(&MediaSource::File(dir.join("bns-missing.webm"))),
             None
         );
+        // DLNA names an H.264 film with AAC, and has no MP4 profile for VP8
+        // with Vorbis, though both reach a Chromecast as they are.
+        assert_eq!(
+            avc_film(&MediaSource::File(film.clone())),
+            Some(AvcFilm {
+                profile: AvcProfile::High,
+                hd: false,
+                audio: Some(FilmAudio::Aac),
+            })
+        );
+        assert_eq!(
+            cast_plays_streams(&MediaSource::File(film.clone())),
+            Some(true)
+        );
+        assert_eq!(avc_film(&MediaSource::File(played.clone())), None);
+        // No DLNA profile names 10-bit H.264, which few televisions decode.
+        assert_eq!(avc_film(&MediaSource::File(deep.clone())), None);
         // Ten frames a second, as the fixture was written.
         assert_eq!(frame_rate(&MediaSource::File(played.clone())), Some(10));
-        std::fs::remove_file(played).unwrap();
-        std::fs::remove_file(unplayed).unwrap();
+        for path in [played, unplayed, film, deep] {
+            std::fs::remove_file(path).unwrap();
+        }
     }
 
     #[test]

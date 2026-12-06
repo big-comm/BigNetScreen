@@ -6,6 +6,7 @@
 //! drive the item ([`crate::avtransport`]), `ConnectionManager` to ask which
 //! formats it accepts, and `RenderingControl` for its volume.
 
+use nd_core::media::{AvcFilm, AvcProfile, FilmAudio};
 use nd_core::sink::{UpnpRenderer, UpnpService};
 use nd_core::{NdError, Result};
 
@@ -42,14 +43,14 @@ impl Renderer {
         })
     }
 
-    /// The content types the renderer lists as ones it plays, lower case.
-    /// Empty when it does not say: that is no answer, not "nothing".
-    pub async fn accepted_types(&self) -> Result<Vec<String>> {
+    /// The formats the renderer lists as ones it plays. Empty when it does
+    /// not say: that is no answer, not "nothing".
+    pub async fn accepted_formats(&self) -> Result<Vec<Accepted>> {
         let Some(control) = &self.connection_manager else {
             return Ok(Vec::new());
         };
         let response = upnp::soap(control, "GetProtocolInfo", "").await?;
-        Ok(parse_sink_types(
+        Ok(parse_sink_formats(
             upnp::tag_text(&response, "Sink").unwrap_or(""),
         ))
     }
@@ -95,14 +96,60 @@ impl Renderer {
     }
 }
 
-/// Whether `content_type` is among what the renderer accepts. `audio/wav` and
-/// its two other spellings are one format to every renderer that lists any.
-pub fn accepts(accepted: &[String], content_type: &str) -> bool {
+/// One format a renderer lists: a content type, lower case, and the DLNA
+/// profile it is limited to, `None` for any.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Accepted {
+    pub content_type: String,
+    pub profile: Option<String>,
+}
+
+/// Whether `content_type` is among what the renderer accepts, in any profile.
+/// `audio/wav` and its two other spellings are one format to every renderer
+/// that lists any.
+pub fn accepts(accepted: &[Accepted], content_type: &str) -> bool {
     const WAV: [&str; 3] = ["audio/wav", "audio/x-wav", "audio/wave"];
     let wanted = content_type.to_ascii_lowercase();
     accepted.iter().any(|accepted| {
-        *accepted == wanted || (WAV.contains(&accepted.as_str()) && WAV.contains(&wanted.as_str()))
+        let listed = accepted.content_type.as_str();
+        listed == wanted || (WAV.contains(&listed) && WAV.contains(&wanted.as_str()))
     })
+}
+
+/// Whether the renderer plays `film` in a `content_type` container: it lists
+/// the type for any profile, or a DLNA profile that names the film. A profile
+/// is read by its parts (`AVC_MP4_HP_HD_AAC`: H.264 High, HD, AAC), not
+/// matched against DLNA's whole table, so a profile for a smaller HD size
+/// passes too.
+pub fn accepts_film(accepted: &[Accepted], content_type: &str, film: &AvcFilm) -> bool {
+    let wanted = content_type.to_ascii_lowercase();
+    accepted
+        .iter()
+        .filter(|accepted| accepted.content_type == wanted)
+        .any(|accepted| {
+            accepted
+                .profile
+                .as_deref()
+                .is_none_or(|profile| profile_names_film(profile, film))
+        })
+}
+
+fn profile_names_film(profile: &str, film: &AvcFilm) -> bool {
+    let Some(rest) = profile.strip_prefix("AVC_MP4_") else {
+        return false;
+    };
+    let picture = match film.profile {
+        AvcProfile::Baseline => ["BL_", "MP_", "HP_"].iter().any(|p| rest.starts_with(p)),
+        AvcProfile::Main => rest.starts_with("MP_") || rest.starts_with("HP_"),
+        AvcProfile::High => rest.starts_with("HP_"),
+    };
+    let size = !film.hd || rest.contains("_HD");
+    let sound = match film.audio {
+        None => true,
+        Some(FilmAudio::Aac) => rest.contains("_AAC"),
+        Some(FilmAudio::Mp3) => rest.contains("_MPEG1_L3"),
+    };
+    picture && size && sound
 }
 
 /// `CurrentVolume` (0 to 100) as 0 to 1. Rust's float parser also takes
@@ -116,17 +163,29 @@ fn volume_level(text: &str) -> Option<f64> {
     Some((level / 100.0).clamp(0.0, 1.0))
 }
 
-/// The third field of each `protocolInfo` in a `Sink` list.
-fn parse_sink_types(sink: &str) -> Vec<String> {
-    let mut types: Vec<String> = sink
+/// The third and fourth fields of each `protocolInfo` in a `Sink` list:
+/// the content type, and the `DLNA.ORG_PN` profile it is limited to.
+fn parse_sink_formats(sink: &str) -> Vec<Accepted> {
+    let mut formats: Vec<Accepted> = sink
         .split(',')
-        .filter_map(|info| info.trim().split(':').nth(2))
-        .map(str::to_ascii_lowercase)
-        .filter(|content_type| content_type.contains('/'))
+        .filter_map(|info| {
+            let mut fields = info.trim().splitn(4, ':').skip(2);
+            let content_type = fields.next()?.to_ascii_lowercase();
+            let profile = fields.next().and_then(|extra| {
+                extra
+                    .split(';')
+                    .find_map(|field| field.strip_prefix("DLNA.ORG_PN="))
+                    .map(str::to_string)
+            });
+            content_type.contains('/').then_some(Accepted {
+                content_type,
+                profile,
+            })
+        })
         .collect();
-    types.sort();
-    types.dedup();
-    types
+    formats.sort_by(|a, b| (&a.content_type, &a.profile).cmp(&(&b.content_type, &b.profile)));
+    formats.dedup();
+    formats
 }
 
 #[cfg(test)]
@@ -143,25 +202,70 @@ mod tests {
     }
 
     #[test]
-    fn sink_list_yields_content_types() {
+    fn sink_list_yields_formats() {
         // Abridged from a Panasonic TX-75GX880's answer.
         let sink = "http-get:*:audio/mpeg:DLNA.ORG_PN=MP3,http-get:*:audio/L16;rate=44100;channels=2:DLNA.ORG_PN=LPCM,\
                     http-get:*:audio/x-wav:*, http-get:*:video/mpeg:*,http-get:*:audio/flac:*,junk";
-        let types = parse_sink_types(sink);
+        let formats = parse_sink_formats(sink);
+        let listed: Vec<(&str, Option<&str>)> = formats
+            .iter()
+            .map(|f| (f.content_type.as_str(), f.profile.as_deref()))
+            .collect();
         assert_eq!(
-            types,
+            listed,
             [
-                "audio/flac",
-                "audio/l16;rate=44100;channels=2",
-                "audio/mpeg",
-                "audio/x-wav",
-                "video/mpeg"
+                ("audio/flac", None),
+                ("audio/l16;rate=44100;channels=2", Some("LPCM")),
+                ("audio/mpeg", Some("MP3")),
+                ("audio/x-wav", None),
+                ("video/mpeg", None),
             ]
         );
-        assert!(accepts(&types, "audio/mpeg"));
-        assert!(accepts(&types, "audio/wav"), "any spelling of wav");
-        assert!(accepts(&types, "Audio/MPEG"), "content types ignore case");
-        assert!(!accepts(&types, "audio/ogg"));
+        assert!(accepts(&formats, "audio/mpeg"));
+        assert!(accepts(&formats, "audio/wav"), "any spelling of wav");
+        assert!(accepts(&formats, "Audio/MPEG"), "content types ignore case");
+        assert!(!accepts(&formats, "audio/ogg"));
         assert!(!accepts(&[], "audio/mpeg"));
+    }
+
+    #[test]
+    fn films_match_listed_profiles() {
+        let film = AvcFilm {
+            profile: AvcProfile::High,
+            hd: true,
+            audio: Some(FilmAudio::Aac),
+        };
+        let renderer = |sink| parse_sink_formats(sink);
+        // Any profile of the container.
+        assert!(accepts_film(
+            &renderer("http-get:*:video/mp4:*"),
+            "video/mp4",
+            &film
+        ));
+        assert!(accepts_film(
+            &renderer("http-get:*:video/mp4:DLNA.ORG_PN=AVC_MP4_HP_HD_AAC;DLNA.ORG_FLAGS=8d10"),
+            "video/mp4",
+            &film
+        ));
+        for sink in [
+            // Main profile, standard definition, MP3, or another container.
+            "http-get:*:video/mp4:DLNA.ORG_PN=AVC_MP4_MP_HD_AAC",
+            "http-get:*:video/mp4:DLNA.ORG_PN=AVC_MP4_HP_SD_AAC",
+            "http-get:*:video/mp4:DLNA.ORG_PN=AVC_MP4_HP_HD_MPEG1_L3",
+            "http-get:*:video/mpeg:*",
+            "",
+        ] {
+            assert!(!accepts_film(&renderer(sink), "video/mp4", &film), "{sink}");
+        }
+        let small = AvcFilm {
+            profile: AvcProfile::Baseline,
+            hd: false,
+            audio: Some(FilmAudio::Mp3),
+        };
+        assert!(accepts_film(
+            &renderer("http-get:*:video/mp4:DLNA.ORG_PN=AVC_MP4_MP_SD_MPEG1_L3"),
+            "video/mp4",
+            &small
+        ));
     }
 }

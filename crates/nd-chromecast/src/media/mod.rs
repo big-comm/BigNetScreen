@@ -26,7 +26,7 @@ use nd_core::media::{MediaCommand, MediaSource, PlaybackStart, PlaybackState};
 use nd_core::sink::{Sink, UpnpRenderer};
 use nd_core::{NdError, Result};
 use nd_dlna::avtransport;
-use nd_dlna::renderer::{Renderer, accepts};
+use nd_dlna::renderer::{Accepted, Renderer, accepts, accepts_film};
 
 use crate::cast::{CastChannel, DEFAULT_MEDIA_RECEIVER};
 use crate::file_server::{FileServer, MediaFile, MediaKind};
@@ -159,6 +159,8 @@ pub struct MediaStatus {
 struct Shared {
     status: Mutex<MediaStatus>,
     stopping: AtomicBool,
+    /// See [`MediaSession::receiver_fetches`].
+    receiver_fetches: AtomicBool,
     latest: Mutex<Latest>,
 }
 
@@ -404,8 +406,9 @@ impl MediaSession {
         )
     }
 
-    /// A DLNA television plays the files itself when it lists their format,
-    /// so music goes as music, and gets them decoded otherwise, as
+    /// A DLNA television plays the files itself when it lists their format
+    /// and decodes their streams ([`tv_plays_as_is`]), so music goes as music
+    /// and a film is not encoded again, and gets them decoded otherwise, as
     /// [`Self::start_mirroring`] does.
     pub fn start_upnp(
         sink: Arc<dyn Sink>,
@@ -420,26 +423,26 @@ impl MediaSession {
             move |files, shared, mut cancelled, commands| async move {
                 let outcome = async {
                     let tv = Renderer::new(&renderer)?;
-                    let accepted = tv.accepted_types().await.unwrap_or_default();
-                    let native: Option<Vec<MediaFile>> = files
-                        .iter()
-                        .map(|item| match item {
-                            MediaItem::File(file)
-                                if file.kind == MediaKind::Music
-                                    && file.plays_natively()
-                                    && accepts(&accepted, file.content_type) =>
-                            {
-                                Some(file.clone())
+                    let accepted = tv.accepted_formats().await.unwrap_or_default();
+                    let mut native = Some(Vec::with_capacity(files.len()));
+                    for item in &files {
+                        match item {
+                            MediaItem::File(file) if tv_plays_as_is(file, &accepted).await => {
+                                native.get_or_insert_default().push(file.clone());
                             }
-                            _ => None,
-                        })
-                        .collect();
+                            _ => {
+                                native = None;
+                                break;
+                            }
+                        }
+                    }
                     let Some(native) = native else {
                         return DecodedQueue::new(sink, Some(&tv), &shared, cancelled, commands, start)
                             .play(files)
                             .await;
                     };
                     let server = FileServer::start(renderer.address, port, native).await?;
+                    shared.receiver_fetches.store(true, Ordering::Relaxed);
                     let result = tokio::select! {
                         result = upnp_queue::play_upnp_queue(&tv, &server, &shared, files, commands, start) => result,
                         _ = cancelled.changed() => Ok(()),
@@ -480,6 +483,7 @@ impl MediaSession {
                 ..Default::default()
             }),
             stopping: AtomicBool::new(false),
+            receiver_fetches: AtomicBool::new(false),
             latest: Mutex::default(),
         });
         let (cancel, cancelled) = watch::channel(false);
@@ -516,6 +520,12 @@ impl MediaSession {
         })
     }
 
+    /// Whether a DLNA television fetches the files itself, so no stream of
+    /// this computer carries them and the session is under way without one.
+    pub fn receiver_fetches(&self) -> bool {
+        self.shared.receiver_fetches.load(Ordering::Relaxed)
+    }
+
     pub fn status(&self) -> MediaStatus {
         self.shared
             .status
@@ -526,6 +536,27 @@ impl MediaSession {
 
     pub fn is_finished(&self) -> bool {
         self.status().finished
+    }
+}
+
+/// Whether a DLNA television that lists `accepted` plays `file` as it is,
+/// with the tracks the player chose: music whose format it lists, and a film
+/// it lists in that container and DLNA profile ([`accepts_film`]).
+async fn tv_plays_as_is(file: &MediaFile, accepted: &[Accepted]) -> bool {
+    if !file.plays_natively() {
+        return false;
+    }
+    match file.kind {
+        MediaKind::Music => accepts(accepted, file.content_type),
+        MediaKind::Video => {
+            let source = MediaSource::File(file.path.clone());
+            tokio::task::spawn_blocking(move || nd_core::media::avc_film(&source))
+                .await
+                .ok()
+                .flatten()
+                .is_some_and(|film| accepts_film(accepted, file.content_type, &film))
+        }
+        MediaKind::Photo => false,
     }
 }
 
@@ -598,6 +629,7 @@ mod tests {
         let shared = Shared {
             status: Mutex::new(MediaStatus::default()),
             stopping: AtomicBool::new(true),
+            receiver_fetches: AtomicBool::new(false),
             latest: Mutex::default(),
         };
         shared.finish(Err(NdError::Protocol("STOP unconfirmed".into())));
@@ -621,6 +653,7 @@ mod tests {
         let shared = Shared {
             status: Mutex::new(MediaStatus::default()),
             stopping: AtomicBool::new(false),
+            receiver_fetches: AtomicBool::new(false),
             latest: Mutex::default(),
         };
         assert_eq!(queue.pending.back().unwrap().0, 1);
@@ -723,6 +756,7 @@ mod tests {
         let shared = Shared {
             status: Mutex::new(MediaStatus::default()),
             stopping: AtomicBool::new(false),
+            receiver_fetches: AtomicBool::new(false),
             latest: Mutex::default(),
         };
         let mut queue = Queue::new(vec![fixture("a.mp4"), fixture("b.mp4"), fixture("c.mp4")]);
