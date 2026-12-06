@@ -248,6 +248,7 @@ impl Negotiated {
 
     /// The most playout delay the receiver declared it would hold, in ms.
     pub(crate) fn max_delay_ms(&self) -> Option<u32> {
+        let audio_accepted = self.audio().is_some();
         let video = self
             .answer
             .video_limits
@@ -258,7 +259,10 @@ impl Negotiated {
             .audio_limits
             .as_ref()
             .and_then(|l| l.max_delay_ms);
-        video.into_iter().chain(audio).min()
+        video
+            .into_iter()
+            .chain(audio.filter(|_| audio_accepted))
+            .min()
     }
 }
 

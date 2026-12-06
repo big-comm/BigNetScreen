@@ -218,6 +218,8 @@ pub(super) struct StreamSender {
     /// How far they are behind now: the slip grows a little per frame.
     timestamp_slip: Duration,
     first_frame_sent: Option<Instant>,
+    /// The previous video frame's running time, which bounds the slip's step.
+    last_pts: Option<gst::ClockTime>,
 }
 
 impl StreamSender {
@@ -286,6 +288,7 @@ impl StreamSender {
             timestamp_slip_target: Duration::ZERO,
             timestamp_slip: Duration::ZERO,
             first_frame_sent: None,
+            last_pts: None,
         })
     }
 
@@ -389,10 +392,15 @@ impl StreamSender {
 
         let first_frame_sent = *self.first_frame_sent.get_or_insert_with(Instant::now);
         if first_frame_sent.elapsed() > TIMESTAMP_SLIP_START {
-            // Half a frame interval per frame keeps the timestamps rising.
-            self.timestamp_slip = (self.timestamp_slip + self.expected_frame_interval / 2)
-                .min(self.timestamp_slip_target);
+            // At most half the time since the previous frame, so the
+            // timestamps keep rising when frames come in a burst.
+            let since_last = self.last_pts.map_or(self.expected_frame_interval, |last| {
+                Duration::from_nanos(pts.saturating_sub(last).nseconds())
+            });
+            let step = since_last.min(self.expected_frame_interval) / 2;
+            self.timestamp_slip = (self.timestamp_slip + step).min(self.timestamp_slip_target);
         }
+        self.last_pts = Some(pts);
         let rtp_timestamp = rtp_ticks(self.slipped_ns(pts), self.time_base);
 
         let encrypted = encrypt_frame(&self.keys.key, &self.keys.iv_mask, self.frame_id, frame);
@@ -984,9 +992,13 @@ mod tests {
     }
 
     fn push(frames: &gst_app::AppSrc, index: u64, key: bool) {
+        push_at(frames, 33 * index, key);
+    }
+
+    fn push_at(frames: &gst_app::AppSrc, ms: u64, key: bool) {
         let mut buffer = gst::Buffer::from_slice(vec![0u8; 64]);
         let buffer_mut = buffer.get_mut().unwrap();
-        buffer_mut.set_pts(gst::ClockTime::from_mseconds(33 * index));
+        buffer_mut.set_pts(gst::ClockTime::from_mseconds(ms));
         if !key {
             buffer_mut.set_flags(gst::BufferFlags::DELTA_UNIT);
         }
@@ -1107,6 +1119,36 @@ mod tests {
         let captured = 29 * 33 * ticks_per_ms;
         let slip = u32::try_from(LOW_LATENCY_TIMESTAMP_SLIP.as_millis()).unwrap() * ticks_per_ms;
         assert_eq!(stamps[29] - stamps[0], captured - slip);
+        pipeline.set_state(gst::State::Null).unwrap();
+    }
+
+    #[test]
+    fn slipped_timestamps_keep_rising_through_a_burst() {
+        let (mut sender, frames, peer, pipeline) = video_sender();
+        sender.timestamp_slip_target = LOW_LATENCY_TIMESTAMP_SLIP;
+        peer.set_nonblocking(true).unwrap();
+        push_at(&frames, 0, true);
+        pump_frame(&mut sender);
+        sender.first_frame_sent = Some(Instant::now() - TIMESTAMP_SLIP_START * 2);
+        // Frames 5 ms apart, far under the 33 ms interval.
+        for ms in [33, 38, 43, 48, 53] {
+            push_at(&frames, ms, false);
+            pump_frame(&mut sender);
+        }
+        let mut stamps = Vec::new();
+        let mut packet = [0u8; 1500];
+        while let Ok(size) = peer.recv(&mut packet) {
+            if size > 12 && packet[1] & 0x7f == mirror::RTP_PAYLOAD_H264 {
+                stamps.push(u32::from_be_bytes([
+                    packet[4], packet[5], packet[6], packet[7],
+                ]));
+            }
+        }
+        assert_eq!(stamps.len(), 6);
+        assert!(
+            stamps.windows(2).all(|pair| pair[1] > pair[0]),
+            "{stamps:?}"
+        );
         pipeline.set_state(gst::State::Null).unwrap();
     }
 

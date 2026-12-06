@@ -101,11 +101,14 @@ impl AckWindow {
             let now = Instant::now();
             self.last_progress = now;
             self.checkpoint = expanded;
-            let mut newest_acked = None;
+            // The oldest frame the checkpoint passed waited longest: the
+            // frames behind it were held up by its repair.
+            let mut oldest_acked = None;
             while self.unacked_sent.len() > self.pending() as usize {
-                newest_acked = self.unacked_sent.pop_front();
+                let sent = self.unacked_sent.pop_front();
+                oldest_acked = oldest_acked.or(sent);
             }
-            if let Some(sent) = newest_acked {
+            if let Some(sent) = oldest_acked {
                 let waited = now.saturating_duration_since(sent);
                 self.worst_ack = Some(self.worst_ack.map_or(waited, |worst| worst.max(waited)));
             }
@@ -141,9 +144,11 @@ mod tests {
         for id in 0..3 {
             window.sent(id);
         }
-        let sent = Instant::now() - Duration::from_millis(40);
-        window.unacked_sent = VecDeque::from([sent, sent, Instant::now()]);
+        let now = Instant::now();
+        let sent = now - Duration::from_millis(40);
+        window.unacked_sent = VecDeque::from([sent, now - Duration::from_millis(10), now]);
         assert_eq!(window.oldest_unacked_sent(), Some(sent));
+        // Frame 1 arrived quickly, but the checkpoint waited for frame 0.
         assert!(window.acknowledge(1, None));
         let worst = window.take_worst_ack().unwrap();
         assert!(worst >= Duration::from_millis(40), "{worst:?}");

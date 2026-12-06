@@ -32,10 +32,12 @@ const KEY_FRAME_REQUEST_INTERVAL: Duration = Duration::from_millis(500);
 const STATS_INTERVAL: Duration = Duration::from_secs(5);
 /// NACK entries taken from the inbox per turn.
 const MAX_NACKS_PER_TURN: usize = 256;
-/// How long the receiver may take to report a playout delay change applied
-/// before the session stops moving it: a receiver that ignores the extension
-/// would otherwise get it on every frame.
+/// How long, and over how many frames carrying it, the receiver may take to
+/// report a playout delay change applied before the session stops moving
+/// it: a receiver that ignores the extension would otherwise get it on every
+/// frame. Frames count because a still screen sends few.
 const PLAYOUT_CHANGE_TIMEOUT: Duration = Duration::from_secs(2);
+const PLAYOUT_CHANGE_FRAMES: u32 = 30;
 
 /// What the threads of one session share with each other and with the
 /// session task.
@@ -111,8 +113,9 @@ pub(super) struct VideoControl {
     playout: Option<PlayoutControl>,
     /// The session's playout delay, shared with every track's sender.
     playout_delay_ms: Arc<AtomicU32>,
-    /// When the last change was announced and not yet reported applied.
-    playout_change_sent: Option<Instant>,
+    /// When the delay the receiver reports first differed from the
+    /// session's, and the video frame id then.
+    playout_change_sent: Option<(Instant, u32)>,
 }
 
 impl VideoControl {
@@ -204,9 +207,11 @@ impl VideoControl {
         };
         let wanted = self.playout_delay_ms.load(Ordering::Relaxed);
         if applied != wanted {
-            if self
+            let (since, first_frame) = *self
                 .playout_change_sent
-                .is_some_and(|sent| sent.elapsed() > PLAYOUT_CHANGE_TIMEOUT)
+                .get_or_insert((Instant::now(), sender.frame_id));
+            if since.elapsed() > PLAYOUT_CHANGE_TIMEOUT
+                && sender.frame_id.saturating_sub(first_frame) >= PLAYOUT_CHANGE_FRAMES
             {
                 tracing::warn!(
                     wanted_ms = wanted,
@@ -215,13 +220,14 @@ impl VideoControl {
                 );
                 self.playout_delay_ms.store(applied, Ordering::Relaxed);
                 self.playout = None;
+                self.playout_change_sent = None;
             }
             return;
         }
         self.playout_change_sent = None;
         if let Some(target_ms) = playout.observe(worst_ack, congested, Instant::now()) {
             self.playout_delay_ms.store(target_ms, Ordering::Relaxed);
-            self.playout_change_sent = Some(Instant::now());
+            self.playout_change_sent = Some((Instant::now(), sender.frame_id));
             tracing::info!(
                 target_ms,
                 from_ms = applied,

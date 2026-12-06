@@ -53,7 +53,9 @@ impl PlayoutControl {
     pub(crate) fn new(start_ms: u32, receiver_max_ms: Option<u32>, now: Instant) -> Self {
         Self {
             target_ms: start_ms,
-            ceiling_ms: receiver_max_ms.map_or(CEILING_MS, |max| max.min(CEILING_MS)),
+            ceiling_ms: receiver_max_ms
+                .map_or(CEILING_MS, |max| max.min(CEILING_MS))
+                .max(FLOOR_MS),
             needs: VecDeque::new(),
             last_change: now,
             last_down: None,
@@ -106,7 +108,9 @@ impl PlayoutControl {
             return self.change(raised, now);
         }
 
-        if congested || now.duration_since(self.last_change) < self.hold {
+        // No acknowledgement measured lately (a still screen sends few
+        // frames): nothing says a lower delay would hold.
+        if congested || self.needs.is_empty() || now.duration_since(self.last_change) < self.hold {
             return None;
         }
         let recent = self.needs.iter().map(|(_, need)| *need).max().unwrap_or(0);
@@ -241,10 +245,21 @@ mod tests {
     }
 
     #[test]
-    fn no_acknowledgement_measures_nothing() {
+    fn no_acknowledgement_never_lowers_the_delay() {
         let mut now = Instant::now();
         let mut control = PlayoutControl::new(100, None, now);
-        now += HOLD + WINDOW;
-        assert_eq!(control.observe(None, false, now), Some(70));
+        for _ in 0..4 * HOLD_WINDOWS {
+            now += WINDOW;
+            assert_eq!(control.observe(None, false, now), None);
+        }
+    }
+
+    #[test]
+    fn a_receiver_limit_below_the_floor_keeps_the_floor() {
+        let mut now = Instant::now();
+        let mut control = PlayoutControl::new(100, Some(5), now);
+        now += WINDOW;
+        assert_eq!(control.observe(ack(50), false, now), None);
+        assert_eq!(control.ceiling_ms, FLOOR_MS);
     }
 }
