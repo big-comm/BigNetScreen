@@ -27,6 +27,7 @@ pub mod secret;
 pub mod settings;
 pub mod sink;
 pub mod stream_server;
+pub mod subtitles;
 pub mod virtual_sink;
 pub mod xml;
 

@@ -93,12 +93,14 @@ impl PlaybackStart {
 ///
 /// A place counts the file's tracks of that kind in the order its container
 /// lists them, which is the order a player's track menu shows them in.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct TrackChoice {
     /// The audio track's place, or `None` to send no sound.
     pub audio: Option<u32>,
-    /// The subtitle drawn into the picture.
+    /// The subtitle shown over the picture.
     pub subtitle: Option<Subtitle>,
+    /// How the subtitle looks.
+    pub subtitle_style: crate::subtitles::SubtitleStyle,
 }
 
 impl Default for TrackChoice {
@@ -108,14 +110,16 @@ impl Default for TrackChoice {
         Self {
             audio: Some(0),
             subtitle: None,
+            subtitle_style: crate::subtitles::SubtitleStyle::default(),
         }
     }
 }
 
 impl TrackChoice {
-    /// Whether a receiver that fetches the file itself plays these tracks.
+    /// Whether a receiver that fetches the file itself plays these tracks:
+    /// the first sound, and no subtitle, so no style to draw.
     pub fn is_default(&self) -> bool {
-        *self == Self::default()
+        self.audio == Some(0) && self.subtitle.is_none()
     }
 }
 
@@ -359,10 +363,20 @@ fn played_position(pipeline: &gst::Pipeline) -> Option<gst::ClockTime> {
 #[derive(Clone, Debug, Default)]
 pub struct FilePlaybackControl {
     pipeline: Arc<Mutex<gst::glib::WeakRef<gst::Pipeline>>>,
+    subtitle_style: Arc<crate::subtitles::SubtitleStyle>,
 }
 
 impl FilePlaybackControl {
+    /// Controls a file whose subtitle text is drawn in `style`.
+    pub fn with_subtitle_style(style: crate::subtitles::SubtitleStyle) -> Self {
+        Self {
+            subtitle_style: Arc::new(style),
+            ..Self::default()
+        }
+    }
+
     pub fn attach(&self, pipeline: &gst::Pipeline) {
+        style_subtitle_text(pipeline, &self.subtitle_style);
         self.pipeline
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -525,6 +539,29 @@ fn set_paused(pipeline: &gst::Pipeline, paused: bool) -> crate::Result<()> {
 }
 
 /// Flushing seek on the decoder, which keeps a paused pipeline paused.
+/// Draws the subtitle text of `pipeline` in `style`. The subtitle overlay
+/// picks its renderer once it sees what the subtitle is: a text renderer is
+/// styled as it joins; DVD, DVB and Blu-ray subtitles are pictures already.
+fn style_subtitle_text(pipeline: &gst::Pipeline, style: &Arc<crate::subtitles::SubtitleStyle>) {
+    let Some(overlay) = pipeline.by_name(crate::pipeline::FILE_SUBTITLES_NAME) else {
+        return;
+    };
+    // The overlay hands its own font to the renderer it picks.
+    overlay.set_property("font-desc", style.font_description());
+    let Ok(overlay) = overlay.downcast::<gst::Bin>() else {
+        return;
+    };
+    let style = style.clone();
+    overlay.connect_deep_element_added(move |_, _, element| {
+        if element
+            .factory()
+            .is_some_and(|factory| factory.name() == "textoverlay")
+        {
+            style.style_text_overlay(element);
+        }
+    });
+}
+
 fn seek(
     pipeline: &gst::Pipeline,
     target: Option<f64>,

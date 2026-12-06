@@ -9,12 +9,15 @@
 //! that changes them writes the file and calls [`ServiceProxy::reload_settings`],
 //! which is one method instead of a second copy of every field.
 
+use std::collections::HashMap;
+
 use futures::StreamExt;
 
 use nd_capture::Requester;
 use nd_chromecast::file_server::MediaFile;
 use nd_chromecast::media::MediaItem;
 use nd_core::media::{MediaCommand, PlaybackStart, Subtitle, TrackChoice};
+use nd_core::subtitles::{MAX_SUBTITLE_BYTES, StyleValue, SubtitleStyle};
 
 use crate::engine::{self, Command};
 use crate::wire::{Issue, Media, PlayerSession, Receiver, Session, Status};
@@ -47,18 +50,43 @@ async fn inspect_media(paths: Vec<String>) -> zbus::fdo::Result<Vec<MediaFile>> 
     Ok(files)
 }
 
-/// The largest subtitle file read; a film's subtitles are a few hundred
-/// kilobytes.
-const MAX_SUBTITLE_BYTES: u64 = 16 * 1024 * 1024;
-
 /// The subtitle formats `subparse` reads, by extension.
 const SUBTITLE_EXTENSIONS: [&str; 7] = ["srt", "sub", "smi", "sami", "ssa", "ass", "vtt"];
+
+/// Reads the player's subtitle style: its `sub-*` settings by the names
+/// [`SubtitleStyle::set`] takes, each left as the player's default when the
+/// caller does not send it.
+fn subtitle_style(
+    settings: &HashMap<String, zbus::OwnedVariant>,
+) -> zbus::fdo::Result<SubtitleStyle> {
+    let mut style = SubtitleStyle::default();
+    for (key, value) in settings {
+        let value = match &**value {
+            zbus::Variant::Str(text) => StyleValue::Text(text.as_str()),
+            zbus::Variant::I32(number) => StyleValue::Integer(i64::from(*number)),
+            zbus::Variant::I64(number) => StyleValue::Integer(*number),
+            zbus::Variant::F64(number) => StyleValue::Number(*number),
+            zbus::Variant::Bool(flag) => StyleValue::Flag(*flag),
+            other => {
+                return Err(zbus::fdo::Error::InvalidArgs(format!(
+                    "subtitle style {key}: a {} value is not taken",
+                    other.value_signature()
+                )));
+            }
+        };
+        style
+            .set(key, value)
+            .map_err(|err| zbus::fdo::Error::InvalidArgs(err.to_string()))?;
+    }
+    Ok(style)
+}
 
 /// Reads the player's track choice: the audio track's place or -1 for none,
 /// the subtitle track's place or -1 for none, and a subtitle file, which
 /// wins over a subtitle track when not empty.
 async fn track_choice(
     (audio, subtitle, subtitle_file): (i32, i32, String),
+    subtitle_style: SubtitleStyle,
 ) -> zbus::fdo::Result<TrackChoice> {
     let place = |place: i32| {
         u32::try_from(place)
@@ -83,7 +111,11 @@ async fn track_choice(
     } else {
         Some(Subtitle::Track(place(subtitle)?))
     };
-    Ok(TrackChoice { audio, subtitle })
+    Ok(TrackChoice {
+        audio,
+        subtitle,
+        subtitle_style,
+    })
 }
 
 /// A subtitle file a caller named: an absolute path to a regular file of a
@@ -320,17 +352,23 @@ impl Service {
 
     /// Starts only while idle and returns a session id unique across restarts.
     /// `tracks` are those of the first file, the one the player shows; see
-    /// [`track_choice`].
+    /// [`track_choice`]. `subtitle_style` is how the player draws subtitles;
+    /// see [`subtitle_style`].
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "zbus injects the header and connection after the D-Bus arguments"
+    )]
     async fn start_player(
         &self,
         target: &str,
         paths: Vec<String>,
         start: (f64, bool, f64, bool, u32),
         tracks: (i32, i32, String),
+        subtitle_style: HashMap<String, zbus::OwnedVariant>,
         #[zbus(header)] header: zbus::message::Header<'_>,
         #[zbus(connection)] connection: &zbus::Connection,
     ) -> zbus::fdo::Result<String> {
-        let tracks = track_choice(tracks).await?;
+        let tracks = track_choice(tracks, self::subtitle_style(&subtitle_style)?).await?;
         let mut files = inspect_media(paths).await?;
         if let Some(first) = files.first_mut() {
             first.tracks = tracks;
@@ -397,10 +435,11 @@ impl Service {
     }
 
     #[zbus(property)]
-    /// 3: `StartPlayer` takes the tracks to send as a fourth argument. 2: the
-    /// start tuple carries the frame height as a fifth field.
+    /// 4: `StartPlayer` takes the tracks to send and the subtitle style as a
+    /// fourth and fifth argument. 2: the start tuple carries the frame height
+    /// as a fifth field.
     async fn player_api(&self) -> u32 {
-        3
+        4
     }
 
     #[zbus(property)]
@@ -479,6 +518,7 @@ pub trait Service {
         paths: &[String],
         start: (f64, bool, f64, bool, u32),
         tracks: (i32, i32, &str),
+        subtitle_style: HashMap<&str, zbus::Variant<'_>>,
     ) -> zbus::Result<String>;
     fn start_player_url(
         &self,
@@ -838,6 +878,11 @@ mod tests {
                         TrackChoice {
                             audio: Some(1),
                             subtitle: Some(Subtitle::File(expected_subtitle)),
+                            subtitle_style: SubtitleStyle {
+                                size: 48,
+                                backdrop: nd_core::subtitles::Backdrop::Box,
+                                ..SubtitleStyle::default()
+                            },
                         }
                     );
                     assert_eq!(
@@ -970,7 +1015,7 @@ mod tests {
         let expected_sender = client.unique_name().unwrap().to_string();
         let engine = answer_player_calls(incoming, expected_sender, subtitle.clone());
         tokio::time::timeout(Duration::from_secs(5), async {
-            assert_eq!(proxy.player_api().await.unwrap(), 3);
+            assert_eq!(proxy.player_api().await.unwrap(), 4);
             assert!(proxy.player_session().await.unwrap().id.is_empty());
             let file = [path.display().to_string()];
             let start = (1.0, true, 0.25, true, 720);
@@ -983,18 +1028,43 @@ mod tests {
             ] {
                 assert!(
                     proxy
-                        .start_player("living-room", &file, start, tracks)
+                        .start_player("living-room", &file, start, tracks, HashMap::new())
                         .await
                         .is_err(),
                     "{tracks:?}"
                 );
             }
+            for (key, value) in [
+                ("color", zbus::Variant::from("white")),
+                ("size", zbus::Variant::from(0)),
+                ("bold", zbus::Variant::from("yes")),
+            ] {
+                assert!(
+                    proxy
+                        .start_player(
+                            "living-room",
+                            &file,
+                            start,
+                            (0, -1, ""),
+                            HashMap::from([(key, value)])
+                        )
+                        .await
+                        .is_err(),
+                    "{key}"
+                );
+            }
+            let style = HashMap::from([
+                ("size", zbus::Variant::from(48)),
+                ("backdrop", zbus::Variant::from("box")),
+                ("added-later", zbus::Variant::from(true)),
+            ]);
             let id = proxy
                 .start_player(
                     "living-room",
                     &file,
                     start,
                     (1, 0, &subtitle.display().to_string()),
+                    style,
                 )
                 .await
                 .unwrap();

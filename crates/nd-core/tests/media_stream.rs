@@ -199,6 +199,74 @@ fn seek_moves_sound_with_picture() {
     std::fs::remove_file(&silent).unwrap();
 }
 
+/// Subtitle text is drawn in the player's style: here large and red, without
+/// outline, where the overlay's own default is small and white. The picture
+/// reaches the overlay with color at half resolution, so thin red strokes
+/// blur: only large letters keep a solid red inside.
+#[test]
+fn subtitle_text_takes_the_style() {
+    use nd_core::media::{FilePlaybackControl, MediaKind, MediaSource, Subtitle};
+    use nd_core::subtitles::{Argb, SubtitleStyle};
+    pipeline::init().unwrap();
+    let dir = std::env::temp_dir();
+    let film = dir.join(format!("nd-styled-{}.webm", std::process::id()));
+    let lines = dir.join(format!("nd-styled-{}.srt", std::process::id()));
+    write_fixture(&format!(
+        "videotestsrc num-buffers=60 pattern=black ! video/x-raw,width=640,height=360,framerate=30/1 \
+         ! vp8enc deadline=1 ! webmmux ! filesink location=\"{}\"",
+        film.display()
+    ));
+    std::fs::write(&lines, "1\n00:00:00,000 --> 00:00:10,000\nHHHH\n").unwrap();
+    let red_pixels = |style: SubtitleStyle| {
+        let video = VideoSource::Media {
+            source: MediaSource::File(film.clone()),
+            kind: MediaKind::Video,
+            title: "styled".into(),
+            subtitle: Some(Subtitle::File(lines.clone())),
+        };
+        let description = format!(
+            "{} ! videoconvert ! video/x-raw,format=RGB ! appsink name=picture sync=false {} ! fakesink sync=false",
+            video.description(),
+            AudioSource::MediaFile { track: None }.description()
+        );
+        let (built, _events) = pipeline::build_pipeline(&description, 0).unwrap();
+        let guard = PipelineGuard::new(built);
+        FilePlaybackControl::with_subtitle_style(style).attach(guard.pipeline());
+        guard.pipeline().set_state(gst::State::Playing).unwrap();
+        let sink = guard.pipeline().by_name("picture").unwrap();
+        let mut most = 0;
+        for _ in 0..30 {
+            let Some(sample) = sink.emit_by_name::<Option<gst::Sample>>(
+                "try-pull-sample",
+                &[&gst::ClockTime::from_seconds(5)],
+            ) else {
+                break;
+            };
+            let map = sample.buffer().unwrap().map_readable().unwrap();
+            let red = map
+                .as_slice()
+                .as_chunks::<3>()
+                .0
+                .iter()
+                .filter(|[r, g, b]| *r > 200 && *g < 80 && *b < 80)
+                .count();
+            most = most.max(red);
+        }
+        most
+    };
+    let red = red_pixels(SubtitleStyle {
+        size: 240,
+        color: Argb(0xFFFF_0000),
+        outline_size: 0.0,
+        ..SubtitleStyle::default()
+    });
+    let white = red_pixels(SubtitleStyle::default());
+    std::fs::remove_file(&film).unwrap();
+    std::fs::remove_file(&lines).unwrap();
+    assert!(red > 100, "the red style drew {red} red pixels");
+    assert_eq!(white, 0, "the default style is white");
+}
+
 #[test]
 fn original_size_comes_from_file() {
     use nd_core::media::{MediaSource, tv_frame};
@@ -255,6 +323,7 @@ fn chosen_tracks_are_sent() {
     let first_track = TrackChoice {
         audio: Some(0),
         subtitle: Some(Subtitle::Track(1)),
+        ..TrackChoice::default()
     };
     assert_eq!(
         play_tracks(&film, first_track, 0.0),
@@ -263,6 +332,7 @@ fn chosen_tracks_are_sent() {
     let second_track = TrackChoice {
         audio: Some(1),
         subtitle: Some(Subtitle::Track(0)),
+        ..TrackChoice::default()
     };
     assert_eq!(
         play_tracks(&film, second_track, 0.0),
@@ -271,6 +341,7 @@ fn chosen_tracks_are_sent() {
     let silent_with_file = TrackChoice {
         audio: None,
         subtitle: Some(Subtitle::File(beside.clone())),
+        ..TrackChoice::default()
     };
     assert_eq!(
         play_tracks(&film, silent_with_file, 6.0),

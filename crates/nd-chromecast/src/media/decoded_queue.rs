@@ -145,7 +145,7 @@ impl<'a> DecodedQueue<'a> {
     /// Streams one item until it ends, is skipped, sought or cancelled. The
     /// sink's session is always waited for, so its cleanup completes.
     async fn play_item(&mut self, file: &MediaItem, queue: &mut Queue) -> Result<ItemEnd> {
-        let control = FilePlaybackControl::default();
+        let control = FilePlaybackControl::with_subtitle_style(file.tracks().subtitle_style);
         let frame = {
             let source = file.source();
             let height = self.start.map_or(0, |start| start.height);

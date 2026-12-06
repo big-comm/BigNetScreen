@@ -1,0 +1,355 @@
+//! How a film's subtitles look on the receiver, as the player that sent it
+//! draws them, and the text form a Chromecast draws itself.
+//!
+//! The player keeps mpv's subtitle settings; [`SubtitleStyle`] carries them.
+//! Sizes and margins are mpv's scaled pixels: a 720-line picture's pixels, so
+//! the same setting covers the same share of any screen.
+
+use gst::prelude::*;
+use gstreamer as gst;
+
+/// The size mpv calls 100%.
+pub const NORMAL_SIZE: u32 = 36;
+/// The largest size and margin taken: a third of the picture.
+const MAX_SCALED: u32 = 240;
+/// The thickest outline and the farthest shadow taken, in scaled pixels.
+const MAX_EDGE: f64 = 20.0;
+/// The longest font name taken.
+const MAX_FONT_NAME: usize = 128;
+
+/// A color as `0xAARRGGBB`, the order of mpv's `#AARRGGBB`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Argb(pub u32);
+
+impl Argb {
+    /// Reads mpv's `#AARRGGBB` or `#RRGGBB` (opaque).
+    pub fn parse(text: &str) -> Option<Self> {
+        let hex = text.strip_prefix('#')?;
+        if !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            return None;
+        }
+        let value = u32::from_str_radix(hex, 16).ok()?;
+        match hex.len() {
+            8 => Some(Self(value)),
+            6 => Some(Self(0xFF00_0000 | value)),
+            _ => None,
+        }
+    }
+
+    pub fn alpha(self) -> u8 {
+        self.0.to_be_bytes()[0]
+    }
+
+    /// CSS's `#RRGGBBAA`, the order Cast's text track style takes.
+    pub fn css(self) -> String {
+        let [alpha, red, green, blue] = self.0.to_be_bytes();
+        format!("#{red:02X}{green:02X}{blue:02X}{alpha:02X}")
+    }
+}
+
+/// What sits behind the letters.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Backdrop {
+    /// A line around each letter, and a shadow under it.
+    Outline,
+    /// One box behind the lines, in the shadow color.
+    Box,
+}
+
+/// The look of subtitle text, from the player's `sub-*` settings.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SubtitleStyle {
+    /// A font family; empty for the receiver's own sans-serif.
+    pub font: String,
+    /// Scaled pixels, [`NORMAL_SIZE`] at 100%.
+    pub size: u32,
+    pub bold: bool,
+    pub color: Argb,
+    pub backdrop: Backdrop,
+    /// Scaled pixels; 0 draws no outline.
+    pub outline_size: f64,
+    pub outline_color: Argb,
+    /// Scaled pixels; 0 draws no shadow.
+    pub shadow_offset: f64,
+    pub shadow_color: Argb,
+    /// Distance from the bottom of the picture, in scaled pixels.
+    pub margin: u32,
+}
+
+impl Default for SubtitleStyle {
+    /// The player's own default, "Classic".
+    fn default() -> Self {
+        Self {
+            font: String::new(),
+            size: NORMAL_SIZE,
+            bold: false,
+            color: Argb(0xFFFF_FFFF),
+            backdrop: Backdrop::Outline,
+            outline_size: 2.5,
+            outline_color: Argb(0xFF00_0000),
+            shadow_offset: 0.0,
+            shadow_color: Argb(0x8000_0000),
+            margin: 22,
+        }
+    }
+}
+
+/// A style value a caller sent that is out of range or of the wrong form.
+#[derive(Debug, PartialEq, Eq)]
+pub struct StyleError(pub String);
+
+impl std::fmt::Display for StyleError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl SubtitleStyle {
+    /// Sets the setting `key` from a caller's value: `font` (text), `size`
+    /// and `margin` (scaled pixels), `bold`, `color`, `outline-color` and
+    /// `shadow-color` (`#AARRGGBB`), `backdrop` (`outline` or `box`),
+    /// `outline-size` and `shadow-offset` (scaled pixels). An unknown key is
+    /// left out: a newer player may know more.
+    pub fn set(&mut self, key: &str, value: StyleValue<'_>) -> Result<(), StyleError> {
+        let invalid = || StyleError(format!("subtitle style {key}: {value:?} is out of range"));
+        let color = |text: &str| Argb::parse(text).ok_or_else(invalid);
+        let scaled = |number: i64| {
+            u32::try_from(number)
+                .ok()
+                .filter(|n| *n <= MAX_SCALED)
+                .ok_or_else(invalid)
+        };
+        let edge = |number: f64| {
+            Some(number)
+                .filter(|n| (0.0..=MAX_EDGE).contains(n))
+                .ok_or_else(invalid)
+        };
+        match (key, value) {
+            ("font", StyleValue::Text(font)) if font.len() <= MAX_FONT_NAME => {
+                font.clone_into(&mut self.font);
+            }
+            ("size", StyleValue::Integer(size)) => {
+                self.size =
+                    scaled(size).and_then(|n| Some(n).filter(|n| *n > 0).ok_or_else(invalid))?;
+            }
+            ("margin", StyleValue::Integer(margin)) => self.margin = scaled(margin)?,
+            ("bold", StyleValue::Flag(bold)) => self.bold = bold,
+            ("color", StyleValue::Text(text)) => self.color = color(text)?,
+            ("outline-color", StyleValue::Text(text)) => self.outline_color = color(text)?,
+            ("shadow-color", StyleValue::Text(text)) => self.shadow_color = color(text)?,
+            ("backdrop", StyleValue::Text("outline")) => self.backdrop = Backdrop::Outline,
+            ("backdrop", StyleValue::Text("box")) => self.backdrop = Backdrop::Box,
+            ("outline-size", StyleValue::Number(size)) => self.outline_size = edge(size)?,
+            ("shadow-offset", StyleValue::Number(offset)) => self.shadow_offset = edge(offset)?,
+            (
+                "font" | "size" | "margin" | "bold" | "color" | "outline-color" | "shadow-color"
+                | "backdrop" | "outline-size" | "shadow-offset",
+                _,
+            ) => return Err(invalid()),
+            _ => {}
+        }
+        Ok(())
+    }
+
+    /// The Pango font of a `textoverlay` with `auto-resize`, which scales a
+    /// 640-pixel-wide picture's font to the picture's width: 640 wide is 360
+    /// lines at 16:9, half of mpv's 720.
+    pub fn font_description(&self) -> String {
+        let family = if self.font.is_empty() {
+            "Sans"
+        } else {
+            &self.font
+        };
+        let weight = if self.bold { " Bold" } else { "" };
+        format!("{family}{weight} {}px", self.size.div_ceil(2))
+    }
+
+    /// Draws text the decoder or a subtitle file hands to `overlay`, a
+    /// `textoverlay`, in this style. Its font follows the picture's width,
+    /// which on a 16:9 picture is the share of the height mpv keeps.
+    pub fn style_text_overlay(&self, overlay: &gst::Element) {
+        overlay.set_property("font-desc", self.font_description());
+        overlay.set_property("auto-resize", true);
+        overlay.set_property("color", self.color.0);
+        let boxed = self.backdrop == Backdrop::Box;
+        overlay.set_property("draw-outline", !boxed && self.outline_size > 0.0);
+        overlay.set_property("outline-color", self.outline_color.0);
+        overlay.set_property("draw-shadow", !boxed && self.shadow_offset > 0.0);
+        overlay.set_property("shaded-background", boxed);
+        if boxed {
+            // The box's darkness, from the shadow color's opacity.
+            overlay.set_property("shading-value", u32::from(self.shadow_color.alpha().max(1)));
+        }
+        overlay.set_property_from_str("valignment", "bottom");
+        overlay.set_property_from_str("halignment", "center");
+        // The margin follows the picture as the font does, set once the
+        // picture's width is known.
+        let margin = self.margin;
+        if let Some(pad) = overlay.static_pad("video_sink") {
+            let weak = overlay.downgrade();
+            pad.connect_notify(Some("caps"), move |pad, _| {
+                let width = pad
+                    .current_caps()
+                    .and_then(|caps| caps.structure(0)?.get::<i32>("width").ok());
+                if let (Some(overlay), Some(width)) = (weak.upgrade(), width) {
+                    let lines = i64::from(width) * 9 / 16;
+                    let pixels = i64::from(margin) * lines / 720;
+                    overlay.set_property("ypad", i32::try_from(pixels).unwrap_or(i32::MAX));
+                }
+            });
+        }
+    }
+}
+
+/// A value of a [`SubtitleStyle`] setting as a caller sent it.
+#[derive(Clone, Copy, Debug)]
+pub enum StyleValue<'a> {
+    Text(&'a str),
+    Integer(i64),
+    Number(f64),
+    Flag(bool),
+}
+
+/// The largest subtitle file read; a film's subtitles are a few hundred
+/// kilobytes.
+pub const MAX_SUBTITLE_BYTES: u64 = 16 * 1024 * 1024;
+
+/// A subtitle file in WebVTT, the text form a Chromecast draws over a film
+/// it plays itself. `subparse` reads it, so every format the decoding path
+/// draws converts. Blocking.
+///
+/// # Errors
+///
+/// The file cannot be read, or holds no subtitles `subparse` understands.
+pub fn webvtt(path: &std::path::Path) -> crate::Result<String> {
+    crate::pipeline::init()?;
+    let size = std::fs::metadata(path)
+        .map_err(|err| crate::NdError::Unsupported(format!("{}: {err}", path.display())))?
+        .len();
+    if size > MAX_SUBTITLE_BYTES {
+        return Err(crate::NdError::Unsupported(format!(
+            "{}: a subtitle file over {MAX_SUBTITLE_BYTES} bytes",
+            path.display()
+        )));
+    }
+    let pipeline = gst::Pipeline::new();
+    let elements = [
+        gst::ElementFactory::make("filesrc")
+            .property("location", path)
+            .build(),
+        gst::ElementFactory::make("subparse").build(),
+        gst::ElementFactory::make("webvttenc").build(),
+        gst::ElementFactory::make("appsink")
+            .property("sync", false)
+            .build(),
+    ];
+    let elements = elements
+        .into_iter()
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|err| crate::NdError::Gst(err.to_string()))?;
+    pipeline
+        .add_many(&elements)
+        .and_then(|()| gst::Element::link_many(&elements))
+        .map_err(|err| crate::NdError::Gst(err.to_string()))?;
+    let sink = elements
+        .last()
+        .cloned()
+        .ok_or_else(|| crate::NdError::Gst("no subtitle sink".into()))?;
+    let guard = crate::pipeline::PipelineGuard::new(pipeline);
+    guard
+        .pipeline()
+        .set_state(gst::State::Playing)
+        .map_err(|err| crate::NdError::Gst(err.to_string()))?;
+    let mut text = String::new();
+    while let Some(sample) = sink
+        .emit_by_name::<Option<gst::Sample>>("try-pull-sample", &[&gst::ClockTime::from_seconds(5)])
+    {
+        let Some(map) = sample
+            .buffer()
+            .and_then(|buffer| buffer.map_readable().ok())
+        else {
+            continue;
+        };
+        text.push_str(&String::from_utf8_lossy(&map));
+    }
+    let failed = guard
+        .pipeline()
+        .bus()
+        .and_then(|bus| bus.pop_filtered(&[gst::MessageType::Error]));
+    if let Some(message) = failed
+        && let gst::MessageView::Error(error) = message.view()
+    {
+        return Err(crate::NdError::Gst(format!(
+            "{}: {}",
+            path.display(),
+            error.error()
+        )));
+    }
+    if !text.contains("-->") {
+        return Err(crate::NdError::Unsupported(format!(
+            "{}: no subtitles in it",
+            path.display()
+        )));
+    }
+    if !text.starts_with("WEBVTT") {
+        text.insert_str(0, "WEBVTT\n\n");
+    }
+    Ok(text)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn colors_read_as_mpv_writes_them() {
+        assert_eq!(Argb::parse("#80000000"), Some(Argb(0x8000_0000)));
+        assert_eq!(Argb::parse("#FFE14D"), Some(Argb(0xFFFF_E14D)));
+        assert_eq!(
+            Argb::parse("#ffffe14d").map(Argb::css).as_deref(),
+            Some("#FFE14DFF")
+        );
+        for text in ["FFFFFF", "#FFF", "#GGGGGGGG", "#+FFFFFFF", "", "#"] {
+            assert_eq!(Argb::parse(text), None, "{text}");
+        }
+    }
+
+    #[test]
+    fn style_takes_valid_settings() {
+        let mut style = SubtitleStyle::default();
+        style.set("size", StyleValue::Integer(48)).unwrap();
+        style.set("backdrop", StyleValue::Text("box")).unwrap();
+        style
+            .set("shadow-color", StyleValue::Text("#C0000000"))
+            .unwrap();
+        style.set("bold", StyleValue::Flag(true)).unwrap();
+        style.set("added-later", StyleValue::Flag(true)).unwrap();
+        assert_eq!(style.size, 48);
+        assert_eq!(style.backdrop, Backdrop::Box);
+        assert_eq!(style.shadow_color, Argb(0xC000_0000));
+        assert!(style.bold);
+    }
+
+    #[test]
+    fn style_refuses_bad_settings() {
+        let mut style = SubtitleStyle::default();
+        for (key, value) in [
+            ("size", StyleValue::Integer(0)),
+            ("size", StyleValue::Integer(241)),
+            ("margin", StyleValue::Integer(-1)),
+            ("color", StyleValue::Text("white")),
+            ("backdrop", StyleValue::Text("glow")),
+            ("outline-size", StyleValue::Number(f64::NAN)),
+            ("shadow-offset", StyleValue::Number(21.0)),
+            ("bold", StyleValue::Text("yes")),
+            ("font", StyleValue::Text(&"x".repeat(129))),
+        ] {
+            assert!(style.set(key, value).is_err(), "{key} {value:?}");
+        }
+        assert_eq!(
+            style,
+            SubtitleStyle::default(),
+            "a refused value changes nothing"
+        );
+    }
+}
