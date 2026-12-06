@@ -115,7 +115,16 @@ fn layout_pages_and_breakpoints() {
             pin: "4821".into(),
         }),
     })));
+    options.emit(options::OptionsMsg::Sharing(true));
     capture("share-streaming-dark");
+    options.emit(options::OptionsMsg::Card(
+        big_gtk_kit::hover_card::CardEvent::Activated(1),
+    ));
+    capture("sound-card-sharing-dark");
+    options.emit(options::OptionsMsg::Card(
+        big_gtk_kit::hover_card::CardEvent::Close,
+    ));
+    options.emit(options::OptionsMsg::Sharing(false));
     share.emit(share::ShareMsg::Session(None));
     options.emit(options::OptionsMsg::Card(
         big_gtk_kit::hover_card::CardEvent::Activated(3),

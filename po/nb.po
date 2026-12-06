@@ -567,6 +567,10 @@ msgstr "Ingen videoer i {}. Bruk «Velg filer» for å velge filer et annet sted
 msgid "Not used for files"
 msgstr "Brukes ikke for filer"
 
+#: crates/nd-gui/src/pages/options.rs:457
+msgid "Stop sharing to change it"
+msgstr "Stopp delingen for å endre det"
+
 #: crates/nd-gui/src/pages/media/mod.rs:213
 msgid "Now playing"
 msgstr "Spilles nå"

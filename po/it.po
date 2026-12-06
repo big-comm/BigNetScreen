@@ -575,6 +575,10 @@ msgstr "Nessun video in {}. Usa «Seleziona file» per sceglierli altrove."
 msgid "Not used for files"
 msgstr "Non usato per i file"
 
+#: crates/nd-gui/src/pages/options.rs:457
+msgid "Stop sharing to change it"
+msgstr "Interrompi la condivisione per modificarlo"
+
 #: crates/nd-gui/src/pages/media/mod.rs:213
 msgid "Now playing"
 msgstr "In riproduzione"

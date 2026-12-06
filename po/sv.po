@@ -572,6 +572,10 @@ msgstr ""
 msgid "Not used for files"
 msgstr "Används inte för filer"
 
+#: crates/nd-gui/src/pages/options.rs:457
+msgid "Stop sharing to change it"
+msgstr "Sluta dela för att ändra det"
+
 #: crates/nd-gui/src/pages/media/mod.rs:213
 msgid "Now playing"
 msgstr "Spelar nu"

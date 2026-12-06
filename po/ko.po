@@ -558,6 +558,10 @@ msgstr "{}에 비디오가 없습니다. 다른 곳에서 고르려면 ‘파일
 msgid "Not used for files"
 msgstr "파일에는 사용되지 않음"
 
+#: crates/nd-gui/src/pages/options.rs:457
+msgid "Stop sharing to change it"
+msgstr "변경하려면 공유를 중지하세요"
+
 #: crates/nd-gui/src/pages/media/mod.rs:213
 msgid "Now playing"
 msgstr "지금 재생 중"

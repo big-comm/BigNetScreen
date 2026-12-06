@@ -91,6 +91,3 @@ overlay:not(.cards-open) .options-list > row.option-row:hover:not(:disabled),
 .option-row.applied .option-value { color: @accent_color; font-weight: bold; opacity: 1; }
 /* The open card shows the value; the row's keeps its place. */
 .option-row.card-open .option-value { opacity: 0; }
-/* A row that does not apply dims its name and badge, not its reason. */
-.option-row:disabled .option-title, .option-row:disabled .option-badge { opacity: 0.45; }
-.option-row:disabled .option-reason { opacity: 0.75; }

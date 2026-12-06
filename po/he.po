@@ -548,6 +548,10 @@ msgstr "אין סרטונים ב-{}. השתמש ב“בחירת קבצים” כ
 msgid "Not used for files"
 msgstr "לא בשימוש עבור קבצים"
 
+#: crates/nd-gui/src/pages/options.rs:457
+msgid "Stop sharing to change it"
+msgstr "יש להפסיק את השיתוף כדי לשנות זאת"
+
 #: crates/nd-gui/src/pages/media/mod.rs:213
 msgid "Now playing"
 msgstr "מתנגן כעת"

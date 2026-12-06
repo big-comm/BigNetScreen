@@ -581,6 +581,10 @@ msgstr ""
 msgid "Not used for files"
 msgstr "Fájloknál nem használatos"
 
+#: crates/nd-gui/src/pages/options.rs:457
+msgid "Stop sharing to change it"
+msgstr "A módosításhoz állítsa le a megosztást"
+
 #: crates/nd-gui/src/pages/media/mod.rs:213
 msgid "Now playing"
 msgstr "Most játszott"

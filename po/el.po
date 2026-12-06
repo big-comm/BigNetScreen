@@ -587,6 +587,10 @@ msgstr ""
 msgid "Not used for files"
 msgstr "Δεν ισχύει για αρχεία"
 
+#: crates/nd-gui/src/pages/options.rs:457
+msgid "Stop sharing to change it"
+msgstr "Διακόψτε την κοινή χρήση για να το αλλάξετε"
+
 #: crates/nd-gui/src/pages/media/mod.rs:213
 msgid "Now playing"
 msgstr "Αναπαραγωγή τώρα"

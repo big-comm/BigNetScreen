@@ -91,6 +91,10 @@ struct Row {
     value: gtk::Label,
     /// Why the row does not apply, shown in place of the value.
     reason: gtk::Label,
+    /// The same reason, in the card above its choices.
+    notice: gtk::Label,
+    /// The card's choices, which cannot be picked while the row does not apply.
+    choices: gtk::Widget,
     /// The card: the description and the choices, held to the card's width.
     card: adw::Clamp,
 }
@@ -150,6 +154,8 @@ pub struct OptionsPanel {
     settings: Settings,
     share: Share,
     virtual_available: bool,
+    /// A share is running: it keeps the sound it started with.
+    sharing: bool,
     rows: [Row; 5],
     cards: HoverCards,
     share_card: ShareCard,
@@ -164,6 +170,8 @@ pub enum OptionsMsg {
     /// The settings as saved, after a change from here or elsewhere.
     Settings(Settings),
     VirtualAvailable(bool),
+    /// Whether a share is running.
+    Sharing(bool),
     Card(CardEvent),
     Share(Share),
     Sound(Sound),
@@ -325,6 +333,7 @@ impl Component for OptionsPanel {
             settings: settings::current(),
             share: Share::Screen,
             virtual_available: false,
+            sharing: false,
             rows,
             cards,
             share_card,
@@ -353,6 +362,11 @@ impl Component for OptionsPanel {
                     self.share = Share::Screen;
                     sender.output(OptionsOutput::Share(self.share)).ok();
                 }
+                self.show();
+                return;
+            }
+            OptionsMsg::Sharing(sharing) => {
+                self.sharing = sharing;
                 self.show();
                 return;
             }
@@ -437,11 +451,28 @@ impl OptionsPanel {
         });
 
         // Files are played by the receiver as they are: the capture
-        // settings do not reach them.
+        // settings do not reach them. A running share keeps the sound it
+        // started with.
         let files = self.share == Share::Files;
+        let fixed_sound = tr!("Stop sharing to change it");
+        let not_for_files = tr!("Not used for files");
         for (index, row) in self.rows.iter().enumerate() {
-            let applies = index == 0 || !files;
-            row.row.set_sensitive(applies);
+            let reason = if index != 0 && files {
+                Some(&not_for_files)
+            } else if self.sharing && matches!(index, 1 | 2) {
+                Some(&fixed_sound)
+            } else {
+                None
+            };
+            let applies = reason.is_none();
+            if let Some(reason) = reason {
+                row.reason.set_label(reason);
+                row.notice.set_label(reason);
+            }
+            // The row stays usable so its card still opens and says why;
+            // a disabled row would dim the reason past reading.
+            row.choices.set_sensitive(applies);
+            row.notice.set_visible(!applies);
             row.value.set_visible(applies);
             row.reason.set_visible(!applies);
             let description = if applies {
@@ -747,7 +778,15 @@ fn row(icon: &str, title: &str, description: &str, choices: &impl IsA<gtk::Widge
         .spacing(12)
         .css_classes(["side-card-content"])
         .build();
+    let notice = gtk::Label::builder()
+        .xalign(0.0)
+        .wrap(true)
+        .max_width_chars(36)
+        .visible(false)
+        .css_classes(["heading"])
+        .build();
     content.append(&about);
+    content.append(&notice);
     content.append(choices);
     // A long line wraps instead of widening the card.
     let card = adw::Clamp::builder()
@@ -759,6 +798,8 @@ fn row(icon: &str, title: &str, description: &str, choices: &impl IsA<gtk::Widge
         row,
         value,
         reason,
+        notice,
+        choices: choices.clone().upcast(),
         card,
     }
 }

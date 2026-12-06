@@ -575,6 +575,10 @@ msgstr ""
 msgid "Not used for files"
 msgstr "Не використовується для файлів"
 
+#: crates/nd-gui/src/pages/options.rs:457
+msgid "Stop sharing to change it"
+msgstr "Зупиніть трансляцію, щоб змінити"
+
 #: crates/nd-gui/src/pages/media/mod.rs:213
 msgid "Now playing"
 msgstr "Зараз відтворюється"

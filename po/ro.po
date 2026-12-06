@@ -583,6 +583,10 @@ msgstr ""
 msgid "Not used for files"
 msgstr "Nu se aplică fișierelor"
 
+#: crates/nd-gui/src/pages/options.rs:457
+msgid "Stop sharing to change it"
+msgstr "Opriți partajarea pentru a modifica"
+
 #: crates/nd-gui/src/pages/media/mod.rs:213
 msgid "Now playing"
 msgstr "Redare curentă"

@@ -577,6 +577,10 @@ msgstr ""
 msgid "Not used for files"
 msgstr "ファイルには適用されません"
 
+#: crates/nd-gui/src/pages/options.rs:457
+msgid "Stop sharing to change it"
+msgstr "変更するには共有を停止してください"
+
 #: crates/nd-gui/src/pages/media/mod.rs:213
 msgid "Now playing"
 msgstr "再生中"

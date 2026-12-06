@@ -543,6 +543,10 @@ msgstr "{} 中沒有影片。請使用「選擇檔案」從其他位置挑選。
 msgid "Not used for files"
 msgstr "不適用於檔案"
 
+#: crates/nd-gui/src/pages/options.rs:457
+msgid "Stop sharing to change it"
+msgstr "停止分享後才能變更"
+
 #: crates/nd-gui/src/pages/media/mod.rs:213
 msgid "Now playing"
 msgstr "正在播放"
