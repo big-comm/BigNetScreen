@@ -531,14 +531,35 @@ fn seek(
     precision: gst::SeekFlags,
 ) -> crate::Result<()> {
     let target = target.ok_or_else(|| crate::NdError::Gst("invalid seek position".into()))?;
-    let decoder = pipeline
-        .by_name(crate::pipeline::FILE_DECODER_NAME)
-        .ok_or_else(|| crate::NdError::Gst("media decoder is missing".into()))?;
     let position = gst::ClockTime::try_from_seconds_f64(target)
         .map_err(|err| crate::NdError::Gst(err.to_string()))?;
-    decoder
-        .seek_simple(gst::SeekFlags::FLUSH | precision, position)
-        .map_err(|err| crate::NdError::Gst(err.to_string()))?;
+    // The mixer is sought, not just the decoder: flushed through the file's
+    // input alone it kept its running time while the picture started again
+    // at zero, and a Chromecast got sound stamped as far ahead as the session
+    // had run. Through the file's sound the seek also reaches the decoder;
+    // without it, the decoder is sought too.
+    let sound_from_file = pipeline
+        .by_name(crate::pipeline::FILE_AUDIO_QUEUE_NAME)
+        .and_then(|queue| queue.static_pad("sink"))
+        .is_some_and(|pad| pad.is_linked());
+    let movers: &[&str] = match (
+        pipeline.by_name(crate::pipeline::FILE_MIXER_NAME),
+        sound_from_file,
+    ) {
+        (Some(_), true) => &[crate::pipeline::FILE_MIXER_NAME],
+        (Some(_), false) => &[
+            crate::pipeline::FILE_MIXER_NAME,
+            crate::pipeline::FILE_DECODER_NAME,
+        ],
+        (None, _) => &[crate::pipeline::FILE_DECODER_NAME],
+    };
+    for mover in movers {
+        pipeline
+            .by_name(mover)
+            .ok_or_else(|| crate::NdError::Gst(format!("media element {mover} is missing")))?
+            .seek_simple(gst::SeekFlags::FLUSH | precision, position)
+            .map_err(|err| crate::NdError::Gst(format!("{mover}: {err}")))?;
+    }
     // A subtitle file is read apart from the decoder: left where it was, its
     // lines would show at their old time against the moved picture.
     if let Some(subtitles) = pipeline.by_name(crate::pipeline::FILE_SUBTITLE_PARSER_NAME) {

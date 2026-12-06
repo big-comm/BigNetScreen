@@ -36,8 +36,11 @@ pub const CAPTURE_SOURCE_NAME: &str = "capture";
 pub const FILE_DECODER_NAME: &str = "filedec";
 /// The volume element of a media file's sound, which the player controls set.
 pub const FILE_VOLUME_NAME: &str = "file-volume";
-/// The queue between the file decoder and the mixer, ended at once when the
-/// file has no sound.
+/// The mixer of a media file's sound with live silence; see
+/// [`AudioSource::MediaFile`].
+pub const FILE_MIXER_NAME: &str = "filemix";
+/// The queue between the file decoder and the mixer, whose branch leaves the
+/// mixer when the file turns out to have no sound.
 pub const FILE_AUDIO_QUEUE_NAME: &str = "file-audio-queue";
 /// The element that draws a file's chosen subtitle into its picture.
 pub const FILE_SUBTITLES_NAME: &str = "file-subtitles";
@@ -413,22 +416,24 @@ impl AudioSource {
             // unlinked, and a muxer would wait forever for that track; the
             // mixed-in silence keeps the branch producing. Not
             // `ignore-inactive-pads`: before any pad has data, it ends the mix.
-            // No track: the queue takes none, and ends as for a silent film.
-            AudioSource::MediaFile { track } => format!(
-                "audiomixer name=filemix latency=20000000 \
-                 audiotestsrc name=file-silence is-live=true wave=silence samplesperbuffer=480 \
-                 ! audioconvert ! audioresample ! audio/x-raw,rate=48000,channels=2 ! filemix. \
-                 {chosen}queue name={FILE_AUDIO_QUEUE_NAME} ! identity name=file-audio-sync sync=true ! audioconvert ! audioresample \
-                 ! audio/x-raw,rate=48000,channels=2 ! filemix. \
-                 filemix. ! volume name={FILE_VOLUME_NAME}",
-                chosen = match track {
+            // No track: no branch for the file's sound, the silence alone.
+            AudioSource::MediaFile { track } => {
+                let file_sound = match track {
                     Some(place) => format!(
-                        "{}{FILE_DECODER_NAME}. ! ",
-                        skipped_tracks(*place, "audio/x-raw")
+                        "{skipped}{FILE_DECODER_NAME}. ! queue name={FILE_AUDIO_QUEUE_NAME} \
+                         ! identity name=file-audio-sync sync=true ! audioconvert ! audioresample \
+                         ! audio/x-raw,rate=48000,channels=2 ! {FILE_MIXER_NAME}. ",
+                        skipped = skipped_tracks(*place, "audio/x-raw")
                     ),
                     None => String::new(),
-                },
-            ),
+                };
+                format!(
+                    "audiomixer name={FILE_MIXER_NAME} latency=20000000 \
+                     audiotestsrc name=file-silence is-live=true wave=silence samplesperbuffer=480 \
+                     ! audioconvert ! audioresample ! audio/x-raw,rate=48000,channels=2 ! {FILE_MIXER_NAME}. \
+                     {file_sound}{FILE_MIXER_NAME}. ! volume name={FILE_VOLUME_NAME}"
+                )
+            }
         }
     }
 }

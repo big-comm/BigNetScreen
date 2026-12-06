@@ -53,7 +53,7 @@ pub use scale::{
     pin_video_size,
 };
 pub use source::{
-    AudioSource, CAPTURE_SOURCE_NAME, FILE_AUDIO_QUEUE_NAME, FILE_DECODER_NAME,
+    AudioSource, CAPTURE_SOURCE_NAME, FILE_AUDIO_QUEUE_NAME, FILE_DECODER_NAME, FILE_MIXER_NAME,
     FILE_SUBTITLE_PARSER_NAME, FILE_SUBTITLES_NAME, FILE_VOLUME_NAME, Monitor, SQUARE_PIXELS,
     VideoSource,
 };
@@ -93,6 +93,43 @@ pub enum PipelineEvent {
     Eos,
 }
 
+/// Takes the branch from `queue` to the file mixer out of `pipeline` and
+/// releases its mixer input. An input nothing feeds would never end, and a
+/// seek through the mixer would wait on it for a flush that never comes.
+fn drop_unfed_sound(pipeline: &gst::Pipeline, queue: &gst::Element) {
+    let mut branch = Vec::new();
+    let mut element = queue.clone();
+    let mixer_input = loop {
+        let Some(peer) = element.static_pad("src").and_then(|pad| pad.peer()) else {
+            return;
+        };
+        let Some(next) = peer.parent_element() else {
+            return;
+        };
+        branch.push(element);
+        if next.name() == FILE_MIXER_NAME {
+            break (next, peer);
+        }
+        element = next;
+    };
+    let (mixer, input) = mixer_input;
+    if let Some(last) = branch.last().and_then(|e| e.static_pad("src"))
+        && let Err(err) = last.unlink(&input)
+    {
+        tracing::warn!(%err, "the unfed sound branch stays linked to the mixer");
+        return;
+    }
+    mixer.release_request_pad(&input);
+    for element in branch {
+        if let Err(err) = element.set_state(gst::State::Null) {
+            tracing::warn!(%err, element = %element.name(), "an unfed sound element did not stop");
+        }
+        if let Err(err) = pipeline.remove(&element) {
+            tracing::warn!(%err, element = %element.name(), "an unfed sound element stays in the pipeline");
+        }
+    }
+}
+
 /// The channel through which bus events reach the caller.
 pub type PipelineEvents = futures::channel::mpsc::Receiver<PipelineEvent>;
 
@@ -101,20 +138,21 @@ pub type PipelineEvents = futures::channel::mpsc::Receiver<PipelineEvent>;
 /// A file's silence (`file-silence`) and drawn picture (`file-picture`) are
 /// live sources that never end by themselves; without this a song or a film
 /// with no audio track would never reach end of stream. A decoded file with no
-/// audio leaves `file-audio-queue` unlinked, which is ended at once. A photo
-/// is held on screen by `imagefreeze` and never ends.
+/// audio leaves `file-audio-queue` unlinked, and its branch leaves the mixer
+/// ([`drop_unfed_sound`]). A photo is held on screen by `imagefreeze` and
+/// never ends.
 fn finish_file_sources(pipeline: &gst::Pipeline) {
     let Some(decoder) = pipeline.by_name(FILE_DECODER_NAME) else {
         return;
     };
     if let Some(queue) = pipeline.by_name(FILE_AUDIO_QUEUE_NAME) {
         let weak = queue.downgrade();
-        decoder.connect_no_more_pads(move |_| {
+        decoder.connect_no_more_pads(move |decoder| {
             if let Some(queue) = weak.upgrade()
-                && let Some(pad) = queue.static_pad("sink")
-                && !pad.is_linked()
+                && queue.static_pad("sink").is_some_and(|pad| !pad.is_linked())
+                && let Some(pipeline) = decoder.parent().and_downcast::<gst::Pipeline>()
             {
-                pad.send_event(gst::event::Eos::new());
+                pipeline.call_async(move |pipeline| drop_unfed_sound(pipeline, &queue));
             }
         });
     }

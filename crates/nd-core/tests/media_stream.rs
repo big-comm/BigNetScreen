@@ -118,6 +118,87 @@ fn position_tracks_playback() {
     );
 }
 
+/// A seek while playing starts the sound and the picture again at the same
+/// running time, also with no sound chosen or none in the file: the mixer
+/// once kept its own clock and stamped the sound seconds ahead.
+#[test]
+fn seek_moves_sound_with_picture() {
+    use nd_core::media::{FilePlaybackControl, MediaCommand, MediaKind, MediaSource};
+    pipeline::init().unwrap();
+    let path = std::env::temp_dir().join(format!("nd-seek-{}.webm", std::process::id()));
+    write_fixture(&format!(
+        "webmmux name=mux ! filesink location=\"{}\" \
+         videotestsrc num-buffers=600 ! video/x-raw,width=160,height=90,framerate=30/1 \
+         ! vp8enc deadline=1 ! mux. \
+         audiotestsrc num-buffers=938 ! audio/x-raw,rate=48000 ! vorbisenc ! mux.",
+        path.display()
+    ));
+    let silent = std::env::temp_dir().join(format!("nd-seek-silent-{}.webm", std::process::id()));
+    write_fixture(&format!(
+        "videotestsrc num-buffers=600 ! video/x-raw,width=160,height=90,framerate=30/1 \
+         ! vp8enc deadline=1 ! webmmux ! filesink location=\"{}\"",
+        silent.display()
+    ));
+    for (film, track) in [(&path, Some(0)), (&path, None), (&silent, Some(0))] {
+        let video = VideoSource::Media {
+            source: MediaSource::File(film.clone()),
+            kind: MediaKind::Video,
+            title: "seek".into(),
+            subtitle: None,
+        };
+        let description = format!(
+            "{} ! appsink name=picture sync=false max-buffers=1 drop=true {} \
+             ! appsink name=sound sync=false max-buffers=1 drop=true",
+            video.description(),
+            AudioSource::MediaFile { track }.description()
+        );
+        let (built, _events) = pipeline::build_pipeline(&description, 0).unwrap();
+        let guard = PipelineGuard::new(built);
+        let control = FilePlaybackControl::default();
+        control.attach(guard.pipeline());
+        guard.pipeline().set_state(gst::State::Playing).unwrap();
+        let running = |name: &str| {
+            let sample = guard
+                .pipeline()
+                .by_name(name)
+                .unwrap()
+                .emit_by_name::<Option<gst::Sample>>(
+                    "try-pull-sample",
+                    &[&gst::ClockTime::from_seconds(5)],
+                )
+                .unwrap_or_else(|| panic!("{name} must flow ({film:?}, {track:?})"));
+            let segment = sample
+                .segment()
+                .unwrap()
+                .downcast_ref::<gst::ClockTime>()
+                .unwrap()
+                .clone();
+            segment.to_running_time(sample.buffer().unwrap().pts().unwrap())
+        };
+        // Two seconds in, so a sound that keeps its clock is two ahead.
+        while running("picture").is_none_or(|time| time < gst::ClockTime::from_seconds(2)) {}
+        control
+            .command(&MediaCommand::SeekTo(10.0))
+            .unwrap_or_else(|err| panic!("the seek must be taken ({film:?}, {track:?}): {err}"));
+        // What the sinks held from before the seek drains first.
+        let after = |name: &str| {
+            let mut time = running(name).unwrap();
+            while time > gst::ClockTime::from_mseconds(500) {
+                time = running(name).unwrap();
+            }
+            time
+        };
+        let (picture, sound) = (after("picture"), after("sound"));
+        drop(guard);
+        assert!(
+            picture.absdiff(sound) < gst::ClockTime::from_mseconds(300),
+            "after the seek the picture is at {picture} and the sound at {sound} ({film:?}, {track:?})"
+        );
+    }
+    std::fs::remove_file(&path).unwrap();
+    std::fs::remove_file(&silent).unwrap();
+}
+
 #[test]
 fn original_size_comes_from_file() {
     use nd_core::media::{MediaSource, tv_frame};
