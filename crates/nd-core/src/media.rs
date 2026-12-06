@@ -197,13 +197,22 @@ pub fn duration(source: &MediaSource) -> Option<f64> {
         .filter(|seconds| *seconds > 0.0)
 }
 
-/// Whether a Cast receiver plays every stream of the file as it is: H.264,
-/// VP8 or VP9 pictures and AAC, MP3, Opus, Vorbis, FLAC or PCM sound. The
-/// container is no guide: a `.webm` may carry AV1, which leaves the picture
-/// black while the sound plays. `None` when the file could not be read.
+/// Whether every Cast receiver plays every stream of the file as it is, by
+/// Google's list for the oldest of them: 8-bit H.264 up to High at level 4.1
+/// or VP8, both up to 1080p, and AAC, MP3, Opus, Vorbis, FLAC or PCM sound. A
+/// receiver cannot be asked what it decodes, so VP9, HEVC and larger
+/// pictures, which only newer ones play, are decoded here. The container is
+/// no guide: a `.webm` may carry AV1. `None` when the file could not be read.
 /// Blocking.
 pub fn cast_plays_streams(source: &MediaSource) -> Option<bool> {
-    plays_streams(source, cast_plays_stream)
+    use gstreamer_pbutils::prelude::DiscovererStreamInfoExt;
+    let discovered = discover(source)?;
+    let video = discovered.video_streams().into_iter().map(|s| s.caps());
+    let audio = discovered.audio_streams().into_iter().map(|s| s.caps());
+    Some(video.chain(audio).all(|caps| {
+        caps.and_then(|caps| caps.structure(0).map(cast_plays_stream))
+            .unwrap_or(false)
+    }))
 }
 
 /// Whether the file's `place`-th subtitle track is text, which a receiver can
@@ -288,22 +297,51 @@ pub fn avc_film(source: &MediaSource) -> Option<AvcFilm> {
     })
 }
 
-fn plays_streams(source: &MediaSource, plays: fn(&gst::StructureRef) -> bool) -> Option<bool> {
-    use gstreamer_pbutils::prelude::DiscovererStreamInfoExt;
-    let discovered = discover(source)?;
-    let video = discovered.video_streams().into_iter().map(|s| s.caps());
-    let audio = discovered.audio_streams().into_iter().map(|s| s.caps());
-    Some(video.chain(audio).all(|caps| {
-        caps.and_then(|caps| caps.structure(0).map(plays))
-            .unwrap_or(false)
-    }))
-}
-
 fn cast_plays_stream(stream: &gst::StructureRef) -> bool {
     match stream.name().as_str() {
-        "video/x-h264" | "video/x-vp8" | "video/x-vp9" => true,
+        "video/x-h264" => avc_every_cast_plays(stream) && within_full_hd(stream),
+        "video/x-vp8" => within_full_hd(stream),
         "audio/x-opus" | "audio/x-vorbis" | "audio/x-flac" | "audio/x-raw" => true,
         "audio/mpeg" => mp3_or_aac(stream),
+        _ => false,
+    }
+}
+
+/// 8-bit H.264 up to High profile at level 4.1, which a first Chromecast
+/// decodes.
+fn avc_every_cast_plays(stream: &gst::StructureRef) -> bool {
+    let profile = stream.get::<&str>("profile").is_ok_and(|profile| {
+        matches!(
+            profile,
+            "baseline"
+                | "constrained-baseline"
+                | "main"
+                | "high"
+                | "progressive-high"
+                | "constrained-high"
+        )
+    });
+    let eight_bit = stream
+        .get::<u32>("bit-depth-luma")
+        .map_or(true, |depth| depth == 8);
+    let level = stream
+        .get::<&str>("level")
+        .ok()
+        .and_then(|level| {
+            let (major, minor) = level.split_once('.').unwrap_or((level, "0"));
+            Some((major.parse::<u32>().ok()?, minor.parse::<u32>().ok()?))
+        })
+        .is_some_and(|level| level <= (4, 1));
+    profile && eight_bit && level
+}
+
+/// At most 1920 by 1080 pixels, either way round.
+fn within_full_hd(stream: &gst::StructureRef) -> bool {
+    match (stream.get::<i32>("width"), stream.get::<i32>("height")) {
+        (Ok(width), Ok(height)) => {
+            let (long, short) = (width.max(height), width.min(height));
+            long <= 1920 && short <= 1080
+        }
         _ => false,
     }
 }
@@ -770,6 +808,37 @@ mod tests {
                 pad.link(&sink).unwrap();
             });
         receiver
+    }
+
+    /// Oracle: Google's Cast media list for the first Chromecast.
+    #[test]
+    fn every_cast_plays_full_hd_h264() {
+        crate::pipeline::init().unwrap();
+        let h264 = |profile: &str, level: &str, depth: u32, width: i32, height: i32| {
+            gst::Structure::builder("video/x-h264")
+                .field("profile", profile)
+                .field("level", level)
+                .field("bit-depth-luma", depth)
+                .field("width", width)
+                .field("height", height)
+                .build()
+        };
+        assert!(cast_plays_stream(&h264("high", "4.1", 8, 1920, 1080)));
+        assert!(cast_plays_stream(&h264("main", "4", 8, 1912, 816)));
+        assert!(cast_plays_stream(&h264("high", "3.1", 8, 720, 1280)));
+        for (stream, why) in [
+            (h264("high", "4.2", 8, 1920, 1080), "level 4.2"),
+            (h264("high-10", "4.1", 10, 1920, 1080), "10 bits"),
+            (h264("high", "5.1", 8, 3840, 2160), "4K"),
+            (h264("high-4:4:4", "4", 8, 1280, 720), "4:4:4"),
+        ] {
+            assert!(!cast_plays_stream(&stream), "{why}");
+        }
+        let vp9 = gst::Structure::builder("video/x-vp9")
+            .field("width", 1280i32)
+            .field("height", 720i32)
+            .build();
+        assert!(!cast_plays_stream(&vp9), "VP9 is newer receivers' only");
     }
 
     #[test]
