@@ -19,6 +19,8 @@ mod media_receiver;
 mod wire;
 mod writer;
 
+pub use media_receiver::TextTrack;
+
 use std::collections::HashMap;
 use std::net::IpAddr;
 use std::sync::atomic::{AtomicI32, Ordering};

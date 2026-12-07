@@ -297,9 +297,13 @@ pub(crate) fn parse_answer(payload: &Value, seq_num: i64) -> Result<Answer> {
     }
     let (video_limits, audio_limits) = match answer.get("constraints") {
         None | Some(Value::Null) => (None, None),
+        // A video-only offer may be answered without audio constraints.
         Some(c) => (
             Some(VideoLimits::parse(&c["video"])?),
-            Some(AudioLimits::parse(&c["audio"])?),
+            match c.get("audio") {
+                None | Some(Value::Null) => None,
+                Some(audio) => Some(AudioLimits::parse(audio)?),
+            },
         ),
     };
     Ok(Answer {
@@ -355,6 +359,22 @@ mod tests {
     }
 
     #[test]
+    fn a_video_only_answer_may_leave_out_audio_constraints() {
+        let mut message = answer_json(1);
+        message["answer"]["sendIndexes"] = json!([0]);
+        message["answer"]["ssrcs"] = json!([100002]);
+        message["answer"]["constraints"] = json!({
+            "video": {
+                "maxDimensions": {"width": 1920, "height": 1080, "frameRate": 60},
+                "maxBitRate": 10_000_000,
+            }
+        });
+        let answer = parse_answer(&message, 1).unwrap();
+        assert!(answer.video_limits.is_some());
+        assert!(answer.audio_limits.is_none());
+    }
+
+    #[test]
     fn rejects_an_answer_from_another_negotiation() {
         let err = parse_answer(&answer_json(9), 1).unwrap_err();
         assert!(err.to_string().contains("another negotiation"), "{err}");
@@ -406,6 +426,47 @@ mod tests {
         let mut value = answer_json(1);
         value.as_object_mut().unwrap().remove("seqNum");
         assert!(parse_answer(&value, 1).is_err());
+    }
+
+    #[test]
+    fn answer_checked_against_offer() {
+        let (_, offer) =
+            super::super::build_offer(&super::super::MirrorConfig::default(), 1).unwrap();
+        let video = offer.streams.iter().find(|s| s.is_video).unwrap();
+        let audio = offer.streams.iter().find(|s| !s.is_video).unwrap();
+        let unoffered = offer.streams.iter().map(|s| s.index).max().unwrap() + 1;
+        for (send_indexes, ssrcs, refusal) in [
+            (vec![video.index, audio.index], vec![100_002, 100_004], None),
+            (vec![video.index], vec![100_002], None),
+            (
+                vec![video.index, unoffered],
+                vec![100_002, 100_004],
+                Some("not offered"),
+            ),
+            (
+                vec![video.index],
+                vec![video.ssrc],
+                Some("reused a sender SSRC"),
+            ),
+            (
+                vec![video.index, audio.index],
+                vec![100_002, audio.ssrc],
+                Some("reused a sender SSRC"),
+            ),
+            (vec![audio.index], vec![100_004], Some("no video stream")),
+        ] {
+            let mut answer = parse_answer(&answer_json(1), 1).unwrap();
+            answer.send_indexes = send_indexes.clone();
+            answer.ssrcs = ssrcs.clone();
+            let result = answer.check_against(&offer);
+            match refusal {
+                None => assert!(result.is_ok(), "{send_indexes:?} {ssrcs:?}: {result:?}"),
+                Some(key) => {
+                    let err = result.unwrap_err().to_string();
+                    assert!(err.contains(key), "{send_indexes:?} {ssrcs:?}: {err}");
+                }
+            }
+        }
     }
 
     #[test]

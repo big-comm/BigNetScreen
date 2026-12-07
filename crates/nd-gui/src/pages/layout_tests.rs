@@ -18,10 +18,14 @@ fn layout_pages_and_breakpoints() {
     adw::init().unwrap();
     let errors = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
     let observed = errors.clone();
-    let css = gtk::CssProvider::new();
+    let css = big_gtk_kit::css::provider();
     css.connect_parsing_error(move |_, _, error| observed.borrow_mut().push(error.to_string()));
     css.load_from_string(include_str!("../style.css"));
     assert!(errors.borrow().is_empty(), "CSS: {:?}", errors.borrow());
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the sheet whose parse errors were just checked; css::install reports none"
+    )]
     gtk::style_context_add_provider_for_display(
         &gtk::gdk::Display::default().unwrap(),
         &css,
@@ -111,13 +115,24 @@ fn layout_pages_and_breakpoints() {
             pin: "4821".into(),
         }),
     })));
+    options.emit(options::OptionsMsg::Sharing(true));
     capture("share-streaming-dark");
+    options.emit(options::OptionsMsg::Card(
+        big_gtk_kit::hover_card::CardEvent::Activated(1),
+    ));
+    capture("sound-card-sharing-dark");
+    options.emit(options::OptionsMsg::Card(
+        big_gtk_kit::hover_card::CardEvent::Close,
+    ));
+    options.emit(options::OptionsMsg::Sharing(false));
     share.emit(share::ShareMsg::Session(None));
     options.emit(options::OptionsMsg::Card(
-        hover_cards::CardEvent::Activated(3),
+        big_gtk_kit::hover_card::CardEvent::Activated(3),
     ));
     capture("quality-card-dark");
-    options.emit(options::OptionsMsg::Card(hover_cards::CardEvent::Escape));
+    options.emit(options::OptionsMsg::Card(
+        big_gtk_kit::hover_card::CardEvent::Escape,
+    ));
     share.widgets().files_slot.append(media.widget());
     share.emit(share::ShareMsg::Files {
         files: true,

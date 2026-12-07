@@ -27,7 +27,7 @@ const SAVE_DELAY: std::time::Duration = std::time::Duration::from_millis(400);
 pub struct SettingsPage {
     settings: Settings,
     /// The write scheduled for when the controls settle, if any.
-    pending_write: std::rc::Rc<std::cell::Cell<Option<gtk::glib::SourceId>>>,
+    pending_write: big_gtk_kit::timer::OnceTimer,
 }
 
 #[derive(Debug)]
@@ -213,7 +213,8 @@ impl Component for SettingsPage {
             SettingsMsg::SetDeviceName(name) => self.settings.device_name = name,
             SettingsMsg::SetPort(port) => self.settings.port = port,
             SettingsMsg::Reset => {
-                let dialog = adw::AlertDialog::new(
+                let dialog = big_gtk_kit::alert::Alert::new(
+                    Some(root),
                     Some(&tr!("Restore default settings?")),
                     Some(&tr!(
                         "Every setting returns to its default, including this computer's name and the fixed port."
@@ -228,7 +229,7 @@ impl Component for SettingsPage {
                 dialog.connect_response(Some("restore"), move |_, _| {
                     input.emit(SettingsMsg::ResetConfirmed)
                 });
-                dialog.present(Some(root));
+                dialog.present();
                 return;
             }
             SettingsMsg::ResetConfirmed => {
@@ -246,9 +247,7 @@ impl Component for SettingsPage {
 
     fn shutdown(&mut self, _widgets: &mut Self::Widgets, _output: relm4::Sender<Self::Output>) {
         // The window flushes asynchronously before allowing shutdown.
-        if let Some(pending) = self.pending_write.take() {
-            big_gtk_kit::source::remove(pending);
-        }
+        self.pending_write.cancel();
     }
 }
 
@@ -257,14 +256,7 @@ impl SettingsPage {
     /// off the GTK thread (see [`SAVE_DELAY`]).
     fn schedule_write(&mut self, output: relm4::Sender<SettingsOutput>) {
         settings::set_in_memory(&self.settings);
-        if let Some(pending) = self.pending_write.take() {
-            big_gtk_kit::source::remove(pending);
-        }
-        let slot = self.pending_write.clone();
-        let id = gtk::glib::timeout_add_local_once(SAVE_DELAY, move || {
-            // The source is gone once it has fired; forget its id so a later
-            // cancellation does not try to remove it twice.
-            slot.set(None);
+        self.pending_write.arm(SAVE_DELAY, move || {
             relm4::spawn(async move {
                 let result = relm4::spawn_blocking(settings::persist)
                     .await
@@ -273,7 +265,6 @@ impl SettingsPage {
                 let _ = output.send(SettingsOutput::Saved(result));
             });
         });
-        self.pending_write.set(Some(id));
     }
 
     /// Writes the model into the controls with their handlers blocked, so the

@@ -4,8 +4,13 @@
 //! kept here, and the unacknowledged window never reaches half that range, so
 //! a wire id always names one frame. This bounds the protocol; adapting to
 //! the link is [`crate::rate`]'s job.
+//!
+//! It also times the window: when each outstanding frame left, and how long
+//! the slowest frame took to be acknowledged, which is what loss repair and
+//! the path together cost.
 
-use std::time::Instant;
+use std::collections::VecDeque;
+use std::time::{Duration, Instant};
 
 pub(crate) const MAX_UNACKED_FRAMES: u32 = 120;
 
@@ -15,6 +20,11 @@ pub(crate) struct AckWindow {
     checkpoint: i64,
     newest_reference_time: Option<u64>,
     pub(crate) last_progress: Instant,
+    /// When each unacknowledged frame was recorded as sent, oldest first.
+    unacked_sent: VecDeque<Instant>,
+    /// The longest a frame waited for its acknowledgement since the last
+    /// [`Self::take_worst_ack`].
+    worst_ack: Option<Duration>,
 }
 
 impl Default for AckWindow {
@@ -24,6 +34,8 @@ impl Default for AckWindow {
             checkpoint: -1,
             newest_reference_time: None,
             last_progress: Instant::now(),
+            unacked_sent: VecDeque::new(),
+            worst_ack: None,
         }
     }
 }
@@ -49,10 +61,22 @@ impl AckWindow {
         // An idle track has no ACK obligation. Start a fresh deadline when
         // the first frame after idle becomes outstanding, not eight seconds
         // after a checkpoint that may belong to an earlier active period.
+        let now = Instant::now();
         if self.pending() == 0 {
-            self.last_progress = Instant::now();
+            self.last_progress = now;
         }
         self.last_sent = i64::from(frame_id);
+        self.unacked_sent.push_back(now);
+    }
+
+    /// When the oldest unacknowledged frame was sent.
+    pub(crate) fn oldest_unacked_sent(&self) -> Option<Instant> {
+        self.unacked_sent.front().copied()
+    }
+
+    /// The longest acknowledgement wait since the previous call.
+    pub(crate) fn take_worst_ack(&mut self) -> Option<Duration> {
+        self.worst_ack.take()
     }
 
     /// Applies a checkpoint from the wire: the byte expands to the most recent
@@ -74,8 +98,20 @@ impl AckWindow {
             return false;
         }
         if expanded > self.checkpoint {
-            self.last_progress = Instant::now();
+            let now = Instant::now();
+            self.last_progress = now;
             self.checkpoint = expanded;
+            // The oldest frame the checkpoint passed waited longest: the
+            // frames behind it were held up by its repair.
+            let mut oldest_acked = None;
+            while self.unacked_sent.len() > self.pending() as usize {
+                let sent = self.unacked_sent.pop_front();
+                oldest_acked = oldest_acked.or(sent);
+            }
+            if let Some(sent) = oldest_acked {
+                let waited = now.saturating_duration_since(sent);
+                self.worst_ack = Some(self.worst_ack.map_or(waited, |worst| worst.max(waited)));
+            }
         }
         if reference_time.is_some() {
             self.newest_reference_time = reference_time;
@@ -87,7 +123,6 @@ impl AckWindow {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::Duration;
 
     #[test]
     fn startup_bounded_without_feedback() {
@@ -101,6 +136,26 @@ mod tests {
         assert!(window.acknowledge(0, None));
         assert_eq!(window.pending(), 119);
         assert!(window.can_send());
+    }
+
+    #[test]
+    fn times_the_slowest_acknowledgement() {
+        let mut window = AckWindow::default();
+        for id in 0..3 {
+            window.sent(id);
+        }
+        let now = Instant::now();
+        let sent = now - Duration::from_millis(40);
+        window.unacked_sent = VecDeque::from([sent, now - Duration::from_millis(10), now]);
+        assert_eq!(window.oldest_unacked_sent(), Some(sent));
+        // Frame 1 arrived quickly, but the checkpoint waited for frame 0.
+        assert!(window.acknowledge(1, None));
+        let worst = window.take_worst_ack().unwrap();
+        assert!(worst >= Duration::from_millis(40), "{worst:?}");
+        assert_eq!(window.take_worst_ack(), None);
+        assert_eq!(window.unacked_sent.len(), 1);
+        assert!(window.acknowledge(2, None));
+        assert_eq!(window.oldest_unacked_sent(), None);
     }
 
     #[test]

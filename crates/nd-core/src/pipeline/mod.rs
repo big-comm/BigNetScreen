@@ -35,7 +35,7 @@ use gstreamer as gst;
 
 use crate::{NdError, Result};
 
-pub use diagnostics::{capture_memory, count_buffers, query_min_latency_ms};
+pub use diagnostics::{capture_memory, count_buffers, log_min_latency};
 use diagnostics::{instrument_framerate, instrument_latency};
 pub use encoder::{
     ENCODER_NAME, H264Encoder, H264Profile, OPENH264_PIPELINE_LATENCY_MS, PIPELINE_LATENCY_AUTO,
@@ -52,13 +52,18 @@ pub use scale::{
     SCALE_CAPS, VideoTarget, delivered_capture_size, gpu_path_requested, negotiated_video_size,
     pin_video_size,
 };
-pub use source::{AudioSource, CAPTURE_SOURCE_NAME, Monitor, SQUARE_PIXELS, VideoSource};
+pub use source::{
+    AudioSource, CAPTURE_SOURCE_NAME, FILE_AUDIO_QUEUE_NAME, FILE_DECODER_NAME, FILE_MIXER_NAME,
+    FILE_SUBTITLE_PARSER_NAME, FILE_SUBTITLES_NAME, FILE_VOLUME_NAME, Monitor, SQUARE_PIXELS,
+    VideoSource,
+};
 pub use stream_config::{
     AUDIO_QUEUE_BUFFERS, AUDIO_QUEUE_MS, MIRROR_AUDIO_QUEUE_BUFFERS, MIRROR_AUDIO_QUEUE_MS,
     StreamConfig, VIDEO_QUEUE_BUFFERS, VIDEO_QUEUE_MS,
 };
 pub use ts_http::{
-    CHROMECAST_MAX_RESOLUTION, DLNA_MAX_RESOLUTION, TS_HTTP_SINK_NAME, ts_http_pipeline_description,
+    CHROMECAST_MAX_RESOLUTION, DLNA_MAX_RESOLUTION, TS_HTTP_SINK_NAME, dlna_backlog_bytes,
+    ts_http_pipeline_description,
 };
 pub use wfd::{
     LOCAL_RTP_PORT, WFD_AUDIO_PID, WFD_VIDEO_PID, WfdTransport, wfd_pipeline_description,
@@ -80,12 +85,45 @@ pub fn init() -> Result<()> {
 pub enum PipelineEvent {
     /// Fatal error: the pipeline stopped producing media.
     Error { message: String, debug: String },
-    /// Non-fatal warning. Not sent: warnings are logged where they arise, so
-    /// a burst of them cannot crowd errors and end of stream out of the
-    /// bounded channel.
-    Warning { message: String },
     /// End of stream.
     Eos,
+}
+
+/// Takes the branch from `queue` to the file mixer out of `pipeline` and
+/// releases its mixer input. An input nothing feeds would never end, and a
+/// seek through the mixer would wait on it for a flush that never comes.
+fn drop_unfed_sound(pipeline: &gst::Pipeline, queue: &gst::Element) {
+    let mut branch = Vec::new();
+    let mut element = queue.clone();
+    let mixer_input = loop {
+        let Some(peer) = element.static_pad("src").and_then(|pad| pad.peer()) else {
+            return;
+        };
+        let Some(next) = peer.parent_element() else {
+            return;
+        };
+        branch.push(element);
+        if next.name() == FILE_MIXER_NAME {
+            break (next, peer);
+        }
+        element = next;
+    };
+    let (mixer, input) = mixer_input;
+    if let Some(last) = branch.last().and_then(|e| e.static_pad("src"))
+        && let Err(err) = last.unlink(&input)
+    {
+        tracing::warn!(%err, "the unfed sound branch stays linked to the mixer");
+        return;
+    }
+    mixer.release_request_pad(&input);
+    for element in branch {
+        if let Err(err) = element.set_state(gst::State::Null) {
+            tracing::warn!(%err, element = %element.name(), "an unfed sound element did not stop");
+        }
+        if let Err(err) = pipeline.remove(&element) {
+            tracing::warn!(%err, element = %element.name(), "an unfed sound element stays in the pipeline");
+        }
+    }
 }
 
 /// The channel through which bus events reach the caller.
@@ -96,20 +134,21 @@ pub type PipelineEvents = futures::channel::mpsc::Receiver<PipelineEvent>;
 /// A file's silence (`file-silence`) and drawn picture (`file-picture`) are
 /// live sources that never end by themselves; without this a song or a film
 /// with no audio track would never reach end of stream. A decoded file with no
-/// audio leaves `file-audio-queue` unlinked, which is ended at once. A photo
-/// is held on screen by `imagefreeze` and never ends.
+/// audio leaves `file-audio-queue` unlinked, and its branch leaves the mixer
+/// ([`drop_unfed_sound`]). A photo is held on screen by `imagefreeze` and
+/// never ends.
 fn finish_file_sources(pipeline: &gst::Pipeline) {
-    let Some(decoder) = pipeline.by_name("filedec") else {
+    let Some(decoder) = pipeline.by_name(FILE_DECODER_NAME) else {
         return;
     };
-    if let Some(queue) = pipeline.by_name("file-audio-queue") {
+    if let Some(queue) = pipeline.by_name(FILE_AUDIO_QUEUE_NAME) {
         let weak = queue.downgrade();
-        decoder.connect_no_more_pads(move |_| {
+        decoder.connect_no_more_pads(move |decoder| {
             if let Some(queue) = weak.upgrade()
-                && let Some(pad) = queue.static_pad("sink")
-                && !pad.is_linked()
+                && queue.static_pad("sink").is_some_and(|pad| !pad.is_linked())
+                && let Some(pipeline) = decoder.parent().and_downcast::<gst::Pipeline>()
             {
-                pad.send_event(gst::event::Eos::new());
+                pipeline.call_async(move |pipeline| drop_unfed_sound(pipeline, &queue));
             }
         });
     }
@@ -142,6 +181,46 @@ fn finish_file_sources(pipeline: &gst::Pipeline) {
             gst::PadProbeReturn::Ok
         });
     });
+}
+
+/// Holds a file's tracks at the transport-stream muxer (`mux`) until every
+/// track has caps there, so its first program table lists them all.
+fn start_mux_with_every_track(pipeline: &gst::Pipeline) {
+    let (Some(_), Some(mux)) = (pipeline.by_name(FILE_DECODER_NAME), pipeline.by_name("mux"))
+    else {
+        return;
+    };
+    let held = Arc::new(Mutex::new(Vec::new()));
+    for pad in mux.sink_pads() {
+        let release = held.clone();
+        let mux = mux.downgrade();
+        let id = pad.add_probe(
+            gst::PadProbeType::BLOCK | gst::PadProbeType::BUFFER | gst::PadProbeType::BUFFER_LIST,
+            move |pad, _| {
+                if !mux
+                    .upgrade()
+                    .is_some_and(|mux| mux.sink_pads().iter().all(|pad| pad.has_current_caps()))
+                {
+                    return gst::PadProbeReturn::Ok;
+                }
+                let held: Vec<(gst::glib::WeakRef<gst::Pad>, gst::PadProbeId)> =
+                    std::mem::take(&mut *release.lock().unwrap_or_else(PoisonError::into_inner));
+                for (other, id) in held {
+                    if let Some(other) = other.upgrade()
+                        && &other != pad
+                    {
+                        other.remove_probe(id);
+                    }
+                }
+                gst::PadProbeReturn::Remove
+            },
+        );
+        if let Some(id) = id {
+            held.lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push((pad.downgrade(), id));
+        }
+    }
 }
 
 /// Builds a pipeline from a `gst-launch` description, applies the latency,
@@ -195,6 +274,7 @@ pub fn build_configured_pipeline(
         instrument_latency(&pipeline);
     }
     finish_file_sources(&pipeline);
+    start_mux_with_every_track(&pipeline);
 
     // Bounded: a pipeline nobody drains must not grow without limit, and
     // `try_send` drops what does not fit rather than block a streaming thread.
@@ -260,12 +340,14 @@ fn forward_bus_message(
                     err.debug().map(|d| d.to_string()).unwrap_or_default(),
                 )
             };
-            tracing::error!(%message, %details, "pipeline error");
+            tracing::error!(error = %message, %details, "pipeline error");
             send(PipelineEvent::Error {
                 message,
                 debug: details,
             });
         }
+        // Logged here, not sent: a burst would crowd errors and end of stream
+        // out of the bounded channel.
         gst::MessageView::Warning(warning) => {
             let message = if remote_media {
                 format!(
@@ -276,7 +358,7 @@ fn forward_bus_message(
             } else {
                 warning.error().to_string()
             };
-            tracing::warn!(%message, "pipeline warning");
+            tracing::warn!(error = %message, "pipeline warning");
         }
         gst::MessageView::Eos(_) => send(PipelineEvent::Eos),
         gst::MessageView::Latency(_) => {
@@ -384,12 +466,13 @@ mod tests {
             source: crate::media::MediaSource::File(path.clone()),
             kind: crate::media::MediaKind::Music,
             title: "Regression".into(),
+            subtitle: None,
         };
         // Exercise the finite decoder, silence mixer and synthetic picture without network or encoders.
         let description = format!(
             "{} ! video/x-raw,width=320,height=240 ! fakesink sync=true {} ! audioconvert ! fakesink sync=true",
             source.description(),
-            AudioSource::MediaFile.description()
+            AudioSource::MediaFile { track: Some(0) }.description()
         );
         let (pipeline, mut events) = build_pipeline(&description, 0).unwrap();
         let guard = PipelineGuard::new(pipeline.clone());
@@ -426,11 +509,12 @@ mod tests {
                 source: crate::media::MediaSource::File(path.clone()),
                 kind: crate::media::MediaKind::Video,
                 title: "Test".into(),
+                subtitle: None,
             };
             let description = format!(
                 "{} ! fakesink name=video-check sync=true {} ! audioconvert ! fakesink sync=true",
                 video.description(),
-                AudioSource::MediaFile.description()
+                AudioSource::MediaFile { track: Some(0) }.description()
             );
             let (pipeline, mut events) = build_pipeline(&description, 0).unwrap();
             let guard = PipelineGuard::new(pipeline.clone());

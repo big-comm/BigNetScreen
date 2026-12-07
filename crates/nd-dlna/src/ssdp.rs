@@ -231,7 +231,7 @@ pub struct DlnaProvider;
 #[async_trait]
 impl Provider for DlnaProvider {
     fn id(&self) -> &'static str {
-        "dlna"
+        nd_core::provider::id::DLNA
     }
 
     fn display_name(&self) -> &'static str {
@@ -279,13 +279,15 @@ async fn sweep(
         Ok(found) => found,
         Err(err) => {
             let unavailable = DiscoveryEvent::ProviderUnavailable {
-                provider: "dlna",
+                provider: nd_core::provider::id::DLNA,
                 reason: err.to_string(),
             };
             return events.send(unavailable).await.is_ok();
         }
     };
-    let ready = DiscoveryEvent::ProviderReady { provider: "dlna" };
+    let ready = DiscoveryEvent::ProviderReady {
+        provider: nd_core::provider::id::DLNA,
+    };
     if events.send(ready).await.is_err() {
         return false;
     }
@@ -439,6 +441,53 @@ mod tests {
         assert!(found.is_empty(), "{found:?}");
     }
 
+    #[tokio::test]
+    async fn new_renderers_stop_at_cap() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let location = format!("http://{}/dmr.xml", listener.local_addr().unwrap());
+        let device = tokio::spawn(async move {
+            let description = "<root><device><serviceList><service>\
+                <serviceType>urn:schemas-upnp-org:service:AVTransport:1</serviceType>\
+                <controlURL>/control</controlURL></service></serviceList></device></root>";
+            loop {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let mut request = Vec::new();
+                let mut chunk = [0; 1024];
+                while !request.ends_with(b"\r\n\r\n") {
+                    let read = socket.read(&mut chunk).await.unwrap();
+                    assert!(read > 0, "request ended early");
+                    request.extend_from_slice(&chunk[..read]);
+                }
+                let reply = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{description}",
+                    description.len()
+                );
+                socket.write_all(reply.as_bytes()).await.unwrap();
+            }
+        });
+        let announce = |usn: &str| Announcement {
+            usn: usn.into(),
+            location: location.clone(),
+        };
+        let filler = Arc::new(DlnaSink::describe(&announce("uuid:filler")).await.unwrap());
+        let mut known: Known = (1..nd_core::provider::MAX_RECEIVERS)
+            .map(|index| (format!("uuid:{index}"), (filler.clone(), 0)))
+            .collect();
+        for (usn, listed) in [("uuid:last", true), ("uuid:over", false)] {
+            let (deliver, announcements) = mpsc::channel(1);
+            deliver.send(announce(usn)).await.unwrap();
+            drop(deliver);
+            let (events, mut heard) = mpsc::channel(1);
+            assert!(describe_announced(announcements, &mut known, &events).await);
+            drop(events);
+            assert_eq!(heard.recv().await.is_some(), listed, "{usn} event");
+            assert_eq!(known.contains_key(usn), listed, "{usn} kept");
+        }
+        assert_eq!(known.len(), nd_core::provider::MAX_RECEIVERS);
+        device.abort();
+    }
+
     #[test]
     fn real_reply_yields_identity_and_url() {
         let a = parse_reply(REPLY).expect("a well-formed reply");
@@ -461,8 +510,9 @@ mod tests {
             "NOTIFY * HTTP/1.1\r\nLOCATION: http://10.0.0.5/d.xml\r\nUSN: uuid:x\r\n\r\n",
             // No LOCATION: nothing to fetch.
             "HTTP/1.1 200 OK\r\nUSN: uuid:x\r\n\r\n",
-            // No USN: nothing stable to key on.
+            // No USN, or an empty one: nothing stable to key on.
             "HTTP/1.1 200 OK\r\nLOCATION: http://10.0.0.5/d.xml\r\n\r\n",
+            "HTTP/1.1 200 OK\r\nLOCATION: http://10.0.0.5/d.xml\r\nUSN:  \r\n\r\n",
             // A LOCATION we would refuse to fetch anyway.
             "HTTP/1.1 200 OK\r\nLOCATION: https://10.0.0.5/d.xml\r\nUSN: uuid:x\r\n\r\n",
             "HTTP/1.1 200 OK\r\nLOCATION: file:///etc/passwd\r\nUSN: uuid:x\r\n\r\n",

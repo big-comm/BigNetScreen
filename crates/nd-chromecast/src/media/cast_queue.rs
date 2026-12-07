@@ -12,7 +12,7 @@ use nd_core::media::{MediaCommand, PlaybackStart, PlaybackState, seek_target};
 use nd_core::{NdError, Result};
 
 use super::{MediaItem, PHOTO_SECONDS, Queue, Shared, next_command};
-use crate::cast::{CastChannel, LaunchedApp, NS_MEDIA};
+use crate::cast::{CastChannel, LaunchedApp, NS_MEDIA, TextTrack};
 use crate::file_server::{FileServer, MediaKind};
 
 /// How long the receiver may go without reporting on the current item.
@@ -31,6 +31,7 @@ pub(super) async fn play_queue(
     files: Vec<MediaItem>,
     mut commands: mpsc::Receiver<MediaCommand>,
     mut start: Option<PlaybackStart>,
+    mut subtitles: Option<PendingSubtitles>,
 ) -> Result<()> {
     let mut queue = Queue::new(files);
     while let Some((index, file)) = queue.pending.front().cloned() {
@@ -44,22 +45,35 @@ pub(super) async fn play_queue(
                 .ok_or_else(|| NdError::Protocol("file server unavailable".into()))?
                 .url(index),
         };
-        let loaded = channel
-            .load_item(app, &url, &file, sender_name, start)
-            .await
-            .map_err(|e| {
-                NdError::Protocol(format!("the receiver refused {}: {e}", file.title()))
-            })?;
-        let item = PlayingItem {
+        // Only the first file comes with subtitles, read while it starts:
+        // lines read within a moment go with its LOAD, later ones reload it
+        // at the point it reached.
+        let mut subtitles = subtitles.take().filter(|_| index == 0);
+        let mut subtitles_ready = false;
+        if let Some(pending) = &mut subtitles
+            && let Ok(read) = tokio::time::timeout(SUBTITLES_GRACE, &mut pending.reading).await
+        {
+            subtitles_ready = publish_subtitles(read, server, shared);
+            subtitles = subtitles.filter(|_| subtitles_ready);
+        }
+        let subtitles_url = server.map(FileServer::subtitles_url);
+        let ready_track = subtitles
+            .as_ref()
+            .filter(|_| subtitles_ready)
+            .and_then(|pending| pending.track(subtitles_url.as_deref()));
+        let (mut item, loaded) = load(
             channel,
             app,
-            session_id: loaded
-                .pointer("/status/0/mediaSessionId")
-                .and_then(Value::as_i64)
-                .ok_or_else(|| NdError::Protocol("LOAD returned no media session".into()))?,
-            url,
-            photo: file.kind() == MediaKind::Photo,
-        };
+            &url,
+            &file,
+            sender_name,
+            start,
+            ready_track.as_ref(),
+        )
+        .await?;
+        if subtitles_ready {
+            subtitles = None;
+        }
         if let Some(entry) = item.entry(&loaded) {
             shared.update(|status| update_playback(&mut status.playback, entry, item.photo));
         }
@@ -78,6 +92,20 @@ pub(super) async fn play_queue(
                     }
                 }
                 _ = tokio::time::sleep_until(photo_end), if item.photo => { queue.advance(); break; }
+                Some(read) = async { Some((&mut subtitles.as_mut()?.reading).await) }, if subtitles.is_some() => {
+                    let Some(pending) = subtitles.take() else { continue };
+                    if !publish_subtitles(read, server, shared) {
+                        continue;
+                    }
+                    let resume = resume_point(shared, start);
+                    let (reloaded, payload) = load(
+                        channel, app, &item.url, &file, sender_name, Some(resume),
+                        pending.track(subtitles_url.as_deref()).as_ref(),
+                    )
+                    .await?;
+                    item = reloaded;
+                    payload
+                }
                 _ = poll.tick() => item.request(json!({"type": "GET_STATUS"})).await?,
                 event = channel.next_event() => {
                     let event = event.ok_or_else(|| NdError::Protocol("media channel closed".into()))?;
@@ -109,6 +137,104 @@ pub(super) async fn play_queue(
         shared.next_start(&mut start);
     }
     Ok(())
+}
+
+/// The first file's subtitles, read in WebVTT while it starts: from a file
+/// beside it, or from a track of its own, which can take seconds.
+pub(super) struct PendingSubtitles {
+    pub style: nd_core::subtitles::SubtitleStyle,
+    pub reading: tokio::task::JoinHandle<Result<String>>,
+}
+
+impl PendingSubtitles {
+    /// The text track a LOAD names, served at `url`.
+    fn track<'a>(&'a self, url: Option<&'a str>) -> Option<TextTrack<'a>> {
+        url.map(|url| TextTrack {
+            url,
+            style: &self.style,
+        })
+    }
+}
+
+/// How long the first file's LOAD waits for its subtitles: a subtitle file
+/// or a track on a fast disk is read in less, and goes with it.
+const SUBTITLES_GRACE: Duration = Duration::from_secs(1);
+
+/// Hands the lines read to the file server. False, with the reason in the
+/// session's status, when they could not be read.
+fn publish_subtitles(
+    read: std::result::Result<Result<String>, tokio::task::JoinError>,
+    server: Option<&FileServer>,
+    shared: &Shared,
+) -> bool {
+    let read = read
+        .map_err(|err| NdError::Protocol(err.to_string()))
+        .and_then(|read| read);
+    match (read, server) {
+        (Ok(webvtt), Some(server)) => {
+            server.publish_subtitles(webvtt.into());
+            true
+        }
+        (Ok(_), None) => false,
+        (Err(err), _) => {
+            tracing::warn!(%err, "the subtitles could not be read");
+            shared.update(|status| {
+                status.control_error = Some(format!("the subtitles could not be read: {err}"));
+            });
+            false
+        }
+    }
+}
+
+/// Where the receiver is, to load the item again from there: its position,
+/// pause, and the volume it reports, or the one the session started with.
+fn resume_point(shared: &Shared, start: Option<PlaybackStart>) -> PlaybackStart {
+    let playback = shared
+        .status
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .playback
+        .clone();
+    PlaybackStart {
+        seconds: playback.seconds,
+        paused: playback.paused,
+        volume: playback
+            .volume
+            .or(start.map(|start| start.volume))
+            .unwrap_or(1.0),
+        muted: playback
+            .muted
+            .or(start.map(|start| start.muted))
+            .unwrap_or(false),
+        height: 0,
+    }
+}
+
+/// LOADs `file` and names the media session the receiver gives it.
+async fn load<'a>(
+    channel: &'a CastChannel,
+    app: &'a LaunchedApp,
+    url: &str,
+    file: &MediaItem,
+    sender_name: &str,
+    start: Option<PlaybackStart>,
+    subtitles: Option<&TextTrack<'_>>,
+) -> Result<(PlayingItem<'a>, Value)> {
+    let loaded = channel
+        .load_item(app, url, file, sender_name, start, subtitles)
+        .await
+        .map_err(|e| NdError::Protocol(format!("the receiver refused {}: {e}", file.title())))?;
+    let item = PlayingItem {
+        channel,
+        app,
+        session_id: loaded
+            .pointer("/status/0/mediaSessionId")
+            .and_then(Value::as_i64)
+            .ok_or_else(|| NdError::Protocol("LOAD returned no media session".into()))?,
+        url: url.to_owned(),
+        photo: file.kind() == MediaKind::Photo,
+    };
+    Ok((item, loaded))
 }
 
 /// The item the receiver is playing: where its commands go, and which status

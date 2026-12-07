@@ -98,7 +98,7 @@ pub(super) fn known_refusal(reason: &str) -> Option<String> {
 
 /// Turns a provider's untranslated error into something a person can act on.
 pub(super) fn friendly_reason(provider: &str, reason: &str) -> String {
-    if provider == "wfd-p2p" {
+    if provider == nd_core::provider::id::WFD_P2P {
         if nd_capture::is_sandboxed() {
             return tr!(
                 "Miracast does not work in the Flatpak build (it needs the system NetworkManager)"
@@ -119,7 +119,7 @@ pub(super) fn friendly_reason(provider: &str, reason: &str) -> String {
             "Miracast is unavailable. Check that Wi-Fi is enabled, or share with a web browser."
         );
     }
-    if matches!(provider, "mdns" | "dlna") {
+    if provider == nd_core::provider::id::MDNS || provider == nd_core::provider::id::DLNA {
         return tr!("Local network discovery is unavailable. Check your network connection.");
     }
     tr!("Device discovery is unavailable. Open Details to see why.")
@@ -165,6 +165,30 @@ mod tests {
         wire::Status {
             kind: kind.into(),
             ..wire::Status::of(StatusKind::Idle)
+        }
+    }
+
+    #[test]
+    fn page_keys_match_service() {
+        // The service reads each text by key and keeps its English one for a
+        // key it does not know, so a misspelt key would show up only as an
+        // untranslated page.
+        let marked: Vec<(String, String)> = web_page_text()
+            .into_iter()
+            .map(|(key, _)| (key.clone(), format!("[{key}]")))
+            .collect();
+        let page = nd_service::web_page_text(String::new(), &marked);
+        for text in [
+            &page.prompt,
+            &page.join,
+            &page.wrong_pin,
+            &page.locked,
+            &page.connecting,
+            &page.failed,
+            &page.ended,
+            &page.fullscreen_hint,
+        ] {
+            assert!(text.starts_with('['), "{text}");
         }
     }
 

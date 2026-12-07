@@ -151,18 +151,12 @@ async fn stream(
         .as_ref()
         .and_then(|media| media.control.as_ref())
     {
-        control.attach(&gst_pipeline);
-        if let Some(start) = source.media.as_ref().and_then(|media| media.start) {
-            let control = control.clone();
-            let mut prepare = tokio::task::spawn_blocking(move || control.prepare(start));
-            tokio::select! {
-                result = &mut prepare => result.map_err(|err| NdError::Gst(err.to_string()))??,
-                _ = cancel.changed() => {
-                    let _ = gst_pipeline.set_state(gst::State::Null);
-                    let _ = prepare.await;
-                    return Ok(());
-                }
-            }
+        let start = source.media.as_ref().and_then(|media| media.start);
+        if !control
+            .attach_and_prepare(&gst_pipeline, start, &mut cancel)
+            .await?
+        {
+            return Ok(());
         }
     }
 
@@ -373,11 +367,10 @@ async fn serve_until_over(
 
             event = futures::StreamExt::next(events) => match event {
                 Some(pipeline::PipelineEvent::Error { message, debug: details }) => {
-                    tracing::error!(%message, %details, "the DLNA pipeline failed");
+                    tracing::error!(error = %message, %details, "the DLNA pipeline failed");
                     return Err(NdError::Gst(message));
                 }
                 Some(pipeline::PipelineEvent::Eos) => return Ok(()),
-                Some(_) => continue,
                 None => return Err(NdError::Gst("the DLNA pipeline event stream closed".into())),
             },
         }
@@ -397,8 +390,11 @@ async fn start_picture(
     pipeline: &gst::Pipeline,
     cancel: &mut tokio::sync::watch::Receiver<bool>,
 ) -> Result<bool> {
-    pipeline
-        .set_state(gst::State::Playing)
+    // `pipewiresrc` can hold this state change while it connects to the stream.
+    let starting = pipeline.clone();
+    tokio::task::spawn_blocking(move || starting.set_state(gst::State::Playing))
+        .await
+        .map_err(|e| NdError::Gst(e.to_string()))?
         .map_err(|e| NdError::Gst(e.to_string()))?;
     let deadline = tokio::time::Instant::now() + PICTURE_START_TIMEOUT;
     while pipeline::negotiated_video_size(pipeline).is_none()
@@ -420,7 +416,7 @@ async fn hand_over(control: &Service, url: &str, media: MediaType) -> Result<()>
     if let Err(err) = avtransport::stop(control).await {
         tracing::debug!(%err, "the renderer had nothing to stop, or would not");
     }
-    avtransport::set_uri(control, url, ITEM_TITLE, None, media).await?;
+    avtransport::set_uri(control, url, ITEM_TITLE, media).await?;
     avtransport::play(control).await
 }
 
@@ -452,7 +448,11 @@ fn adopt_negotiated_size(
     if pipeline::set_encoder_bitrate(gst_pipeline, cfg.encoder, kbps)
         && let Some(mux) = gst_pipeline.by_name("mux")
     {
-        mux.set_property("bitrate", u64::from(kbps) * 1_000);
+        let mux_bitrate = u64::from(kbps) * 1_000;
+        mux.set_property("bitrate", mux_bitrate);
+        if let Some(sink) = gst_pipeline.by_name(TS_HTTP_SINK_NAME) {
+            sink.set_property("units-max", pipeline::dlna_backlog_bytes(mux_bitrate));
+        }
     }
     status.set_link(StreamLink {
         width,
@@ -483,7 +483,7 @@ async fn follow_pause(control: &Service, url: &str, paused: bool, media: MediaTy
     // pause: gmediarender's HTTP source times out after 15 s, retries with a
     // Range this live stream cannot honour, then refuses Play. Handed the URL
     // again, it fetches afresh from the file's current position.
-    avtransport::set_uri(control, url, ITEM_TITLE, None, media).await?;
+    avtransport::set_uri(control, url, ITEM_TITLE, media).await?;
     avtransport::play(control).await
 }
 

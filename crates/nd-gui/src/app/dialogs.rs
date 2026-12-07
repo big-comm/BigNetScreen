@@ -4,6 +4,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
+use big_gtk_kit::alert::Alert;
 use relm4::adw::{self, prelude::*};
 use relm4::gtk;
 
@@ -29,19 +30,23 @@ pub(super) fn issues(
         .map(|issue| format!("{}: {}", issue.provider, issue.reason))
         .collect::<Vec<_>>()
         .join("\n");
-    let dialog = adw::AlertDialog::new(Some(&tr!("Device discovery problems")), Some(&summary));
+    let dialog = Alert::new(
+        Some(root),
+        Some(&tr!("Device discovery problems")),
+        Some(&summary),
+    );
     add_detail(root, &dialog, &detail);
     dialog.add_response("dismiss", &tr!("Got it"));
     dialog.set_default_response(Some("dismiss"));
     dialog.connect_response(Some("dismiss"), move |_, _| {
         input.emit(AppMsg::DismissIssues)
     });
-    dialog.present(Some(root));
+    dialog.present();
 }
 
 /// Puts `detail` under the dialog's text where it can be selected, with a
 /// response that copies it, and a Close response.
-fn add_detail(root: &adw::ApplicationWindow, dialog: &adw::AlertDialog, detail: &str) {
+fn add_detail(root: &adw::ApplicationWindow, dialog: &Alert, detail: &str) {
     let label = gtk::Label::builder()
         .label(detail)
         .selectable(true)
@@ -79,7 +84,8 @@ pub(super) fn choose_screen(
     screens: &[(String, String)],
     input: relm4::Sender<AppMsg>,
 ) {
-    let dialog = adw::AlertDialog::new(
+    let dialog = Alert::new(
+        Some(root),
         Some(&tr!("Which screen do you want to share?")),
         Some(&tr!(
             "More than one screen is connected. The receiver shows the one you choose."
@@ -104,7 +110,7 @@ pub(super) fn choose_screen(
             input.emit(AppMsg::CastOnScreen(id.clone(), response.to_string()));
         }
     });
-    dialog.present(Some(root));
+    dialog.present();
 }
 
 /// Why sharing failed, with the technical detail and a way to the settings
@@ -115,30 +121,36 @@ pub(super) fn failure(
     detail: &str,
     input: relm4::Sender<AppMsg>,
 ) {
-    let dialog = adw::AlertDialog::new(Some(&tr!("Sharing could not be completed")), Some(summary));
+    let dialog = Alert::new(
+        Some(root),
+        Some(&tr!("Sharing could not be completed")),
+        Some(summary),
+    );
     add_detail(root, &dialog, detail);
     dialog.add_response("settings", &tr!("Settings"));
     dialog.connect_response(Some("settings"), move |_, _| {
         input.emit(AppMsg::ShowSettings)
     });
-    dialog.present(Some(root));
+    dialog.present();
 }
 
 /// The preferences could not be saved while the window stays open.
 pub(super) fn settings_failure(root: &adw::ApplicationWindow, detail: &str) {
-    let dialog = adw::AlertDialog::new(
+    let dialog = Alert::new(
+        Some(root),
         Some(&tr!("Could not save settings")),
         Some(&tr!(
             "The changes apply until BigNetScreen closes. Check that your configuration folder can be written."
         )),
     );
     add_detail(root, &dialog, detail);
-    dialog.present(Some(root));
+    dialog.present();
 }
 
 /// Another transmission is running: stop it and start the new one, or keep it.
 pub(super) fn switch_stream(root: &adw::ApplicationWindow, input: relm4::Sender<AppMsg>) {
-    let dialog = adw::AlertDialog::new(
+    let dialog = Alert::new(
+        Some(root),
         Some(&tr!("Stop the current sharing?")),
         Some(&tr!("The current sharing stops before the new one starts.")),
     );
@@ -148,7 +160,7 @@ pub(super) fn switch_stream(root: &adw::ApplicationWindow, input: relm4::Sender<
     dialog.set_default_response(Some("keep"));
     dialog.set_close_response("keep");
     dialog.connect_response(Some("switch"), move |_, _| input.emit(AppMsg::SwitchStream));
-    dialog.present(Some(root));
+    dialog.present();
 }
 
 /// The preferences could not be saved on close: keep the window open, or close
@@ -158,7 +170,11 @@ pub(super) fn save_failure(
     reason: &str,
     allow_close: Rc<Cell<bool>>,
 ) {
-    let dialog = adw::AlertDialog::new(Some(&tr!("Could not save settings")), Some(reason));
+    let dialog = Alert::new(
+        Some(root),
+        Some(&tr!("Could not save settings")),
+        Some(reason),
+    );
     dialog.add_response("back", &tr!("Keep open"));
     dialog.add_response("close", &tr!("Close without saving"));
     dialog.set_default_response(Some("back"));
@@ -170,13 +186,14 @@ pub(super) fn save_failure(
             window.close();
         }
     });
-    dialog.present(Some(root));
+    dialog.present();
 }
 
 /// Shown while the NDI installer runs. It cannot be dismissed; the caller
 /// force-closes it when the installer finishes.
-pub(super) fn ndi_installing(root: &adw::ApplicationWindow) -> adw::AlertDialog {
-    let dialog = adw::AlertDialog::new(
+pub(super) fn ndi_installing(root: &adw::ApplicationWindow) -> Alert {
+    let dialog = Alert::new(
+        Some(root),
         Some(&tr!("Installing NDI…")),
         Some(&tr!(
             "Authenticate when prompted. Downloading and building the package may take a few minutes. Keep the app open until installation finishes."
@@ -184,20 +201,30 @@ pub(super) fn ndi_installing(root: &adw::ApplicationWindow) -> adw::AlertDialog 
     );
     dialog.set_can_close(false);
     dialog.set_extra_child(Some(&adw::Spinner::new()));
-    dialog.present(Some(root));
+    dialog.present();
     dialog
 }
 
 /// How the NDI installation ended, with the installer's output on failure.
-pub(super) fn ndi_install_result(root: &adw::ApplicationWindow, result: Result<(), String>) {
+/// `sharing`: the service restarts to load NDI only once that share ends.
+pub(super) fn ndi_install_result(
+    root: &adw::ApplicationWindow,
+    result: Result<(), String>,
+    sharing: bool,
+) {
     let dialog = match result {
-        Ok(()) => adw::AlertDialog::new(
-            Some(&tr!("NDI installed")),
-            Some(&tr!("Restart BigNetScreen to use NDI.")),
-        ),
+        Ok(()) => {
+            let body = if sharing {
+                tr!("You can publish with NDI as soon as the current sharing ends.")
+            } else {
+                tr!("You can now publish with NDI.")
+            };
+            Alert::new(Some(root), Some(&tr!("NDI installed")), Some(&body))
+        }
         Err(error) => {
             tracing::warn!(%error, "NDI installation failed or was cancelled");
-            let dialog = adw::AlertDialog::new(
+            let dialog = Alert::new(
+                Some(root),
                 Some(&tr!("NDI installation did not finish")),
                 Some(&tr!(
                     "Installation failed or authentication was cancelled. You can try again or install the library manually."
@@ -222,7 +249,7 @@ pub(super) fn ndi_install_result(root: &adw::ApplicationWindow, result: Result<(
     };
     dialog.add_response("close", &tr!("Close"));
     dialog.set_close_response("close");
-    dialog.present(Some(root));
+    dialog.present();
 }
 
 /// NDI needs a proprietary runtime: offers to install it where the installer
@@ -241,7 +268,7 @@ pub(super) fn ndi_install_offer(
             "NDI needs a proprietary library that is not included with BigNetScreen. Install the NDI 5 or 6 runtime for your distribution, then restart the app. Other sharing methods work without it."
         )
     };
-    let dialog = adw::AlertDialog::new(Some(&tr!("NDI runtime required")), Some(&body));
+    let dialog = Alert::new(Some(root), Some(&tr!("NDI runtime required")), Some(&body));
     dialog.add_response("close", &tr!("Close"));
     dialog.set_close_response("close");
     let link = if can_install {
@@ -255,7 +282,7 @@ pub(super) fn ndi_install_offer(
         gtk::LinkButton::with_label(crate::ndi_setup::GUIDE_URL, &tr!("NDI setup"))
     };
     dialog.set_extra_child(Some(&link));
-    dialog.present(Some(root));
+    dialog.present();
 }
 
 pub(super) fn about(root: &adw::ApplicationWindow) {

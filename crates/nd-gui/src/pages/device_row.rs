@@ -131,10 +131,7 @@ enum RowAction {
 
 /// The receiver was refused for proving another identity.
 pub fn identity_refused(entry: &DeviceEntry) -> bool {
-    entry.state == SinkState::Error
-        && entry
-            .detail
-            .ends_with(nd_chromecast::identity::IDENTITY_CHANGED)
+    entry.state == SinkState::Error && nd_chromecast::identity::refused_for_identity(&entry.detail)
 }
 
 impl DeviceRow {

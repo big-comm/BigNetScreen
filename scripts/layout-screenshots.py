@@ -8,9 +8,13 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("directory", type=Path, help="Same fresh directory as BIGNETSCREEN_LAYOUT_DIR")
+parser.add_argument(
+    "directory", type=Path, help="Same fresh directory as BIGNETSCREEN_LAYOUT_DIR"
+)
 parser.add_argument("--url", default="http://127.0.0.1:19091")
-parser.add_argument("--browser", help="Chromium executable; defaults to Playwright's browser")
+parser.add_argument(
+    "--browser", help="Chromium executable; defaults to Playwright's browser"
+)
 args = parser.parse_args()
 args.directory.mkdir(parents=True, exist_ok=True)
 
@@ -24,7 +28,7 @@ with sync_playwright() as playwright:
         marker = args.directory / "ready"
         if not marker.exists():
             continue
-        name = marker.read_text().strip()
+        name = marker.read_text(encoding="utf-8").strip()
         if not name or Path(name).name != name:
             continue
         target = args.directory / f"{name}.png"

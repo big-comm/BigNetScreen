@@ -106,5 +106,3 @@ features = ["const_generics"]
 [dependencies.thiserror]
 version = "2"
 
-[build-dependencies.gst-plugin-version-helper]
-version = "0.8"

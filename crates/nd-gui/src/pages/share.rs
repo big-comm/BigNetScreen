@@ -36,6 +36,8 @@ pub struct SharePage {
     /// The address the QR code on screen encodes, so the code is redrawn only
     /// when the address changes.
     qr_for: Option<String>,
+    /// Where discovery stands; sharing needs the service to answer first.
+    discovery: Discovery,
 }
 
 #[derive(Debug)]
@@ -61,6 +63,8 @@ pub enum ShareMsg {
 
 #[derive(Debug)]
 pub enum ShareOutput {
+    /// Whether the receiver list has rows, or shows its placeholder.
+    Listed(bool),
     Cast(String),
     Web,
     Ndi,
@@ -182,7 +186,7 @@ impl Component for SharePage {
                         },
                         gtk::Button {
                             set_label: &tr!("Stop sharing"),
-                            add_css_class: "destructive-action",
+                            add_css_class: "hero-stop",
                             set_halign: gtk::Align::Center,
                             set_margin_top: 10,
                             connect_clicked => ShareMsg::Stop,
@@ -284,6 +288,8 @@ impl Component for SharePage {
                             },
                             add_suffix = &gtk::Button {
                                 set_valign: gtk::Align::Center,
+                                #[watch]
+                                set_sensitive: !model.discovery.awaits_service(),
                                 gtk::Label { set_label: &tr!("Share") },
                                 update_property: &[gtk::accessible::Property::Label(&tr!("Share with a web browser"))],
                                 connect_clicked => ShareMsg::Web,
@@ -301,6 +307,8 @@ impl Component for SharePage {
                             },
                             add_suffix = &gtk::Button {
                                 set_valign: gtk::Align::Center,
+                                #[watch]
+                                set_sensitive: !model.discovery.awaits_service(),
                                 gtk::Label { set_label: &tr!("Share") },
                                 update_property: &[gtk::accessible::Property::Label(&tr!("Publish with NDI"))],
                                 connect_clicked => ShareMsg::Ndi,
@@ -326,7 +334,7 @@ impl Component for SharePage {
         devices
             .widget()
             .set_placeholder(Some(&crate::pages::discovery_placeholder(
-                Discovery::Searching,
+                Discovery::Connecting,
             )));
         let model = SharePage {
             devices,
@@ -338,6 +346,7 @@ impl Component for SharePage {
             session: None,
             retrusted: Vec::new(),
             qr_for: None,
+            discovery: Discovery::Connecting,
         };
         let device_list = model.devices.widget();
         let widgets = view_output!();
@@ -354,13 +363,13 @@ impl Component for SharePage {
         match message {
             ShareMsg::Devices(entries) => {
                 self.all = entries;
-                self.show_devices(widgets);
+                self.show_devices(widgets, &sender);
             }
             ShareMsg::Files { files, chosen } => {
                 if (files, chosen) != (self.files, self.chosen) {
                     self.files = files;
                     self.chosen = chosen;
-                    self.show_devices(widgets);
+                    self.show_devices(widgets, &sender);
                 }
             }
             ShareMsg::Session(session) => {
@@ -376,6 +385,7 @@ impl Component for SharePage {
                 self.session = session;
             }
             ShareMsg::Discovery(discovery) => {
+                self.discovery = discovery;
                 self.devices
                     .widget()
                     .set_placeholder(Some(&crate::pages::discovery_placeholder(discovery)));
@@ -398,7 +408,8 @@ impl Component for SharePage {
                 sender.output(ShareOutput::Stop).ok();
             }
             ShareMsg::TrustAgain(id) => {
-                let dialog = adw::AlertDialog::new(
+                let dialog = big_gtk_kit::alert::Alert::new(
+                    Some(root),
                     Some(&tr!("Trust this receiver again?")),
                     Some(&tr!(
                         "The next device that answers for this receiver will be trusted and \
@@ -415,7 +426,7 @@ impl Component for SharePage {
                 dialog.connect_response(Some("trust"), move |_, _| {
                     input.emit(ShareMsg::TrustConfirmed(id.clone()))
                 });
-                dialog.present(Some(root));
+                dialog.present();
             }
             ShareMsg::TrustConfirmed(id) => {
                 sender.oneshot_command(async move {
@@ -442,7 +453,7 @@ impl Component for SharePage {
         match outcome {
             Ok(()) => {
                 self.retrusted.push(id.clone());
-                self.show_devices(widgets);
+                self.show_devices(widgets, &sender);
                 root.announce(
                     &tr!("The device that answers on the next connection will be trusted"),
                     gtk::AccessibleAnnouncementPriority::Medium,
@@ -450,12 +461,13 @@ impl Component for SharePage {
             }
             Err(err) => {
                 tracing::warn!(%err, "could not forget the receiver's identity");
-                let dialog = adw::AlertDialog::new(
+                let dialog = big_gtk_kit::alert::Alert::new(
+                    Some(root),
                     Some(&tr!("Could not forget this receiver's identity")),
                     Some(&err),
                 );
                 dialog.add_response("close", &tr!("Close"));
-                dialog.present(Some(root));
+                dialog.present();
             }
         }
         self.update_view(widgets, sender);
@@ -464,7 +476,7 @@ impl Component for SharePage {
 
 impl SharePage {
     /// The rows for the receivers found, as the current mode offers them.
-    fn show_devices(&mut self, widgets: &SharePageWidgets) {
+    fn show_devices(&mut self, widgets: &SharePageWidgets, sender: &ComponentSender<Self>) {
         // A refusal recorded before the identity was forgotten is shown as a
         // receiver ready to try again.
         let all = &self.all;
@@ -487,6 +499,9 @@ impl SharePage {
             })
             .collect();
         sync_rows(&mut self.devices, entries);
+        sender
+            .output(ShareOutput::Listed(!self.devices.is_empty()))
+            .ok();
         self.show_airplay(&widgets.airplay_group);
     }
 

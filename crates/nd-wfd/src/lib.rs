@@ -25,7 +25,7 @@ use nd_core::capture::CaptureSource;
 use nd_core::provider::{DiscoveryEvent, Provider};
 use nd_core::sink::{Sink, SinkInfo, SinkKind, SinkState, SinkStatus, sanitize_name};
 use nd_core::{NdError, Result};
-use nd_net::p2p::{P2pDevice, P2pPeer, PeerEvent};
+use nd_net::p2p::{LinkAddress, P2pDevice, P2pPeer, PeerEvent};
 
 /// Initial wait between attempts to reopen the device after a failure.
 const RETRY_BASE: Duration = Duration::from_secs(2);
@@ -38,7 +38,7 @@ pub struct WfdP2pProvider;
 #[async_trait]
 impl Provider for WfdP2pProvider {
     fn id(&self) -> &'static str {
-        "wfd-p2p"
+        nd_core::provider::id::WFD_P2P
     }
 
     fn display_name(&self) -> &'static str {
@@ -71,7 +71,7 @@ async fn keep_discovering(tx: tokio::sync::mpsc::Sender<DiscoveryEvent>) {
             tracing::info!(%err, "Wi-Fi Direct discovery unavailable");
             let _ = tx
                 .send(DiscoveryEvent::ProviderUnavailable {
-                    provider: "wfd-p2p",
+                    provider: nd_core::provider::id::WFD_P2P,
                     reason: err.to_string(),
                 })
                 .await;
@@ -79,7 +79,7 @@ async fn keep_discovering(tx: tokio::sync::mpsc::Sender<DiscoveryEvent>) {
         }
         tracing::warn!(%err, "P2P discovery failed; retrying");
         let unavailable = DiscoveryEvent::ProviderUnavailable {
-            provider: "wfd-p2p",
+            provider: nd_core::provider::id::WFD_P2P,
             reason: format!("{err} — reconnecting"),
         };
         if tx.send(unavailable).await.is_err() {
@@ -115,7 +115,7 @@ async fn discover_once(
         result = async {
             device.start_find().await?;
             *backoff = RETRY_BASE;
-            let _ = tx.send(DiscoveryEvent::ProviderReady { provider: "wfd-p2p" }).await;
+            let _ = tx.send(DiscoveryEvent::ProviderReady { provider: nd_core::provider::id::WFD_P2P }).await;
             run_discovery(&device, tx, known).await
         } => result,
         _ = tx.closed() => Ok(()),
@@ -373,7 +373,7 @@ pub mod cast {
                     &mut cancel,
                 )
                 .await;
-            let (active, our_ip) = match connected {
+            let (active, link) = match connected {
                 Err(_) if *cancel.borrow() => return Ok(()),
                 result => result?,
             };
@@ -388,8 +388,7 @@ pub mod cast {
             // just established (`nd_core::radio`).
             let quiet = nd_core::radio::quiet();
 
-            let outcome =
-                run_session(&device, &active, our_ip, source, status, cancel.clone()).await;
+            let outcome = run_session(&device, &active, link, source, status, cancel.clone()).await;
             // Always tear the group down, errors and cancellation included.
             // The receiver has to see it go away before it will accept a new
             // one, and the next attempt depends on that.
@@ -437,27 +436,38 @@ pub mod cast {
     async fn run_session(
         device: &P2pDevice,
         active: &zbus_types::ActivePath,
-        our_ip: IpAddr,
+        link: LinkAddress,
         source: CaptureSource,
         status: &SinkStatus,
         cancel: tokio::sync::watch::Receiver<bool>,
     ) -> Result<()> {
         status.set(SinkState::EnsuringFirewall);
-        let interface = device.interface(active).await.unwrap_or(None);
+        let interface = device.interface(active).await?.ok_or_else(|| {
+            NdError::Network("the Wi-Fi Direct group has no network interface".into())
+        })?;
         // Without this, with firewalld active (the default on BigLinux) the
         // sink cannot reach TCP 7236 and the cast fails with no message at
         // all.
-        let lease = firewall::ensure_ports_open(interface.as_deref()).await?;
+        let lease = firewall::ensure_ports_open(&interface).await?;
 
-        let result = serve(our_ip, interface.as_deref(), source, status, cancel).await;
+        let result = serve(link, &interface, source, status, cancel).await;
 
         firewall::release(lease).await;
         result
     }
 
+    /// Whether a connection from `peer` came over the Wi-Fi Direct link: its
+    /// address is in the link's subnet or in the link's neighbour table.
+    fn is_link_peer(peer: IpAddr, link: LinkAddress, neighbours: &[String]) -> bool {
+        link.contains(peer)
+            || neighbours
+                .iter()
+                .any(|neighbour| neighbour.parse::<IpAddr>() == Ok(peer))
+    }
+
     async fn serve(
-        our_ip: IpAddr,
-        interface: Option<&str>,
+        link: LinkAddress,
+        interface: &str,
         source: CaptureSource,
         status: &SinkStatus,
         mut cancel: tokio::sync::watch::Receiver<bool>,
@@ -466,29 +476,41 @@ pub mod cast {
             return Ok(());
         }
         status.set(SinkState::WaitSocket);
-        // Listen on the P2P link's IP only: this does not expose the RTSP
-        // port to the rest of the network.
+        let our_ip = IpAddr::V4(link.ip);
+        // Bound to the link's address, but under Linux's weak host model a
+        // host on the LAN can reach it too, so each peer is checked below.
         let listener = TcpListener::bind((our_ip, RTSP_PORT)).await.map_err(|e| {
             NdError::Network(format!("could not listen on {our_ip}:{RTSP_PORT}: {e}"))
         })?;
         tracing::info!(%our_ip, "RTSP/WFD server listening; waiting for the sink");
 
-        let accepted = tokio::select! {
-            result = tokio::time::timeout(ACCEPT_TIMEOUT, listener.accept()) => result,
-            _ = cancel.changed() => return Ok(()),
-        };
-        let (stream, addr) = match accepted {
-            Ok(result) => result.map_err(|e| NdError::Network(e.to_string()))?,
-            Err(_) => {
-                return Err(NdError::SinkNeverConnected {
-                    capture: Box::new(source),
-                    reason: never_connected_reason(interface),
-                });
+        let deadline = tokio::time::Instant::now() + ACCEPT_TIMEOUT;
+        let mut refusal_logged = false;
+        let (stream, addr) = loop {
+            let accepted = tokio::select! {
+                result = tokio::time::timeout_at(deadline, listener.accept()) => result,
+                _ = cancel.changed() => return Ok(()),
+            };
+            let (stream, addr) = match accepted {
+                Ok(result) => result.map_err(|e| NdError::Network(e.to_string()))?,
+                Err(_) => {
+                    return Err(NdError::SinkNeverConnected {
+                        capture: Box::new(source),
+                        reason: never_connected_reason(interface),
+                    });
+                }
+            };
+            // The first accepted peer becomes the RTP target, so one from
+            // elsewhere must not take the sink's place.
+            if is_link_peer(addr.ip(), link, &nd_net::p2p::peers_on_link(interface)) {
+                break (stream, addr);
+            }
+            // Logged once: anyone on the LAN can repeat the connection.
+            if !refusal_logged {
+                tracing::warn!(%addr, "refused an RTSP connection from outside the Wi-Fi Direct link");
+                refusal_logged = true;
             }
         };
-
-        // The listener is bound to the P2P link's own address, so whoever
-        // arrives here came over that link; no further filtering is needed.
         tracing::info!(%addr, "the sink connected");
 
         status.set(SinkState::WaitStreaming);
@@ -519,13 +541,11 @@ pub mod cast {
     /// Why the receiver never opened RTSP. Which step failed changes the
     /// advice, so look before speaking: did anything at all take an address
     /// on this link?
-    fn never_connected_reason(interface: Option<&str>) -> String {
-        let peers = interface
-            .map(nd_net::p2p::peers_on_link)
-            .unwrap_or_default();
+    fn never_connected_reason(interface: &str) -> String {
+        let peers = nd_net::p2p::peers_on_link(interface);
         if peers.is_empty() {
             tracing::warn!(
-                ?interface,
+                interface,
                 "nothing joined the Wi-Fi Direct link; the receiver paired and dropped"
             );
             "the receiver paired and then never joined — trying again with a fresh \
@@ -541,6 +561,30 @@ pub mod cast {
 
     /// An alias for the D-Bus path type, to keep `zbus` out of the signature.
     pub mod zbus_types {
-        pub use zbus::zvariant::OwnedObjectPath as ActivePath;
+        pub use zbus::OwnedObjectPath as ActivePath;
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        use std::net::Ipv4Addr;
+
+        #[test]
+        fn only_link_peers_accepted() {
+            let link = LinkAddress {
+                ip: Ipv4Addr::new(192, 168, 49, 1),
+                prefix: 24,
+            };
+            let ip = |text: &str| text.parse::<IpAddr>().unwrap();
+            let neighbours = ["10.0.0.5".to_string()];
+
+            assert!(is_link_peer(ip("192.168.49.37"), link, &[]));
+            // A sink that kept an address outside the group's subnet still
+            // reached us over the link.
+            assert!(is_link_peer(ip("10.0.0.5"), link, &neighbours));
+            // The machine's LAN reaches the link address too (weak host model).
+            assert!(!is_link_peer(ip("192.168.1.66"), link, &neighbours));
+            assert!(!is_link_peer(ip("192.168.1.66"), link, &[]));
+        }
     }
 }

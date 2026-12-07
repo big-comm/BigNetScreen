@@ -10,6 +10,16 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::TcpListener;
 use tokio_rustls::TlsAcceptor;
 
+/// Removes the test build's identity store for one receiver when the test
+/// that connects to it ends.
+struct IdentityStore(&'static str);
+
+impl Drop for IdentityStore {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(crate::identity::test_store(self.0));
+    }
+}
+
 async fn receive<R: AsyncRead + Unpin>(reader: &mut R) -> CastMessage {
     tokio::time::timeout(Duration::from_secs(5), async {
         let length = reader.read_u32().await.unwrap() as usize;
@@ -216,6 +226,7 @@ async fn play_media_item<S: AsyncRead + AsyncWrite + Unpin>(
 
 #[tokio::test]
 async fn heartbeat_lasts_until_scoped_close() {
+    let _store = IdentityStore("local-test-receiver");
     let acceptor = tls_acceptor();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
@@ -248,6 +259,7 @@ async fn heartbeat_lasts_until_scoped_close() {
 
 #[tokio::test]
 async fn media_load_applies_settings_before_play() {
+    let _store = IdentityStore("local-test-receiver");
     let acceptor = tls_acceptor();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
@@ -287,6 +299,7 @@ async fn media_load_applies_settings_before_play() {
                         muted: true,
                         height: 0,
                     }),
+                    None,
                 )
                 .await;
             assert_eq!(result.is_ok(), confirmed_volume, "{result:?}");
@@ -351,6 +364,7 @@ async fn prove_identity<S: AsyncRead + AsyncWrite + Unpin>(
 
 #[tokio::test]
 async fn receiver_keeps_first_proved_key() {
+    let _store = IdentityStore("identity-test._googlecast._tcp.local.");
     const A_KEY: &[u8] = include_bytes!("../../tests/fixtures/test-device-a-key.der");
     const A: &[u8] = include_bytes!("../../tests/fixtures/test-device-a.der");
     const B_KEY: &[u8] = include_bytes!("../../tests/fixtures/test-device-b-key.der");
@@ -402,8 +416,4 @@ async fn receiver_keeps_first_proved_key() {
         .await
         .unwrap()
         .unwrap();
-    // The test build's store (see `identity::store_path`).
-    let _ = std::fs::remove_dir_all(
-        std::env::temp_dir().join(format!("nd-cast-identity-{}", std::process::id())),
-    );
 }

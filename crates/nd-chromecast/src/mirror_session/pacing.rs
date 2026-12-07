@@ -2,7 +2,7 @@
 //! [`BURST_INTERVAL`], as Open Screen's sender paces them.
 //!
 //! Every send in [`super::sender`] goes through a [`BurstPacer`]; video and
-//! its repairs share one, audio has its own (see [`super::stream`]).
+//! its repairs share one, audio has its own (see [`super::track_senders`]).
 
 use std::net::UdpSocket;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -38,16 +38,15 @@ pub(super) const BURST_BUDGET_BYTES: usize =
 ///
 /// An eighth is left free: a stream that fills the pacer exactly has no room
 /// to resend a lost packet without adding backlog it can never drain, and the
-/// audio track and the RTP and Cast headers come out of the same budget. Not
-/// more than an eighth, so the cap still clears 1440p60's table bitrate and
-/// holds only 2160p60.
+/// RTP and Cast headers and the sender reports come out of the same budget.
+/// Audio has a pacer of its own and takes none of it. Not more than an eighth,
+/// so the cap still clears 1440p60's table bitrate and holds only 2160p60.
 pub(crate) const MAX_VIDEO_BITRATE_KBPS: u32 = MAX_BURST_BITRATE as u32 / 1000 / 8 * 7;
 
-/// One bounded burst budget shared by audio, video, reports and repairs.
+/// One track's bounded burst budget, spent by its media, repairs and reports.
 /// The mutex protects only accounting; neither sleep nor send holds it.
-#[derive(Clone)]
 pub(super) struct BurstPacer {
-    budget: Arc<Mutex<BurstBudget>>,
+    budget: Mutex<BurstBudget>,
     pub(super) stop: Arc<AtomicBool>,
 }
 
@@ -75,10 +74,10 @@ impl BurstBudget {
 impl BurstPacer {
     pub(super) fn new(stop: Arc<AtomicBool>) -> Self {
         Self {
-            budget: Arc::new(Mutex::new(BurstBudget {
+            budget: Mutex::new(BurstBudget {
                 started: Instant::now(),
                 bytes: 0,
-            })),
+            }),
             stop,
         }
     }
@@ -202,18 +201,10 @@ mod tests {
     }
 
     #[test]
-    fn audio_bypasses_empty_video_window() {
-        // A clone shares the budget, which is what video's own senders want
-        // and what audio must not have.
-        let video = BurstPacer::new(Default::default());
-        assert!(Arc::ptr_eq(&video.clone().budget, &video.budget));
-        let audio = BurstPacer::new(Default::default());
-        assert!(!Arc::ptr_eq(&audio.budget, &video.budget));
-
+    fn video_frame_fills_a_window() {
         // A window holds about one average video frame (31250 bytes at 1080p60
-        // and 15 Mbit), so an average frame very nearly empties it and
-        // anything above average takes more than one window. Whatever shares
-        // the budget waits for a window video has left something in.
+        // and 15 Mbit), so an Opus packet queued behind video would wait a
+        // window or more: why audio has a pacer of its own.
         let window_bytes = BURST_BUDGET_BYTES;
         let average_video_frame = 15_000_000 / 8 / 60;
         assert!(

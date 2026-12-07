@@ -35,6 +35,9 @@ use nd_core::secret::same_secret;
 /// Cap on any request body (an SDP offer is a few kilobytes).
 const MAX_BODY_BYTES: usize = 64 * 1024;
 const MAX_CLIENTS: usize = 32;
+/// Connections one address may hold at once. The page makes its requests one
+/// after another, so a browser needs one or two; the rest stay for others.
+const MAX_CLIENTS_PER_PEER: usize = 4;
 const REQUEST_READ_TIMEOUT: Duration = Duration::from_secs(10);
 const CONNECTION_TIMEOUT: Duration = Duration::from_secs(60);
 /// Wrong PINs tolerated from one address before it is locked out.
@@ -117,6 +120,48 @@ impl PinGuards {
 struct Shared {
     config: FrontDoorConfig,
     guards: Mutex<PinGuards>,
+    /// Open connections per address; never locked together with `guards`.
+    connections: Mutex<HashMap<IpAddr, usize>>,
+}
+
+/// A connection counted against its address's share until it is dropped.
+struct PeerConnection {
+    shared: Arc<Shared>,
+    ip: IpAddr,
+}
+
+impl PeerConnection {
+    fn admit(shared: &Arc<Shared>, ip: IpAddr) -> Option<Self> {
+        let mut connections = shared
+            .connections
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let open = connections.entry(ip).or_default();
+        if *open >= MAX_CLIENTS_PER_PEER {
+            return None;
+        }
+        *open += 1;
+        Some(Self {
+            shared: shared.clone(),
+            ip,
+        })
+    }
+}
+
+impl Drop for PeerConnection {
+    fn drop(&mut self) {
+        let mut connections = self
+            .shared
+            .connections
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(open) = connections.get_mut(&self.ip) {
+            *open -= 1;
+            if *open == 0 {
+                connections.remove(&self.ip);
+            }
+        }
+    }
 }
 
 /// A running front door. Dropping it stops accepting connections.
@@ -147,6 +192,7 @@ pub fn serve(listener: TcpListener, config: FrontDoorConfig) -> Result<FrontDoor
     let shared = Arc::new(Shared {
         config,
         guards: Mutex::new(PinGuards::default()),
+        connections: Mutex::new(HashMap::new()),
     });
     tokio::spawn(async move {
         // Dropping the front door must close existing HTTP sessions too, not
@@ -165,9 +211,7 @@ pub fn serve(listener: TcpListener, config: FrontDoorConfig) -> Result<FrontDoor
             let (stream, peer) = match accepted {
                 Ok(pair) => pair,
                 Err(err) => {
-                    tracing::debug!(%err, "front door accept failed");
-                    // Out of descriptors, accept fails again at once.
-                    tokio::time::sleep(Duration::from_millis(100)).await;
+                    nd_core::stream_server::after_accept_error(&err).await;
                     continue;
                 }
             };
@@ -175,8 +219,13 @@ pub fn serve(listener: TcpListener, config: FrontDoorConfig) -> Result<FrontDoor
                 drop(stream);
                 continue;
             }
+            let Some(connection) = PeerConnection::admit(&shared, peer.ip()) else {
+                drop(stream);
+                continue;
+            };
             let shared = shared.clone();
             clients.spawn(async move {
+                let _connection = connection;
                 let service = service_fn(move |request| handle(shared.clone(), peer, request));
                 let mut http = hyper::server::conn::http1::Builder::new();
                 http.keep_alive(false)
@@ -413,15 +462,26 @@ async fn forward(shared: &Shared, request: Request<Incoming>, upstream_path: &st
                     .insert(http::header::CONTENT_TYPE, value);
             }
             if let Some(value) = location {
-                // `/whep/resource/<id>` → `/whep/resource/<id>?token=…`
-                let with_token = format!(
-                    "{}?token={}",
-                    value.to_str().unwrap_or_default(),
-                    shared.config.token
-                );
-                if let Ok(value) = HeaderValue::from_str(&with_token) {
-                    response.headers_mut().insert(http::header::LOCATION, value);
-                }
+                // `/whep/resource/<id>` → `/whep/resource/<id>?token=…`; anything
+                // else would leave the browser a resource it cannot reach.
+                let with_token = value
+                    .to_str()
+                    .ok()
+                    .filter(|path| {
+                        path.starts_with('/')
+                            && !path.starts_with("//")
+                            && !path.contains(['?', '#'])
+                    })
+                    .and_then(|path| {
+                        HeaderValue::from_str(&format!("{path}?token={}", shared.config.token)).ok()
+                    });
+                let Some(with_token) = with_token else {
+                    tracing::warn!(location = ?value, "the WHEP element answered an unusual Location");
+                    return reply(StatusCode::BAD_GATEWAY, "");
+                };
+                response
+                    .headers_mut()
+                    .insert(http::header::LOCATION, with_token);
             }
             response
         }
@@ -583,6 +643,85 @@ mod tests {
             "{headers}"
         );
         assert_eq!(body, "v=0 answer");
+    }
+
+    #[tokio::test]
+    async fn unusual_location_is_bad_gateway() {
+        for location in [
+            "/whep/resource/abc?id=1",
+            "/whep/resource/abc#x",
+            "http://192.168.1.9/whep/resource/abc",
+            "//192.168.1.9/whep/resource/abc",
+            "whep/resource/abc",
+            "/whep/resource/\u{e9}",
+        ] {
+            let upstream = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let whep_port = upstream.local_addr().unwrap().port();
+            let answer = format!(
+                "HTTP/1.1 201 Created\r\nLocation: {location}\r\nContent-Length: 0\r\n\r\n"
+            );
+            tokio::spawn(async move {
+                let (mut stream, _) = upstream.accept().await.unwrap();
+                let mut buf = vec![0u8; 8192];
+                let _ = stream.read(&mut buf).await.unwrap();
+                stream.write_all(answer.as_bytes()).await.unwrap();
+            });
+            let door = door("1234", whep_port).await;
+            let (status, headers, _) = request(
+                door.local_addr(),
+                &post("/whep?token=feedface", "application/sdp", "v=0 offer"),
+            )
+            .await;
+            assert_eq!(status, 502, "{location}: {headers}");
+        }
+    }
+
+    #[tokio::test]
+    async fn one_address_gets_a_share() {
+        let door = door("1234", 1).await;
+        let page = "GET / HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n";
+        let mut held = Vec::new();
+        for _ in 0..MAX_CLIENTS_PER_PEER {
+            let mut stream = TcpStream::connect(door.local_addr()).await.unwrap();
+            stream.write_all(b"GET / HTTP/1.1\r\n").await.unwrap();
+            held.push(stream);
+        }
+        // Refused at accept: closed unread, so the client may see a reset.
+        let mut refused = TcpStream::connect(door.local_addr()).await.unwrap();
+        let _ = refused.write_all(page.as_bytes()).await;
+        let mut answer = Vec::new();
+        let _ = refused.read_to_end(&mut answer).await;
+        assert!(answer.is_empty(), "a connection past the share was served");
+
+        drop(held.pop());
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            let (status, _, _) = request(door.local_addr(), page).await;
+            if status == 200 {
+                break;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "a closed connection kept its slot"
+            );
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    }
+
+    #[tokio::test]
+    async fn whep_needs_the_token() {
+        // Without the token the PIN hands out, the stream is not there at all.
+        let door = door("1234", free_port()).await;
+        for raw in [
+            post("/whep", "application/sdp", "v=0"),
+            post("/whep?token=deadbeef", "application/sdp", "v=0"),
+            post("/whep?token=feedfac", "application/sdp", "v=0"),
+            "PATCH /whep/resource/abc?token=deadbeef HTTP/1.1\r\nHost: x\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".into(),
+            "DELETE /whep/resource/abc HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n".into(),
+        ] {
+            let (status, _, _) = request(door.local_addr(), &raw).await;
+            assert_eq!(status, 404, "{raw}");
+        }
     }
 
     #[tokio::test]

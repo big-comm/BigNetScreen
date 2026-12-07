@@ -6,7 +6,7 @@
 //! - D-Bus has no enums. `SinkKind` and `SinkState` have to become something,
 //!   and a string an applet can read in QML or JavaScript is worth more than a
 //!   number it has to keep a table for.
-//! - Deriving on the originals would push `zvariant` into `nd-core`, which
+//! - Deriving on the originals would push `zbus` into `nd-core`, which
 //!   every crate depends on and none of the others speak D-Bus.
 //!
 //! ## No translated text crosses this boundary
@@ -20,13 +20,14 @@
 //! already produced outside any interface.
 
 use serde::{Deserialize, Serialize};
-use zbus::zvariant::{OwnedValue, Type, Value};
+use zbus::{OwnedVariant, Type, Variant};
 
 use nd_core::capture::SourceType;
+use nd_core::media::MediaCommand;
 use nd_core::sink::{Sink, SinkAccess, SinkKind, SinkState, StreamLink};
 
 /// A receiver, as a client sees it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, Value, OwnedValue)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, Variant, OwnedVariant)]
 pub struct Receiver {
     pub id: String,
     pub display_name: String,
@@ -54,7 +55,7 @@ impl Receiver {
         Self {
             id: sink_info.id,
             display_name: sink_info.display_name,
-            kind: kind_name(sink_info.kind).to_string(),
+            kind: sink_info.kind.as_str().to_string(),
             address: sink_info.address.unwrap_or_default(),
             castable: sink_info.kind.is_castable(),
             state: state_name(sink.state()).to_string(),
@@ -67,7 +68,7 @@ impl Receiver {
 }
 
 /// The running session.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, Value, OwnedValue)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, Variant, OwnedVariant)]
 pub struct Session {
     /// The receiver's id, empty when nothing is running.
     pub id: String,
@@ -123,7 +124,7 @@ impl Session {
 ///
 /// `reason` is the one string the service passes through: it is produced by the
 /// provider that failed, not by an interface, and no client can reconstruct it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, Value, OwnedValue)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, Variant, OwnedVariant)]
 pub struct Issue {
     pub provider: String,
     pub reason: String,
@@ -134,7 +135,7 @@ pub struct Issue {
 /// The `kind` is the discriminant; the other fields carry whatever that kind
 /// needs. A struct rather than a D-Bus variant because every client language
 /// can read a struct, and only some can take a variant apart.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, Value, OwnedValue)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, Variant, OwnedVariant)]
 pub struct Status {
     /// A [`StatusKind`] name.
     pub kind: String,
@@ -194,6 +195,17 @@ impl StatusKind {
     }
 }
 
+/// The values of the `LinkProbe` property: whether the receiver answered the
+/// round-trip probe of the running session.
+pub mod link_probe {
+    /// Not measured yet.
+    pub const PENDING: &str = "pending";
+    /// Measured, and the receiver did not answer.
+    pub const UNREACHABLE: &str = "unreachable";
+    /// Measured: `Session.round_trip_ms` holds the result.
+    pub const AVAILABLE: &str = "available";
+}
+
 /// Why the service refused or ended a request: the last `: `-separated part
 /// of the error it returns, for clients to put into words.
 pub mod refusal {
@@ -203,6 +215,11 @@ pub mod refusal {
     pub const NDI_UNAVAILABLE: &str = "ndi-unavailable";
     pub const NDI_CPU_UNSUPPORTED: &str = "ndi-cpu-unsupported";
     pub const WEBRTC_UNAVAILABLE: &str = "webrtc-unavailable";
+    /// For a cast not started from the window, whose screen the desktop's
+    /// dialog chooses.
+    pub const SCREEN_NEEDS_WINDOW: &str = "a cast not started from the BigNetScreen window \
+        asks in the desktop's screen-sharing dialog, which cannot be told a screen: \
+        cast `screen` and choose it there";
     /// Appears in every error about creating or removing the sound card.
     pub const SOUND_CARD: &str = "virtual sound card";
 }
@@ -251,7 +268,7 @@ impl Status {
 }
 
 /// Files being sent to a receiver.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, Value, OwnedValue)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, Variant, OwnedVariant)]
 pub struct Media {
     /// Is anything being sent at all?
     pub active: bool,
@@ -297,7 +314,7 @@ impl Media {
 }
 
 /// Additive player API. The original Media D-Bus tuple remains unchanged.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, Type, Value, OwnedValue)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, Type, Variant, OwnedVariant)]
 pub struct PlayerSession {
     pub id: String,
     pub owner: String,
@@ -306,19 +323,6 @@ pub struct PlayerSession {
     pub muted: bool,
     pub can_volume: bool,
     pub can_mute: bool,
-}
-
-pub fn kind_name(kind: SinkKind) -> &'static str {
-    match kind {
-        SinkKind::Ndi => "ndi",
-        SinkKind::WebRtc => "webrtc",
-        SinkKind::Chromecast => "chromecast",
-        SinkKind::Dlna => "dlna",
-        SinkKind::AirPlay => "airplay",
-        SinkKind::WfdP2p => "wfd-p2p",
-        SinkKind::WfdMice => "wfd-mice",
-        SinkKind::Dummy => "dummy",
-    }
 }
 
 pub fn state_name(state: SinkState) -> &'static str {
@@ -370,7 +374,7 @@ pub fn session_of(sink: &dyn Sink, source: &str, round_trip_ms: u64) -> Session 
     Session {
         id: sink_info.id,
         display_name: sink_info.display_name,
-        kind: kind_name(sink_info.kind).to_string(),
+        kind: sink_info.kind.as_str().to_string(),
         address: sink_info.address.unwrap_or_default(),
         state: state_name(sink.state()).to_string(),
         source: source.to_string(),
@@ -388,15 +392,7 @@ pub fn session_of(sink: &dyn Sink, source: &str, round_trip_ms: u64) -> Session 
     }
 }
 
-pub fn source_name(source: SourceType) -> &'static str {
-    match source {
-        SourceType::Monitor => "monitor",
-        SourceType::Window => "window",
-        SourceType::Virtual => "virtual",
-    }
-}
-
-/// A cast's source as clients spell it: a [`source_name`], and for a screen
+/// A cast's source as clients spell it: a [`SourceType::as_str`], and for a screen
 /// optionally the connector of the one to stream, `monitor:DP-1`.
 pub fn source_from_arg(arg: &str) -> Option<(SourceType, Option<String>)> {
     match arg.split_once(':') {
@@ -407,6 +403,42 @@ pub fn source_from_arg(arg: &str) -> Option<(SourceType, Option<String>)> {
         Some(_) => None,
         None => Some((source_from_name(arg)?, None)),
     }
+}
+
+/// A [`MediaCommand`] as `ControlMedia` carries it: a name, a number and a
+/// path, each read only by the commands that need it.
+pub fn media_command_args(command: &MediaCommand) -> (&'static str, f64, String) {
+    match command {
+        MediaCommand::TogglePause => ("toggle-pause", 0.0, String::new()),
+        MediaCommand::SetPaused(true) => ("pause", 0.0, String::new()),
+        MediaCommand::SetPaused(false) => ("play", 0.0, String::new()),
+        MediaCommand::SeekTo(seconds) => ("seek-to", *seconds, String::new()),
+        MediaCommand::SetVolume(level) => ("volume", *level, String::new()),
+        MediaCommand::SetMute(true) => ("mute", 0.0, String::new()),
+        MediaCommand::SetMute(false) => ("unmute", 0.0, String::new()),
+        MediaCommand::Next => ("next", 0.0, String::new()),
+        MediaCommand::SeekRelative(seconds) => ("seek", *seconds, String::new()),
+        MediaCommand::Remove(path) => ("remove", 0.0, path.display().to_string()),
+    }
+}
+
+/// The way back from [`media_command_args`]. Refuses an unknown name and a
+/// number the command cannot use: a position that is not finite or before
+/// the start, a volume outside 0..=1.
+pub fn media_command_from_args(name: &str, argument: f64, path: &str) -> Option<MediaCommand> {
+    Some(match name {
+        "toggle-pause" => MediaCommand::TogglePause,
+        "pause" => MediaCommand::SetPaused(true),
+        "play" => MediaCommand::SetPaused(false),
+        "seek-to" if argument.is_finite() && argument >= 0.0 => MediaCommand::SeekTo(argument),
+        "volume" if (0.0..=1.0).contains(&argument) => MediaCommand::SetVolume(argument),
+        "mute" => MediaCommand::SetMute(true),
+        "unmute" => MediaCommand::SetMute(false),
+        "next" => MediaCommand::Next,
+        "seek" if argument.is_finite() => MediaCommand::SeekRelative(argument),
+        "remove" => MediaCommand::Remove(path.into()),
+        _ => return None,
+    })
 }
 
 pub fn source_from_name(name: &str) -> Option<SourceType> {
@@ -437,7 +469,7 @@ mod tests {
             SinkKind::WfdMice,
             SinkKind::Dummy,
         ]
-        .map(kind_name);
+        .map(SinkKind::as_str);
         let mut unique = kinds.to_vec();
         unique.sort_unstable();
         unique.dedup();
@@ -471,7 +503,7 @@ mod tests {
             SinkKind::WfdMice,
             SinkKind::Dummy,
         ] {
-            assert_eq!(kind_from_name(kind_name(kind)), Some(kind));
+            assert_eq!(kind_from_name(kind.as_str()), Some(kind));
         }
         for state in [
             SinkState::Disconnected,
@@ -489,6 +521,28 @@ mod tests {
     }
 
     #[test]
+    fn media_commands_round_trip() {
+        for command in [
+            MediaCommand::TogglePause,
+            MediaCommand::SetPaused(true),
+            MediaCommand::SetPaused(false),
+            MediaCommand::SeekRelative(-10.0),
+            MediaCommand::SeekTo(42.5),
+            MediaCommand::SetVolume(0.4),
+            MediaCommand::SetMute(true),
+            MediaCommand::SetMute(false),
+            MediaCommand::Next,
+            MediaCommand::Remove("/music/a.mp3".into()),
+        ] {
+            let (name, argument, path) = media_command_args(&command);
+            assert_eq!(
+                media_command_from_args(name, argument, &path),
+                Some(command)
+            );
+        }
+    }
+
+    #[test]
     fn idle_session_has_empty_id() {
         assert!(Session::idle().is_idle());
     }
@@ -496,7 +550,7 @@ mod tests {
     #[test]
     fn source_names_survive_a_round_trip() {
         for source in [SourceType::Monitor, SourceType::Window, SourceType::Virtual] {
-            assert_eq!(source_from_name(source_name(source)), Some(source));
+            assert_eq!(source_from_name(source.as_str()), Some(source));
         }
         assert_eq!(source_from_name("nonsense"), None);
     }

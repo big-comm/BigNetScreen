@@ -12,7 +12,7 @@
 //!   bounded window.
 //! - The peer list follows the signals; re-reading `Peers` would cost one
 //!   proxy, a `GetAll` and a match rule per peer on every read.
-//! - [`group`] forms the group with a chosen sink; [`neighbours`] tells
+//! - `group` forms the group with a chosen sink; `neighbours` tells
 //!   whether the sink joined it.
 //!
 //! Unavailable under Flatpak, which has no system bus.
@@ -26,13 +26,13 @@ use std::time::Duration;
 use futures::stream::{Stream, StreamExt};
 use zbus::Connection;
 use zbus::proxy::CacheProperties;
-use zbus::zvariant::{OwnedObjectPath, Value};
+use zbus::{OwnedObjectPath, Variant};
 
 use nd_core::{NdError, Result};
 
 pub use crate::networkmanager::LanAddresses;
 use crate::networkmanager::{DeviceProxy, NetworkManagerProxy, WifiP2pPeerProxy, WifiP2pProxy};
-pub use group::ActiveState;
+pub use group::{ActiveState, LinkAddress};
 pub use neighbours::peers_on_link;
 
 /// The WFD Information Elements advertising this PC as a Wi-Fi Display
@@ -143,12 +143,13 @@ fn missing_p2p_device(has_wifi: bool) -> NdError {
 /// retry survive driver instability: the active connection disappears midway,
 /// and that must not abort the remaining attempts.
 fn is_gone(e: &zbus::Error) -> bool {
-    matches!(
+    crate::is_reply_named(
         e,
-        zbus::Error::MethodError(name, _, _)
-            if name.as_str() == "org.freedesktop.DBus.Error.UnknownMethod"
-                || name.as_str() == "org.freedesktop.DBus.Error.UnknownObject"
-                || name.as_str() == "org.freedesktop.DBus.Error.UnknownInterface"
+        &[
+            "org.freedesktop.DBus.Error.UnknownMethod",
+            "org.freedesktop.DBus.Error.UnknownObject",
+            "org.freedesktop.DBus.Error.UnknownInterface",
+        ],
     )
 }
 
@@ -156,13 +157,7 @@ fn is_gone(e: &zbus::Error) -> bool {
 /// the interface can say whether support is missing (Flatpak, a card without
 /// P2P) or a call failed and may succeed later.
 fn classify(e: zbus::Error, context: &str) -> NdError {
-    let unavailable = matches!(
-        &e,
-        zbus::Error::MethodError(name, _, _)
-            if name.as_str() == "org.freedesktop.DBus.Error.ServiceUnknown"
-                || name.as_str() == "org.freedesktop.DBus.Error.NameHasNoOwner"
-    );
-    if unavailable {
+    if crate::is_service_absent(&e) {
         NdError::Unsupported(format!(
             "{context}: NetworkManager is not available on the system bus \
              (expected under Flatpak)"
@@ -170,6 +165,22 @@ fn classify(e: zbus::Error, context: &str) -> NdError {
     } else {
         NdError::Network(format!("{context}: {e}"))
     }
+}
+
+/// A peer from its property reads. A failed read is an error, never an empty
+/// value: an unread `WfdIEs` would file a Miracast sink away as a plain peer.
+fn peer_from_reads(
+    path: &OwnedObjectPath,
+    name: zbus::Result<String>,
+    hw_address: zbus::Result<String>,
+    wfd_ies: zbus::Result<Vec<u8>>,
+) -> Result<P2pPeer> {
+    Ok(P2pPeer {
+        path: path.to_string(),
+        name: name.map_err(NdError::network)?,
+        hw_address: hw_address.map_err(NdError::network)?,
+        is_wfd: !wfd_ies.map_err(NdError::network)?.is_empty(),
+    })
 }
 
 /// A handle to NetworkManager's Wi-Fi P2P device, holding its proxies for
@@ -206,7 +217,6 @@ impl P2pDevice {
         for dev in devices {
             let device = DeviceProxy::builder(&conn)
                 .path(dev.clone())
-                .map_err(NdError::network)?
                 .cache_properties(CacheProperties::No)
                 .build()
                 .await
@@ -228,7 +238,6 @@ impl P2pDevice {
             if kind == DEVICE_TYPE_WIFI_P2P {
                 let p2p = WifiP2pProxy::builder(&conn)
                     .path(dev.clone())
-                    .map_err(NdError::network)?
                     .build()
                     .await
                     .map_err(NdError::network)?;
@@ -315,8 +324,8 @@ impl P2pDevice {
     /// stops scanning silently, leaving the peer list frozen.
     pub async fn start_find(&self) -> Result<()> {
         let timeout = FIND_TIMEOUT.as_secs().clamp(1, 600) as i32;
-        let mut options: HashMap<&str, Value<'_>> = HashMap::new();
-        options.insert("timeout", Value::from(timeout));
+        let mut options: HashMap<&str, Variant<'_>> = HashMap::new();
+        options.insert("timeout", Variant::from(timeout));
         self.p2p
             .start_find(options)
             .await
@@ -331,7 +340,7 @@ impl P2pDevice {
             .map_err(|e| classify(e, "StopFind"))
     }
 
-    /// Keeps the scan alive for [`FIND_WINDOW`], renewing it before it
+    /// Keeps the scan alive for `FIND_WINDOW`, renewing it before it
     /// expires, so a receiver switched on shortly after still appears.
     ///
     /// While a stream is running, scanning stops (see [`nd_core::radio`]).
@@ -376,22 +385,17 @@ impl P2pDevice {
         // `GetAll` plus a PropertiesChanged match rule per peer.
         let peer = WifiP2pPeerProxy::builder(&self.conn)
             .path(path.clone())
-            .map_err(NdError::network)?
             .cache_properties(CacheProperties::No)
             .build()
             .await
             .map_err(NdError::network)?;
 
-        let name = peer.name().await.unwrap_or_default();
-        let hw_address = peer.hw_address().await.unwrap_or_default();
-        let wfd_ies = peer.wfd_ies().await.unwrap_or_default();
-
-        Ok(P2pPeer {
-            path: path.to_string(),
-            name,
-            hw_address,
-            is_wfd: !wfd_ies.is_empty(),
-        })
+        peer_from_reads(
+            path,
+            peer.name().await,
+            peer.hw_address().await,
+            peer.wfd_ies().await,
+        )
     }
 
     /// Reads the current list of discovered peers.
@@ -409,7 +413,9 @@ impl P2pDevice {
         for path in &paths {
             match self.read_peer(path).await {
                 Ok(peer) => peers.push(peer),
-                Err(err) => tracing::debug!(%path, %err, "the peer vanished while being read"),
+                Err(err) => {
+                    tracing::warn!(%path, %err, "could not read a Wi-Fi Direct peer; skipping it")
+                }
             }
         }
         Ok(peers)
@@ -438,7 +444,13 @@ impl P2pDevice {
         let added = added.filter_map(move |signal| async move {
             let args = signal.args().ok()?;
             let path = args.peer;
-            self.read_peer(&path).await.ok().map(PeerEvent::Added)
+            match self.read_peer(&path).await {
+                Ok(peer) => Some(PeerEvent::Added(peer)),
+                Err(err) => {
+                    tracing::warn!(%path, %err, "could not read a Wi-Fi Direct peer; skipping it");
+                    None
+                }
+            }
         });
 
         let removed = removed.filter_map(|signal| async move {
@@ -468,6 +480,29 @@ mod tests {
         assert_eq!(bitmap & 0b11, 0);
         let port = u16::from_be_bytes([WFD_SOURCE_IES[5], WFD_SOURCE_IES[6]]);
         assert_eq!(port, crate::firewall::RTSP_PORT);
+    }
+
+    #[test]
+    fn failed_peer_read_is_error() {
+        let path = OwnedObjectPath::try_from("/org/freedesktop/NetworkManager/WifiP2PPeer/1")
+            .expect("valid path");
+        fn failed<T>() -> zbus::Result<T> {
+            Err(zbus::Error::Failure("timed out".into()))
+        }
+        let name = || Ok("TV".to_string());
+        let mac = || Ok("02:00:00:00:00:01".to_string());
+
+        // The Fire TV case: a sink whose WfdIEs read failed must not be filed
+        // away as a peer without Wi-Fi Display.
+        assert!(peer_from_reads(&path, name(), mac(), failed()).is_err());
+        assert!(peer_from_reads(&path, failed(), mac(), Ok(vec![0])).is_err());
+        assert!(peer_from_reads(&path, name(), failed(), Ok(vec![0])).is_err());
+
+        let plain = peer_from_reads(&path, name(), mac(), Ok(Vec::new())).expect("read");
+        assert!(!plain.is_wfd);
+        let sink =
+            peer_from_reads(&path, name(), mac(), Ok(WFD_SOURCE_IES.to_vec())).expect("read");
+        assert!(sink.is_wfd);
     }
 
     #[test]

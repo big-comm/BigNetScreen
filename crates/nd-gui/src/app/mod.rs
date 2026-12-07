@@ -17,10 +17,11 @@ mod session;
 mod wording;
 
 use std::cell::Cell;
-use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Duration;
 
+use big_gtk_kit::alert::Alert;
+use big_gtk_kit::dialog::{Dialog, WeakDialog};
 use relm4::adw::{self, prelude::*};
 use relm4::gtk;
 use relm4::prelude::*;
@@ -37,7 +38,7 @@ use crate::pages::options::{OptionsMsg, OptionsOutput, OptionsPanel, Share};
 use crate::pages::settings::{SettingsMsg, SettingsOutput, SettingsPage};
 use crate::pages::share::{ShareMsg, ShareOutput, SharePage};
 use crate::tr;
-use service_link::{Connection, ServiceState, follow_the_service};
+use service_link::{Connection, LinkFailure, ServiceState, follow_the_service};
 use wording::{
     SAVE_FAILED, describe_refusal, describe_status, friendly_reason, known_refusal, web_page_text,
 };
@@ -47,8 +48,10 @@ pub struct AppModel {
     share_page: Controller<SharePage>,
     media: Controller<MediaPage>,
     settings_page: Controller<SettingsPage>,
-    /// Holds the settings page; kept to be presented again.
-    settings_dialog: adw::Dialog,
+    /// Holds the settings page; each opening puts it in a dialog.
+    settings_view: adw::ToolbarView,
+    /// The open settings dialog, presented again rather than built twice.
+    settings_dialog: Option<WeakDialog>,
 
     /// What is shared, as chosen in the sidebar.
     share: Share,
@@ -73,8 +76,12 @@ pub struct AppModel {
     /// What will be captured when a receiver is picked: the last screen
     /// choice, kept while files are chosen.
     source_type: SourceType,
+    /// What the empty receiver list says.
+    discovery: Discovery,
+    /// The receiver list has rows; without, its placeholder speaks.
+    receivers_listed: bool,
     ndi_installing: Rc<Cell<bool>>,
-    ndi_install_dialog: Option<adw::AlertDialog>,
+    ndi_install_dialog: Option<Alert>,
     /// Lets the next close request through; set once nothing is left to save.
     allow_close: Rc<Cell<bool>>,
 }
@@ -99,6 +106,8 @@ pub enum AppMsg {
     /// Stop the running session, then start the one asked for meanwhile.
     SwitchStream,
     Rescan,
+    /// Whether the receiver list has rows, or shows its placeholder.
+    Listed(bool),
     DismissIssues,
     ShowIssues,
     ShowFailure,
@@ -119,8 +128,8 @@ pub enum AppCmd {
     NdiInstallOffer(bool),
     /// The service answered and is ours to talk to.
     Connected(Box<Connection>),
-    /// The service could not be reached, with the reason to show.
-    Unreachable(String),
+    /// The service could not be reached.
+    Unreachable(LinkFailure),
     /// A fresh reading of everything the service publishes.
     State(Box<ServiceState>),
     /// The screens the service streams directly, (connector, description),
@@ -187,7 +196,7 @@ impl Component for AppModel {
                         #[wrap(Some)]
                         set_title_widget = &adw::WindowTitle {
                             #[watch]
-                            set_title: &model.status,
+                            set_title: &model.header_title(),
                         },
 
                         pack_end = &gtk::MenuButton {
@@ -196,7 +205,10 @@ impl Component for AppModel {
                             set_primary: true,
                             set_menu_model: Some(&main_menu()),
                         },
+                        #[name = "search_button"]
                         pack_end = &gtk::Button {
+                            #[watch]
+                            set_sensitive: model.service.is_some(),
                             set_tooltip_text: Some(&tr!("Search for devices again (F5)")),
                             connect_clicked => AppMsg::Rescan,
                             adw::ButtonContent {
@@ -247,8 +259,6 @@ impl Component for AppModel {
         root: Self::Root,
         sender: ComponentSender<Self>,
     ) -> ComponentParts<Self> {
-        let current = settings::current();
-
         let layer = gtk::Overlay::new();
         let options = OptionsPanel::builder().launch(layer.clone()).forward(
             sender.input_sender(),
@@ -260,6 +270,7 @@ impl Component for AppModel {
         let share_page = SharePage::builder()
             .launch(())
             .forward(sender.input_sender(), |output| match output {
+                ShareOutput::Listed(listed) => AppMsg::Listed(listed),
                 ShareOutput::Cast(id) => AppMsg::Cast(id),
                 ShareOutput::Web => AppMsg::PublishWeb,
                 ShareOutput::Ndi => AppMsg::PublishNdi,
@@ -281,13 +292,11 @@ impl Component for AppModel {
             },
         );
         let settings_view = adw::ToolbarView::new();
-        settings_view.add_top_bar(&adw::HeaderBar::new());
+        // Built by the kit, so a double-click on a button in the bar never maximizes.
+        settings_view.add_top_bar(&big_gtk_kit::window_handle::header_bar(
+            adw::HeaderBar::builder(),
+        ));
         settings_view.set_content(Some(settings_page.widget()));
-        let settings_dialog = adw::Dialog::builder()
-            .title(tr!("Settings"))
-            .content_width(560)
-            .child(&settings_view)
-            .build();
 
         let model = AppModel {
             failure: None,
@@ -298,7 +307,8 @@ impl Component for AppModel {
             share_page,
             media,
             settings_page,
-            settings_dialog,
+            settings_view,
+            settings_dialog: None,
             share: Share::Screen,
             files_chosen: false,
             service: None,
@@ -306,6 +316,8 @@ impl Component for AppModel {
             status: tr!("Connecting…"),
             dismissed: Vec::new(),
             source_type: SourceType::Monitor,
+            discovery: Discovery::Connecting,
+            receivers_listed: false,
             ndi_installing: Default::default(),
             ndi_install_dialog: None,
             allow_close: Default::default(),
@@ -414,11 +426,6 @@ impl Component for AppModel {
             }
         });
 
-        model.push_discovery(if current.auto_discovery {
-            Discovery::Searching
-        } else {
-            Discovery::Off
-        });
         follow_the_service(&sender);
 
         ComponentParts { model, widgets }
@@ -470,7 +477,21 @@ impl Component for AppModel {
             AppMsg::OptionsChanged(settings) => {
                 self.settings_page.emit(SettingsMsg::Replace(settings));
             }
-            AppMsg::ShowSettings => self.settings_dialog.present(Some(root)),
+            AppMsg::ShowSettings => {
+                let dialog = self
+                    .settings_dialog
+                    .as_ref()
+                    .and_then(WeakDialog::upgrade)
+                    .unwrap_or_else(|| {
+                        Dialog::builder(Some(root))
+                            .title(tr!("Settings"))
+                            .content_width(560)
+                            .child(&self.settings_view)
+                            .build()
+                    });
+                self.settings_dialog = Some(dialog.downgrade());
+                dialog.present();
+            }
             // The service checks the plugins and refuses with a reason the
             // status line explains.
             AppMsg::PublishNdi => {
@@ -502,7 +523,7 @@ impl Component for AppModel {
             }
             AppMsg::CastOnScreen(id, screen) => {
                 tracing::info!(%screen, "screen chosen");
-                let monitor = wire::source_name(SourceType::Monitor);
+                let monitor = SourceType::Monitor.as_str();
                 self.cast(id, format!("{monitor}:{screen}"), &sender);
             }
             AppMsg::SwitchStream => {
@@ -514,12 +535,15 @@ impl Component for AppModel {
                 self.status = tr!("Stopping…");
                 self.call(&sender, |service| async move { service.stop().await });
             }
+            // F5 reaches here with the Search button insensitive.
+            AppMsg::Rescan if self.service.is_none() => {}
             AppMsg::Rescan => {
                 self.failure = None;
                 self.dismissed.clear();
                 self.status = tr!("Searching…");
                 self.call(&sender, |service| async move { service.rescan().await });
             }
+            AppMsg::Listed(listed) => self.receivers_listed = listed,
             AppMsg::DismissIssues => self.dismissed = self.state.issues.clone(),
             AppMsg::ShowIssues => {
                 dialogs::issues(root, &self.state.issues, sender.input_sender().clone())
@@ -559,22 +583,7 @@ impl Component for AppModel {
                 });
             }
             AppMsg::ControlMedia(command) => {
-                use nd_core::media::MediaCommand;
-                let (name, value, path) = match command {
-                    MediaCommand::TogglePause => ("toggle-pause", 0.0, PathBuf::new()),
-                    MediaCommand::SetPaused(paused) => {
-                        (if paused { "pause" } else { "play" }, 0.0, PathBuf::new())
-                    }
-                    MediaCommand::SeekTo(seconds) => ("seek-to", seconds, PathBuf::new()),
-                    MediaCommand::SetVolume(level) => ("volume", level, PathBuf::new()),
-                    MediaCommand::SetMute(muted) => {
-                        (if muted { "mute" } else { "unmute" }, 0.0, PathBuf::new())
-                    }
-                    MediaCommand::Next => ("next", 0.0, PathBuf::new()),
-                    MediaCommand::SeekRelative(seconds) => ("seek", seconds, PathBuf::new()),
-                    MediaCommand::Remove(path) => ("remove", 0.0, path),
-                };
-                let path = path.display().to_string();
+                let (name, value, path) = wire::media_command_args(&command);
                 self.call(&sender, move |service| async move {
                     service.control_media(name, value, &path).await
                 });
@@ -626,7 +635,12 @@ impl Component for AppModel {
                 if let Some(dialog) = self.ndi_install_dialog.take() {
                     dialog.force_close();
                 }
-                dialogs::ndi_install_result(root, result);
+                if result.is_ok() {
+                    self.call(&sender, |service| async move {
+                        service.restart_when_idle().await
+                    });
+                }
+                dialogs::ndi_install_result(root, result, self.is_busy());
             }
             AppCmd::NdiInstallOffer(can_install) => {
                 if self.state.status.is(StatusKind::NdiRuntimeMissing) {
@@ -638,18 +652,23 @@ impl Component for AppModel {
                 tracing::info!("connected to the session service");
                 self.service = Some(connection.0);
             }
-            AppCmd::Unreachable(reason) => {
-                tracing::error!(%reason, "the session service could not be reached");
+            AppCmd::Unreachable(failure) => {
+                tracing::error!(?failure, "the session service could not be reached");
                 self.service = None;
                 self.state = ServiceState::default();
-                self.push_discovery(Discovery::Unreachable);
                 self.options.emit(OptionsMsg::VirtualAvailable(false));
                 self.push_devices();
                 self.push_media_status();
-                self.status = tr!("Reconnecting to the sharing service…");
+                if failure == LinkFailure::NotInstalled {
+                    self.push_discovery(Discovery::NotInstalled);
+                    self.status = tr!("Sharing service not installed");
+                } else {
+                    self.push_discovery(Discovery::Unreachable);
+                    self.status = tr!("Reconnecting to the sharing service…");
+                }
             }
             AppCmd::Screens { id, mut screens } => {
-                let monitor = wire::source_name(SourceType::Monitor);
+                let monitor = SourceType::Monitor.as_str();
                 match screens.len() {
                     0 => self.cast(id, monitor.to_string(), &sender),
                     1 => {
@@ -681,7 +700,31 @@ fn main_menu() -> gtk::gio::Menu {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::pages::hover_cards::CardEvent;
+    use big_gtk_kit::hover_card::CardEvent;
+
+    /// Runs on a session bus where nothing provides the sharing service, as
+    /// the hidden session's own bus is.
+    #[test]
+    #[ignore = "requires an isolated GTK session whose bus lacks the service"]
+    fn missing_service_named_and_search_off() {
+        adw::init().unwrap();
+        let controller = AppModel::builder().launch(());
+        controller.widget().present();
+        assert_eq!(controller.model().discovery, Discovery::Connecting);
+        assert!(!controller.widgets().search_button.is_sensitive());
+        let context = gtk::glib::MainContext::default();
+        for _ in 0..50 {
+            if controller.model().discovery != Discovery::Connecting {
+                break;
+            }
+            context.block_on(gtk::glib::timeout_future(Duration::from_millis(100)));
+        }
+        assert_eq!(controller.model().discovery, Discovery::NotInstalled);
+        assert!(!controller.widgets().search_button.is_sensitive());
+        // The empty list says it; the header does not repeat it.
+        assert_eq!(controller.model().header_title(), "BigNetScreen");
+        controller.widget().destroy();
+    }
 
     #[test]
     #[ignore = "requires isolated GTK and XDG_CONFIG_HOME=/proc/bns-leak-test"]

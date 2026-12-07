@@ -16,3 +16,30 @@ gst-launch-1.0 videotestsrc num-buffers=2 \
 ```
 
 and keep the bytes before the second access unit delimiter.
+
+`mpegtsmux-pat.ts` is one 188-byte PAT packet from `mpegtsmux` (GStreamer
+1.28.9): an adaptation field of stuffing (length 166) in front of program 1,
+whose PMT is on PID 0x20. Regenerate it with:
+
+```sh
+gst-launch-1.0 videotestsrc num-buffers=10 ! x264enc ! h264parse \
+  ! mpegtsmux ! filesink location=out.ts
+```
+
+and keep the first packet on PID 0.
+
+`subtitles-indexed.mkv` and `subtitles.mp4` are six black seconds with two
+subtitle tracks: the first holds "Other track" from 0.5 s to 1.5 s, the
+second "First <i>line</i>" from 1 s to 2.5 s and "Second & last" from 4 s to
+5 s. FFmpeg indexes every subtitle block of the Matroska file in its Cues;
+the MP4 carries the lines as `tx3g` samples. With `main.srt` and `other.srt`
+holding those lines, regenerate them with:
+
+```sh
+ffmpeg -f lavfi -i color=black:size=16x16:rate=1:duration=6 -i other.srt \
+  -i main.srt -map 0 -map 1 -map 2 -c:v libx264 -c:s srt -bitexact \
+  -fflags +bitexact subtitles-indexed.mkv
+ffmpeg -f lavfi -i color=black:size=16x16:rate=1:duration=6 -i other.srt \
+  -i main.srt -map 0 -map 1 -map 2 -c:v libx264 -c:s mov_text -bitexact \
+  -fflags +bitexact subtitles.mp4
+```

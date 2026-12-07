@@ -3,12 +3,14 @@
 //! A window is one way to ask for a stream, not the thing that holds it. This
 //! crate holds it, so closing the window stops drawing and nothing else, and
 //! a panel applet, a script or a keyboard shortcut can ask for the same
-//! things the window asks for, through the same door.
+//! things the window asks for, through the same door. Only their casts go
+//! through the desktop's screen-sharing dialog, every time.
 //!
 //! - [`engine`] is the state and the work: discovery, the running cast, the
 //!   files being sent.
 //! - [`wire`] is what crosses D-Bus.
 //! - [`dbus`] is the interface and its client proxy.
+//! - `caller` tells the window's calls from every other program's.
 //!
 //! ## The service does not speak the user's language
 //!
@@ -20,10 +22,17 @@
 //! translated. Without it the page stays in the source language
 //! ([`web_page_text`]).
 
+mod caller;
 mod cast;
 pub mod dbus;
 pub mod engine;
 pub mod wire;
+
+/// The build date, in the `yy.mm.dd` form the package names its releases with.
+///
+/// Stamped by `build.rs`. Not Cargo's version: that one is crate metadata and
+/// says nothing about which rolling build someone is running.
+pub const VERSION: &str = env!("BIGNETSCREEN_VERSION");
 
 /// The bus name, object path and interface the service answers on.
 ///
@@ -89,5 +98,10 @@ mod tests {
         assert_eq!(text.title, "Sala");
         assert_eq!(text.join, "Assistir");
         assert_eq!(text.ended, "The sharing has ended.");
+
+        // A client's text is cut to a sentence's length.
+        let long = "a".repeat(1000);
+        let text = web_page_text(String::new(), &[("prompt".into(), long)]);
+        assert_eq!(text.prompt.chars().count(), 400);
     }
 }

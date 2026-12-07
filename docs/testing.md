@@ -12,11 +12,12 @@ cargo test --locked --workspace
 cargo test --locked --workspace --doc
 cargo build --locked --release -p nd-gui
 python3 scripts/check-project.py
+python3 <big-gtk-kit checkout>/scripts/kit_revision.py --check
 python3 scripts/test-project-tools.py
 make locale
 ```
 
-The declared MSRV is Rust 1.98.1 and has its own CI job. CI (`.github/workflows/ci.yml`) runs the Rust gates, the MSRV check, the desktop entry and AppStream validators, `msgfmt --check` on every catalogue, a POT freshness check, both project scripts and `cargo audit`. `cargo deny check` applies the license, source and advisory policy in `deny.toml`. An advisory check without a current advisory database counts as not run.
+The declared MSRV is Rust 1.100.0 and has its own CI job. CI (`.github/workflows/ci.yml`) runs the Rust gates, the MSRV check, the desktop entry and AppStream validators, `msgfmt --check` on every catalogue, a POT freshness check, both project scripts and `cargo audit`. The kit's `scripts/kit_revision.py --check`, run from the repository root, requires one big-gtk-kit revision in every manifest and lockfile; it joins CI once the kit is pinned from GitHub. `cargo deny check` applies the license, source and advisory policy in `deny.toml`. An advisory check without a current advisory database counts as not run.
 
 The Cast HTTP integration test runs a real GStreamer encoder and muxer and downloads from the real server; a release also decodes a capture independently, for example with FFmpeg. Protocol writer tests exercise the wire format against simulated peers, so physical reconnection belongs to the hardware matrix.
 
@@ -47,6 +48,10 @@ configuration path forces the real asynchronous save failure without changing
 user files. The gate requires finalization both after the close response and
 after destroying the parent while its error dialog is still open. A response
 handler must not retain the parent that owns its dialog.
+
+`missing_service_named_and_search_off` needs a hidden session whose own D-Bus
+cannot start `bignetscreend`, as `gui-run` gives: the window starts in its
+connecting state, then says the service is not installed with Search off.
 
 For the idle-service resource gate, use a private D-Bus/XDG session, disable
 auto-discovery and virtual audio, and launch `bignetscreend --foreground`.

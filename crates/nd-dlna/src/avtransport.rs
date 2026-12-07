@@ -16,6 +16,7 @@
 
 use nd_core::Result;
 use nd_core::stream_server::MediaType;
+use nd_core::xml;
 
 use crate::upnp::{self, Service};
 
@@ -64,14 +65,8 @@ pub async fn stop(control: &Service) -> Result<()> {
 /// the body, so the DLNA flags of the HTTP response go here too: one says what
 /// the response is, the other what the item is, and a renderer that sees them
 /// disagree believes the metadata.
-pub async fn set_uri(
-    control: &Service,
-    url: &str,
-    title: &str,
-    size: Option<(u32, u32)>,
-    media: MediaType,
-) -> Result<()> {
-    set_av_transport_uri(control, url, &stream_didl(url, title, size, media)).await
+pub async fn set_uri(control: &Service, url: &str, title: &str, media: MediaType) -> Result<()> {
+    set_av_transport_uri(control, url, &stream_didl(url, title, media)).await
 }
 
 /// `SetAVTransportURI` with its item description.
@@ -84,8 +79,8 @@ async fn set_av_transport_uri(control: &Service, url: &str, metadata: &str) -> R
         "<InstanceID>0</InstanceID>\
          <CurrentURI>{url}</CurrentURI>\
          <CurrentURIMetaData>{metadata}</CurrentURIMetaData>",
-        url = upnp::escape(url),
-        metadata = upnp::escape(metadata),
+        url = xml::escape(url),
+        metadata = xml::escape(metadata),
     );
     upnp::soap(control, "SetAVTransportURI", &arguments).await?;
     Ok(())
@@ -111,10 +106,13 @@ pub async fn pause(control: &Service) -> Result<()> {
     Ok(())
 }
 
-/// Flags for a whole file served with byte ranges: streaming transfer,
-/// background transfer, connection stalling (so a pause may simply stop
-/// reading) and DLNA 1.5. The same as two open media servers use.
-pub const FILE_FLAGS: &str = "01700000000000000000000000000000";
+/// The DLNA features of a whole file served with byte ranges, for
+/// `protocolInfo` and `contentFeatures.dlna.org` alike: byte seeking, no
+/// conversion, and flags for streaming transfer, background transfer,
+/// connection stalling (so a pause may simply stop reading) and DLNA 1.5.
+/// The same as two open media servers use.
+pub const FILE_FEATURES: &str =
+    "DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000";
 
 /// Hands the renderer a file it fetches and plays itself.
 ///
@@ -159,13 +157,12 @@ fn file_didl(
          <item id=\"0\" parentID=\"0\" restricted=\"1\">\
          <dc:title>{title}</dc:title>\
          <upnp:class>{class}</upnp:class>\
-         <res protocolInfo=\"http-get:*:{content_type}:DLNA.ORG_OP=01;DLNA.ORG_CI=0;\
-         DLNA.ORG_FLAGS={FILE_FLAGS}\"{attributes}>{url}</res>\
+         <res protocolInfo=\"http-get:*:{content_type}:{FILE_FEATURES}\"{attributes}>{url}</res>\
          </item></DIDL-Lite>",
-        title = upnp::escape(title),
-        class = upnp::escape(class),
-        content_type = upnp::escape(content_type),
-        url = upnp::escape(url),
+        title = xml::escape(title),
+        class = xml::escape(class),
+        content_type = xml::escape(content_type),
+        url = xml::escape(url),
     )
 }
 
@@ -221,12 +218,9 @@ pub async fn transport_state(control: &Service) -> Result<TransportState> {
 
 /// The item description a renderer expects alongside our stream's URI,
 /// unescaped (see [`set_av_transport_uri`]).
-fn stream_didl(url: &str, title: &str, size: Option<(u32, u32)>, media: MediaType) -> String {
-    // Resolution is optional in DIDL-Lite. It is not known until the TV's GET
+fn stream_didl(url: &str, title: &str, media: MediaType) -> String {
+    // No resolution: it is optional in DIDL-Lite and not known until the TV's GET
     // starts capture; advertising logical portal coordinates would be false.
-    let resolution = size
-        .map(|(width, height)| format!(" resolution=\"{width}x{height}\""))
-        .unwrap_or_default();
     format!(
         "<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" \
          xmlns:dc=\"http://purl.org/dc/elements/1.1/\" \
@@ -234,10 +228,10 @@ fn stream_didl(url: &str, title: &str, size: Option<(u32, u32)>, media: MediaTyp
          <item id=\"0\" parentID=\"-1\" restricted=\"1\">\
          <dc:title>{title}</dc:title>\
          <upnp:class>object.item.videoItem</upnp:class>\
-         <res protocolInfo=\"http-get:*:{content_type}:{features}\"{resolution}>{url}</res>\
+         <res protocolInfo=\"http-get:*:{content_type}:{features}\">{url}</res>\
          </item></DIDL-Lite>",
-        title = upnp::escape(title),
-        url = upnp::escape(url),
+        title = xml::escape(title),
+        url = xml::escape(url),
         content_type = media.content_type,
         features = media.dlna_features().unwrap_or("*"),
     )
@@ -251,7 +245,7 @@ mod tests {
 
     #[test]
     fn file_stream_allows_pause() {
-        let didl = stream_didl("http://x/y", "BigNetScreen", None, DLNA_FILE_MEDIA);
+        let didl = stream_didl("http://x/y", "BigNetScreen", DLNA_FILE_MEDIA);
         assert!(
             didl.contains("DLNA.ORG_OP=00;DLNA.ORG_FLAGS=8d300000"),
             "{didl}"
@@ -265,15 +259,8 @@ mod tests {
 
     #[test]
     fn live_item_disallows_seeking() {
-        let didl = stream_didl(
-            "http://192.168.1.41:7236/abc",
-            "BigNetScreen",
-            None,
-            DLNA_MEDIA,
-        );
+        let didl = stream_didl("http://192.168.1.41:7236/abc", "BigNetScreen", DLNA_MEDIA);
         assert!(!didl.contains("resolution="), "{didl}");
-        let known = stream_didl("http://x/y", "BigNetScreen", Some((1920, 1080)), DLNA_MEDIA);
-        assert!(known.contains(r#"resolution="1920x1080""#), "{known}");
         assert!(didl.contains("object.item.videoItem"), "{didl}");
         assert!(didl.contains("http-get:*:video/mpeg:"), "{didl}");
         assert!(didl.contains("DLNA.ORG_OP=00"), "{didl}");
@@ -291,7 +278,6 @@ mod tests {
         let didl = stream_didl(
             "http://x/y",
             "</dc:title><upnp:class>object.item</upnp:class>",
-            None,
             DLNA_MEDIA,
         );
         assert!(
@@ -325,6 +311,7 @@ mod tests {
         assert_eq!(parse_clock("1:02:03"), Some(3723.0));
         assert_eq!(parse_clock("0:00:07.500"), Some(7.5));
         assert_eq!(parse_clock("NOT_IMPLEMENTED"), None);
+        assert_eq!(parse_clock("1:02:03:04"), None);
         assert_eq!(parse_clock(""), None);
     }
 

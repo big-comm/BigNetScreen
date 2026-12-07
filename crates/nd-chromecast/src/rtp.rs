@@ -20,10 +20,16 @@
 //! +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
 //! ```
 //!
+//! The only extension sent is adaptive latency, on a frame's first packet:
+//! two bytes of type (6 bits, value 1) and size (10 bits, value 2), then the
+//! new playout delay in milliseconds as a big-endian `u16`.
+//!
 //! Reference: Open Screen's [`rtp_defines.h`] and [`rtp_packetizer.cc`].
 //!
 //! [`rtp_defines.h`]: https://chromium.googlesource.com/openscreen/+/HEAD/cast/streaming/impl/rtp_defines.h
 //! [`rtp_packetizer.cc`]: https://chromium.googlesource.com/openscreen/+/HEAD/cast/streaming/impl/rtp_packetizer.cc
+
+use std::num::NonZeroU16;
 
 use aes::cipher::{KeyIvInit, StreamCipher};
 
@@ -40,6 +46,10 @@ const RTP_FIRST_BYTE: u8 = 0b1000_0000;
 const RTP_HEADER_SIZE: usize = 12;
 /// The Cast header without optional fields.
 const CAST_HEADER_SIZE: usize = 6;
+/// Open Screen's `kAdaptiveLatencyRtpExtensionType`.
+const ADAPTIVE_LATENCY_EXTENSION: u16 = 1;
+/// The adaptive-latency extension: type and size, then the delay.
+const ADAPTIVE_LATENCY_SIZE: usize = 4;
 
 /// Conservative UDP payload size, including IPv6/tunnel headroom.
 pub const MAX_PACKET_SIZE: usize = 1200;
@@ -81,6 +91,8 @@ pub struct Frame<'a> {
     pub rtp_timestamp: u32,
     /// The data, already encrypted.
     pub payload: &'a [u8],
+    /// A new playout delay for the receiver from this frame on, in ms.
+    pub new_playout_delay_ms: Option<NonZeroU16>,
 }
 
 /// Packetisation state for one stream (video or audio).
@@ -115,7 +127,14 @@ impl Packetizer {
 
     /// Splits a frame into packets ready for the socket.
     pub(crate) fn packetize(&mut self, frame: &Frame<'_>) -> Vec<Vec<u8>> {
-        let payload_limit = self.max_payload_size();
+        // Only the first packet carries the extension; every packet of the
+        // frame gives up its room so the split stays uniform.
+        let extension = if frame.new_playout_delay_ms.is_some() {
+            ADAPTIVE_LATENCY_SIZE
+        } else {
+            0
+        };
+        let payload_limit = self.max_payload_size() - extension;
         // "At least one packet, even with no payload bytes": an empty frame
         // still has to exist in the numbering, or the receiver stalls waiting
         // for it.
@@ -142,8 +161,13 @@ impl Packetizer {
         is_last: bool,
     ) -> Vec<u8> {
         let is_key = frame.reference_frame_id.is_none();
+        let extension = frame.new_playout_delay_ms.filter(|_| packet_id == 0);
         let mut packet = Vec::with_capacity(
-            RTP_HEADER_SIZE + CAST_HEADER_SIZE + usize::from(!is_key) + chunk.len(),
+            RTP_HEADER_SIZE
+                + CAST_HEADER_SIZE
+                + usize::from(!is_key)
+                + extension.map_or(0, |_| ADAPTIVE_LATENCY_SIZE)
+                + chunk.len(),
         );
 
         packet.push(RTP_FIRST_BYTE);
@@ -162,7 +186,8 @@ impl Packetizer {
         if frame.reference_frame_id.is_some() {
             flags |= REFERENCE_ID_BIT;
         }
-        // No extensions: the count stays zero in the low 6 bits.
+        // The extension count, in the low 6 bits.
+        flags |= u8::from(extension.is_some());
         packet.push(flags);
         // The ids travel truncated to 8 bits; the receiver reconstructs the
         // full value from what it has already seen.
@@ -171,6 +196,11 @@ impl Packetizer {
         packet.extend_from_slice(&max_packet_id.to_be_bytes());
         if let Some(reference) = frame.reference_frame_id {
             packet.push((reference & 0xFF) as u8);
+        }
+        if let Some(delay) = extension {
+            let type_and_size = (ADAPTIVE_LATENCY_EXTENSION << 10) | 2;
+            packet.extend_from_slice(&type_and_size.to_be_bytes());
+            packet.extend_from_slice(&delay.get().to_be_bytes());
         }
 
         packet.extend_from_slice(chunk);
@@ -205,6 +235,7 @@ mod tests {
             reference_frame_id: None,
             rtp_timestamp: 90_000,
             payload: &payload,
+            new_playout_delay_ms: None,
         });
         assert_eq!(packets.len(), 1);
 
@@ -242,6 +273,7 @@ mod tests {
             reference_frame_id: Some(4),
             rtp_timestamp: 0,
             payload: &payload,
+            new_playout_delay_ms: None,
         });
         let flags = packets[0][12];
         assert_eq!(flags & KEY_FRAME_BIT, 0);
@@ -261,6 +293,7 @@ mod tests {
             reference_frame_id: Some(299),
             rtp_timestamp: 0,
             payload: &[0u8; 4],
+            new_playout_delay_ms: None,
         });
         assert_eq!(packets[0][13], (300 & 0xFF) as u8);
         assert_eq!(packets[0][18], (299 & 0xFF) as u8);
@@ -276,6 +309,7 @@ mod tests {
             reference_frame_id: Some(0),
             rtp_timestamp: 0,
             payload: &payload,
+            new_playout_delay_ms: None,
         });
         assert_eq!(packets.len(), 4);
 
@@ -306,6 +340,7 @@ mod tests {
             reference_frame_id: None,
             rtp_timestamp: 0,
             payload: &[],
+            new_playout_delay_ms: None,
         });
         assert_eq!(packets.len(), 1, "the receiver expects the frame to exist");
         assert_eq!(packets[0].len(), 18);
@@ -321,6 +356,7 @@ mod tests {
                 reference_frame_id: (frame_id > 0).then(|| frame_id - 1),
                 rtp_timestamp: frame_id * 3000,
                 payload: &[0u8; 10],
+                new_playout_delay_ms: None,
             });
             for packet in packets {
                 assert_eq!(u16::from_be_bytes([packet[2], packet[3]]), expected);
@@ -338,6 +374,7 @@ mod tests {
             reference_frame_id: Some(1),
             rtp_timestamp: 0,
             payload: &payload,
+            new_playout_delay_ms: None,
         }) {
             assert!(
                 packet.len() <= MAX_PACKET_SIZE,
@@ -345,6 +382,35 @@ mod tests {
                 packet.len()
             );
         }
+    }
+
+    /// Laid out as Open Screen's `RtpPacketParser` reads it: the count in the
+    /// low bits of byte 12, the extension after the reference frame id.
+    #[test]
+    fn first_packet_carries_the_new_playout_delay() {
+        let mut p = Packetizer::new(1, 101);
+        let payload = vec![0x5A; 5_000];
+        let packets = p.packetize(&Frame {
+            frame_id: 7,
+            reference_frame_id: Some(6),
+            rtp_timestamp: 0,
+            payload: &payload,
+            new_playout_delay_ms: NonZeroU16::new(90),
+        });
+        assert!(packets.len() > 1);
+        let first = &packets[0];
+        assert_eq!(first[12] & 0b0011_1111, 1, "one extension");
+        assert_eq!(first[18], 6, "reference frame id first");
+        assert_eq!(&first[19..23], &[0x04, 0x02, 0x00, 90]);
+        for packet in &packets[1..] {
+            assert_eq!(packet[12] & 0b0011_1111, 0, "first packet only");
+        }
+        let carried: usize = packets
+            .iter()
+            .map(|packet| packet.len() - 12 - 7 - usize::from(packet[12] & 1) * 4)
+            .sum();
+        assert_eq!(carried, payload.len());
+        assert!(packets.iter().all(|packet| packet.len() <= MAX_PACKET_SIZE));
     }
 
     #[test]

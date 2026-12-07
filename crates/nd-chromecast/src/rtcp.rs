@@ -258,6 +258,9 @@ pub struct CastFeedback {
     pub sender_ssrc: u32,
     /// The last frame the receiver holds complete.
     pub checkpoint_frame_id: u8,
+    /// The playout delay the receiver applies at the checkpoint, in ms: how a
+    /// sender learns that a change it sent took effect.
+    pub playout_delay_ms: u16,
     /// What is missing.
     pub nacks: Vec<Nack>,
 }
@@ -274,22 +277,20 @@ pub(crate) fn parse_cast_feedbacks(packet: &[u8]) -> Vec<CastFeedback> {
         if classify_block(block) != ReceiverPacket::CastFeedback || block.len() < 20 {
             continue;
         }
-        let receiver_ssrc = u32::from_be_bytes(block[4..8].try_into().unwrap());
-        let sender_ssrc = u32::from_be_bytes(block[8..12].try_into().unwrap());
+        let receiver_ssrc = u32::from_be_bytes([block[4], block[5], block[6], block[7]]);
+        let sender_ssrc = u32::from_be_bytes([block[8], block[9], block[10], block[11]]);
         let mut reference_time = None;
         for xr in &blocks {
             if xr[1] != PT_EXTENDED_REPORTS || xr[4..8] != receiver_ssrc.to_be_bytes() {
                 continue;
             }
             let mut pos = 8;
-            while pos < xr.len() {
-                let size = (usize::from(u16::from_be_bytes([xr[pos + 2], xr[pos + 3]])) + 1) * 4;
-                if xr[pos] == 4 {
-                    reference_time = Some(u64::from_be_bytes(
-                        xr[pos + 4..pos + 12].try_into().unwrap(),
-                    ));
+            while let Some(report) = xr.get(pos..).and_then(<[u8]>::first_chunk::<12>) {
+                if report[0] == 4 {
+                    let [_, _, _, _, time @ ..] = *report;
+                    reference_time = Some(u64::from_be_bytes(time));
                 }
-                pos += size;
+                pos += (usize::from(u16::from_be_bytes([report[2], report[3]])) + 1) * 4;
             }
         }
         let mut nacks = Vec::with_capacity(usize::from(block[17]));
@@ -308,10 +309,55 @@ pub(crate) fn parse_cast_feedbacks(packet: &[u8]) -> Vec<CastFeedback> {
             reference_time,
             sender_ssrc,
             checkpoint_frame_id: block[16],
+            playout_delay_ms: u16::from_be_bytes([block[18], block[19]]),
             nacks,
         });
     }
     feedbacks
+}
+
+/// What a receiver report says about one of our streams (RFC 3550, §6.4.2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct ReportBlock {
+    /// The id of the last sender report the receiver got ([`report_id`]);
+    /// zero before it got any.
+    pub last_report: u32,
+    /// How long the receiver held that report before answering, in 1/65536 s.
+    pub delay_since_last_report: u32,
+}
+
+/// The report block about `sender_ssrc` in a datagram from `receiver_ssrc`.
+pub(crate) fn report_block_for(
+    packet: &[u8],
+    receiver_ssrc: u32,
+    sender_ssrc: u32,
+) -> Option<ReportBlock> {
+    let blocks = validated_blocks(packet)?;
+    blocks.into_iter().find_map(|block| {
+        if classify_block(block) != ReceiverPacket::ReceiverReport
+            || block[4..8] != receiver_ssrc.to_be_bytes()
+        {
+            return None;
+        }
+        let count = usize::from(block[0] & 0x1f);
+        block[8..8 + 24 * count]
+            .as_chunks::<24>()
+            .0
+            .iter()
+            .find(|report| report[..4] == sender_ssrc.to_be_bytes())
+            .map(|report| ReportBlock {
+                last_report: u32::from_be_bytes([report[16], report[17], report[18], report[19]]),
+                delay_since_last_report: u32::from_be_bytes([
+                    report[20], report[21], report[22], report[23],
+                ]),
+            })
+    })
+}
+
+/// The id a receiver report quotes for a sender report: the middle 32 bits of
+/// its NTP timestamp.
+pub(crate) fn report_id(ntp: u64) -> u32 {
+    (ntp >> 16) as u32
 }
 
 #[cfg(test)]
@@ -542,6 +588,53 @@ mod tests {
         assert_eq!(feedback.nacks[0].frame_id, 43);
         assert_eq!(feedback.nacks[0].packet_id, 5);
         assert_eq!(feedback.nacks[1].frame_id, 44);
+        assert_eq!(
+            feedback.playout_delay_ms, 150,
+            "the delay the receiver applies"
+        );
+    }
+
+    /// RFC 3550 §6.4.2 layout: report blocks of 24 bytes after the reporter's
+    /// SSRC, last sender report and the delay since it in the last two words.
+    #[test]
+    fn reads_the_report_block_about_our_stream() {
+        let mut rr = vec![0x82, PT_RECEIVER_REPORT, 0, 13];
+        rr.extend_from_slice(&100_002u32.to_be_bytes());
+        for (ssrc, lsr, dlsr) in [(7u32, 1u32, 2u32), (100_001, 0xA3B4_C5D6, 0x0001_8000)] {
+            rr.extend_from_slice(&ssrc.to_be_bytes());
+            rr.extend_from_slice(&[0; 12]);
+            rr.extend_from_slice(&lsr.to_be_bytes());
+            rr.extend_from_slice(&dlsr.to_be_bytes());
+        }
+        let mut packet = rr.clone();
+        packet.extend_from_slice(&feedback_block(1, &[]));
+        assert_eq!(
+            report_block_for(&packet, 100_002, 100_001),
+            Some(ReportBlock {
+                last_report: 0xA3B4_C5D6,
+                delay_since_last_report: 0x0001_8000,
+            })
+        );
+        assert_eq!(
+            report_block_for(&packet, 100_004, 100_001),
+            None,
+            "another reporter"
+        );
+        assert_eq!(
+            report_block_for(&packet, 100_002, 9),
+            None,
+            "another stream"
+        );
+        assert_eq!(
+            report_block_for(&rr[..rr.len() - 4], 100_002, 100_001),
+            None,
+            "truncated"
+        );
+        assert_eq!(
+            report_id(0x0192_a3b4_c5d6_e7f8),
+            0xa3b4_c5d6,
+            "Open Screen's id"
+        );
     }
 
     #[test]
@@ -643,6 +736,29 @@ mod tests {
         let reports = parse_cast_feedbacks(&packet);
         assert_eq!(reports.len(), 2);
         assert_eq!(reports[0].receiver_ssrc, 100_002);
+    }
+
+    #[test]
+    fn reference_time_from_matching_xr() {
+        // RFC 3611 4.4: an XR header, its SSRC, then a Receiver Reference
+        // Time block (type 4, two words) holding a 64-bit NTP timestamp.
+        let xr = |ssrc: u32, ntp: u64| {
+            let mut b = vec![0x80, PT_EXTENDED_REPORTS, 0, 4];
+            b.extend_from_slice(&ssrc.to_be_bytes());
+            b.extend_from_slice(&[4, 0, 0, 2]);
+            b.extend_from_slice(&ntp.to_be_bytes());
+            b
+        };
+        let mut packet = xr(7, 1);
+        packet.extend(xr(100_002, 0x0123_4567_89ab_cdef));
+        packet.extend(feedback_block(42, &[]));
+        let feedback = parse_cast_feedback(&packet).expect("feedback block");
+        assert_eq!(feedback.reference_time, Some(0x0123_4567_89ab_cdef));
+
+        let mut other_receiver = xr(7, 1);
+        other_receiver.extend(feedback_block(42, &[]));
+        let feedback = parse_cast_feedback(&other_receiver).expect("feedback block");
+        assert_eq!(feedback.reference_time, None);
     }
 
     #[test]

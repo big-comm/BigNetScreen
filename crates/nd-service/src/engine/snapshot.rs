@@ -5,7 +5,7 @@ use nd_core::settings::Settings;
 use nd_core::sink::SinkState;
 
 use super::Engine;
-use crate::wire::{self, Issue, Media, Receiver, Session, Status, StatusKind, source_name};
+use crate::wire::{self, Issue, Media, Receiver, Session, Status, StatusKind};
 
 /// Everything a client needs to draw, in one value.
 #[derive(Clone, Debug, PartialEq)]
@@ -22,6 +22,8 @@ pub struct Snapshot {
     pub virtual_available: bool,
     pub settings: Settings,
     pub last_client_activity: Option<tokio::time::Instant>,
+    /// A client asked for a fresh process: exit as soon as nothing is shared.
+    pub restart_requested: bool,
 }
 
 impl Snapshot {
@@ -32,7 +34,7 @@ impl Snapshot {
         Self {
             receivers: Vec::new(),
             session: Session::idle(),
-            link_probe: "pending".into(),
+            link_probe: wire::link_probe::PENDING.into(),
             status: Status::of(if settings.auto_discovery {
                 StatusKind::Searching
             } else {
@@ -46,6 +48,7 @@ impl Snapshot {
             virtual_available: false,
             settings,
             last_client_activity: None,
+            restart_requested: false,
         }
     }
 }
@@ -82,7 +85,7 @@ impl Engine {
         let session = match &self.active_sink {
             Some(sink) => wire::session_of(
                 sink.as_ref(),
-                source_name(self.cast_source),
+                self.cast_source.as_str(),
                 self.measured
                     .flatten()
                     .map(|rtt| rtt.as_millis() as u64)
@@ -102,9 +105,9 @@ impl Engine {
             receivers,
             session,
             link_probe: match self.measured {
-                None => "pending",
-                Some(None) => "unreachable",
-                Some(Some(_)) => "available",
+                None => wire::link_probe::PENDING,
+                Some(None) => wire::link_probe::UNREACHABLE,
+                Some(Some(_)) => wire::link_probe::AVAILABLE,
             }
             .into(),
             status: self.status.clone(),
@@ -116,6 +119,7 @@ impl Engine {
             virtual_available: self.virtual_available,
             settings: self.settings.clone(),
             last_client_activity: self.last_client_activity,
+            restart_requested: self.restart_requested,
         };
         // Only when something moved. This runs every poll tick, and
         // `send_replace` would wake every watcher on each tick, including the

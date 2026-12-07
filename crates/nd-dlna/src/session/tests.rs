@@ -102,6 +102,7 @@ async fn abandoned_start_is_handed_over_again() {
             source: nd_core::media::MediaSource::File(path.clone()),
             kind: nd_core::media::MediaKind::Video,
             title: "DLNA restart test".into(),
+            tracks: nd_core::media::TrackChoice::default(),
         },
         (426, 240),
     );
@@ -299,6 +300,7 @@ async fn delayed_get_reports_actual_pixels() {
             source: nd_core::media::MediaSource::File(path.clone()),
             kind: nd_core::media::MediaKind::Video,
             title: "DLNA test".into(),
+            tracks: nd_core::media::TrackChoice::default(),
         },
         // The 16:9 frame `tv_frame` gives this 4:3 film at its own size.
         (426, 240),
@@ -452,4 +454,79 @@ async fn delayed_get_reports_actual_pixels() {
     nd_core::settings::set_in_memory(&previous);
     std::fs::remove_file(path).unwrap();
     result.expect("DLNA handshake must not deadlock").0.unwrap();
+}
+
+/// The state change is held a second by a bus sync handler, as `pipewiresrc`
+/// holds it while it connects; a timer on the same single worker must still fire.
+#[tokio::test(flavor = "current_thread")]
+async fn picture_start_leaves_worker_free() {
+    pipeline::init().unwrap();
+    let starting = gst::parse::launch("videotestsrc is-live=true ! fakesink")
+        .unwrap()
+        .downcast::<gst::Pipeline>()
+        .unwrap();
+    let held = std::sync::atomic::AtomicBool::new(false);
+    starting.bus().unwrap().set_sync_handler(move |_, _| {
+        if !held.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            // Runs on the thread changing state, not on the runtime: the stall
+            // this test proves the worker survives.
+            std::thread::sleep(Duration::from_secs(1)); // NOSONAR
+        }
+        gst::BusSyncReply::Drop
+    });
+    let (cancel_sender, mut cancel) = tokio::sync::watch::channel(false);
+    let begun = std::time::Instant::now();
+    let timer = async {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        cancel_sender.send(true).unwrap();
+        begun.elapsed()
+    };
+    let (fired_after, started) = tokio::join!(timer, start_picture(&starting, &mut cancel));
+    starting.set_state(gst::State::Null).unwrap();
+    assert!(!started.unwrap(), "cancelled while starting");
+    assert!(fired_after < Duration::from_millis(500), "{fired_after:?}");
+}
+
+#[tokio::test]
+async fn downscale_retunes_backlog_bound() {
+    use gst::prelude::*;
+
+    // Started for 1080p, the stream turns out to be 320x240.
+    let mut cfg = StreamConfig {
+        width: 1920,
+        height: 1080,
+        ..Default::default()
+    };
+    let started_at = cfg.scaled_bitrate_kbps().saturating_mul(1_000);
+    let desc = pipeline::ts_http_pipeline_description(
+        &cfg,
+        &pipeline::VideoSource::Test,
+        pipeline::VideoTarget::Exact((320, 240)),
+        Some(started_at),
+    );
+    let (built, _events) = pipeline::build_pipeline(&desc, cfg.latency_ms()).unwrap();
+    let guard = PipelineGuard::new(built);
+    let gst_pipeline = guard.pipeline().clone();
+    gst_pipeline.set_state(gst::State::Playing).unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let control = av_transport(&listener);
+    let status = SinkStatus::new();
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while !adopt_negotiated_size(&gst_pipeline, &mut cfg, &control, &status) {
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+    })
+    .await
+    .expect("the picture size must be negotiated");
+
+    let mux_bitrate = gst_pipeline
+        .by_name("mux")
+        .unwrap()
+        .property::<u64>("bitrate");
+    assert!(mux_bitrate < u64::from(started_at), "{mux_bitrate} bit/s");
+    let units_max = gst_pipeline
+        .by_name(TS_HTTP_SINK_NAME)
+        .unwrap()
+        .property::<i64>("units-max");
+    assert_eq!(units_max, pipeline::dlna_backlog_bytes(mux_bitrate));
 }

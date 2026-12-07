@@ -35,8 +35,13 @@ pub const DLNA_MAX_RESOLUTION: (u32, u32) = (1920, 1080);
 /// than the one-second key frame interval, so the last key frame is there.
 const JOIN_HISTORY_NS: u64 = 1_500_000_000;
 
-/// How long the transport-stream multiplex waits for a file's first picture.
-const MEDIA_MUX_WAIT_NS: u64 = 1_000_000_000;
+/// How many bytes the DLNA sink queues for one reader before it drops it:
+/// eight seconds of a multiplex padded to `mux_bitrate_bps`, within 1-32 MiB.
+pub fn dlna_backlog_bytes(mux_bitrate_bps: u64) -> i64 {
+    const FLOOR: i64 = 1_048_576;
+    const CEILING: i64 = 33_554_432;
+    i64::try_from(mux_bitrate_bps).map_or(CEILING, |bytes| bytes.clamp(FLOOR, CEILING))
+}
 
 /// Builds an H.264 + AAC transport stream for a receiver that fetches it over
 /// HTTP: the Cast fallback and every DLNA renderer.
@@ -61,9 +66,9 @@ pub fn ts_http_pipeline_description(
     // `crate::stream_server` flags the buffers a receiver may start at, and
     // the queue keeps a key frame interval (`time-min`) to start from. MPEG-TS buffers carry no other H.264 DELTA_UNIT flags, so
     // a resync would cut TS packets mid-stream: the DLNA backlog is bounded in
-    // bytes instead, eight seconds at the target rate within 1-32 MiB, enough
-    // for a renderer that keeps reading for seconds after Pause until the
-    // session's next poll notices. A stalled reader is disconnected
+    // bytes instead (`dlna_backlog_bytes`), enough for a renderer that keeps
+    // reading for seconds after Pause until the session's next poll notices.
+    // A stalled reader is disconnected
     // (`recover-policy=none` ends it with status "slow") rather than queued
     // for without bound.
     let (alignment, sink_policy) = match mux_bitrate_bps {
@@ -72,7 +77,7 @@ pub fn ts_http_pipeline_description(
             format!(
                 "sync-method=latest-keyframe time-min={JOIN_HISTORY_NS} recover-policy=none \
                  unit-format=bytes units-max={}",
-                u64::from(bps).clamp(1_048_576, 33_554_432)
+                dlna_backlog_bytes(u64::from(bps))
             ),
         ),
         None => (
@@ -87,7 +92,7 @@ pub fn ts_http_pipeline_description(
         "{src} ! {convert} ! {vqueue} ! \
          {enc} ! h264parse config-interval=-1 ! \
          video/x-h264,stream-format=byte-stream,alignment=au ! \
-         mpegtsmux name=mux alignment={alignment}{padding}{wait_for_video} ! \
+         mpegtsmux name=mux alignment={alignment}{padding} ! \
          queue max-size-buffers=0 max-size-bytes=0 max-size-time=50000000 silent=true ! \
          multisocketsink name={sink} sync=false async=false blocksize=8192 \
          burst-format=buffers {sink_policy} \
@@ -95,15 +100,6 @@ pub fn ts_http_pipeline_description(
         padding = match mux_bitrate_bps {
             Some(bps) => format!(" bitrate={bps}"),
             None => String::new(),
-        },
-        // A file's picture leaves the decoder after the silence that backs its
-        // sound, and without a wait the first program table lists audio alone;
-        // some renderers take that table as the whole program and give up.
-        // The wait costs nothing once both tracks flow.
-        wait_for_video = if source.is_media() {
-            format!(" latency={MEDIA_MUX_WAIT_NS}")
-        } else {
-            String::new()
         },
         src = source.description(),
         convert = cfg.convert_scale(target),
@@ -174,64 +170,97 @@ mod tests {
     }
 
     #[test]
-    fn chromecast_pipeline_has_audio_track() {
-        let cfg = StreamConfig::default();
-        let desc = ts_http_pipeline_description(
+    fn dlna_backlog_is_eight_seconds() {
+        // Eight seconds of `bps` bits a second are `bps` bytes, kept within 1-32 MiB.
+        for (bps, bytes) in [
+            (0, 1_048_576),
+            (1_000_000, 1_048_576),
+            (8_000_000, 8_000_000),
+            (40_000_000, 33_554_432),
+            (u64::MAX, 33_554_432),
+        ] {
+            assert_eq!(dlna_backlog_bytes(bps), bytes, "{bps} bit/s");
+        }
+    }
+
+    /// The Cast transport-stream pipeline at 320x240, in READY.
+    fn cast_pipeline() -> PipelineGuard {
+        let cfg = StreamConfig {
+            width: 320,
+            height: 240,
+            ..Default::default()
+        };
+        let description = ts_http_pipeline_description(
             &cfg,
             &VideoSource::Test,
-            VideoTarget::Exact((cfg.width, cfg.height)),
+            VideoTarget::Exact((320, 240)),
             None,
         );
-        assert!(desc.contains("avenc_aac"), "{desc}");
-        assert!(desc.contains("mpegtsmux"), "{desc}");
+        PipelineGuard::new(build_pipeline(&description, cfg.latency_ms()).unwrap().0)
     }
 
     #[test]
-    fn chromecast_sink_is_unsynced() {
-        // `sync=true` on multisocketsink adds an entire pipeline latency
-        // before the byte reaches the socket. The source is already live.
-        let cfg = StreamConfig::default();
-        let desc = ts_http_pipeline_description(
-            &cfg,
-            &VideoSource::Test,
-            VideoTarget::Exact((cfg.width, cfg.height)),
-            None,
-        );
-        assert!(desc.contains("sync=false"), "{desc}");
-        assert!(!desc.contains("sync=true"), "{desc}");
-        assert!(desc.contains("blocksize=8192"), "{desc}");
+    fn cast_sink_is_unsynced() {
+        use gst::prelude::*;
+
+        // `sync=true` holds every byte for a whole pipeline latency before
+        // the socket; the source is already live.
+        let guard = cast_pipeline();
+        let sink = guard.pipeline().by_name(TS_HTTP_SINK_NAME).unwrap();
+        assert!(!sink.property::<bool>("sync"));
     }
 
     #[test]
-    fn chromecast_sink_is_findable_by_name() {
-        // The HTTP server locates the element by this name in order to hand it
-        // the receiver's socket.
-        let cfg = StreamConfig::default();
-        let desc = ts_http_pipeline_description(
-            &cfg,
-            &VideoSource::Test,
-            VideoTarget::Exact((cfg.width, cfg.height)),
-            None,
+    fn cast_sends_seven_packet_buffers() {
+        use gst::prelude::*;
+        use std::sync::{Arc, Mutex};
+
+        let guard = cast_pipeline();
+        let sink = guard.pipeline().by_name(TS_HTTP_SINK_NAME).unwrap();
+        let buffers = Arc::new(Mutex::new(Vec::new()));
+        let seen = buffers.clone();
+        sink.static_pad("sink").unwrap().add_probe(
+            gst::PadProbeType::BUFFER | gst::PadProbeType::BUFFER_LIST,
+            move |_, info| {
+                let mut seen = seen.lock().unwrap();
+                match &info.data {
+                    Some(gst::PadProbeData::Buffer(buffer)) => {
+                        seen.push(buffer.map_readable().unwrap().to_vec());
+                    }
+                    Some(gst::PadProbeData::BufferList(list)) => seen.extend(
+                        list.iter()
+                            .map(|buffer| buffer.map_readable().unwrap().to_vec()),
+                    ),
+                    _ => {}
+                }
+                gst::PadProbeReturn::Ok
+            },
         );
+        guard.pipeline().set_state(gst::State::Playing).unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while buffers.lock().unwrap().len() < 20 && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+
+        // The Cast receiver reads seven 188-byte transport packets per
+        // buffer, the size of one UDP datagram.
+        let buffers = buffers.lock().unwrap();
+        assert!(buffers.len() >= 20, "{} buffers", buffers.len());
+        for buffer in buffers.iter() {
+            assert_eq!(buffer.len(), 7 * 188);
+            assert!(buffer.iter().step_by(188).all(|&sync| sync == 0x47));
+        }
+        let video = gst::Caps::builder("video/x-h264")
+            .field("stream-format", "byte-stream")
+            .field("alignment", "au")
+            .build();
+        let mux = guard.pipeline().by_name("mux").unwrap();
         assert!(
-            desc.contains(&format!("name={TS_HTTP_SINK_NAME}")),
-            "{desc}"
+            mux.sink_pads()
+                .iter()
+                .filter_map(|pad| pad.current_caps())
+                .any(|caps| caps.is_subset(&video)),
+            "the multiplex must carry H.264 access units in byte-stream"
         );
-    }
-
-    #[test]
-    fn chromecast_uses_supported_transport_stream_framing() {
-        let desc = ts_http_pipeline_description(
-            &StreamConfig::default(),
-            &VideoSource::Test,
-            VideoTarget::Exact((1920, 1080)),
-            None,
-        );
-        assert!(desc.contains("mpegtsmux name=mux alignment=7"), "{desc}");
-        assert!(
-            desc.contains("stream-format=byte-stream,alignment=au"),
-            "{desc}"
-        );
-        assert!(!desc.contains("matroskamux"), "{desc}");
     }
 }

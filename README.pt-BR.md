@@ -1,48 +1,61 @@
 # BigNetScreen
 
-**Leve a tela do Linux para uma TV, um projetor ou um navegador.**
+Leve a tela do Linux para uma TV, um projetor ou um navegador na mesma rede.
 
-[English](README.md) · [Compilar e desenvolver](docs/development.md) · [Ajuda](SUPPORT.md)
+![Janela principal do BigNetScreen listando dois receptores encontrados por perto, com compartilhamento por navegador e NDI abaixo](docs/screenshots/main-window.png)
 
-Apresente uma janela sem mostrar o restante da área de trabalho, envie vídeos e músicas para uma televisão ou use uma tela virtual quando seu ambiente gráfico permitir. O BigNetScreen reúne captura, descoberta de dispositivos e controles de transmissão em uma aplicação nativa GTK4/libadwaita, escrita em Rust.
+[English](README.md)
 
-## Escolha como transmitir
+- Espelhe a tela inteira, uma janela ou uma tela virtual num Chromecast, numa televisão Miracast ou DLNA, ou em qualquer navegador.
+- Envie vídeos, músicas e fotos para um Chromecast ou uma televisão DLNA e controle a reprodução pela janela.
+- Continue compartilhando depois de fechar a janela: um serviço em segundo plano mantém a transmissão até você parar.
+- Publique a tela por NDI para o OBS e outros programas de produção.
 
-| Destino | O que é necessário |
-| --- | --- |
-| Chromecast / Google Cast | Computador e receptor na mesma rede local confiável. O programa tenta espelhamento e oferece um caminho HTTP de compatibilidade. Também envia arquivos e músicas. |
-| Miracast | Instalação nativa, adaptador Wi-Fi Direct compatível e receptor no modo de espelhamento. |
-| Televisão DLNA | Computador e televisão na mesma rede local confiável. O reprodutor da televisão acumula mais atraso que o espelhamento. Também recebe arquivos e músicas. |
-| Navegador | Plugin WebRTC do gst-plugins-rs e plugin libnice no computador transmissor. Quem assiste abre o endereço ou QR code e informa o PIN. |
-| NDI | Runtime proprietário instalado separadamente, apenas para esse modo. Os demais modos não dependem dele. |
+## Instalar
 
-O programa prefere codificação H.264 por hardware quando os drivers e plugins conseguem produzir vídeo; há alternativas por software. Resolução, FPS e atraso variam com a origem, o receptor e a rede. Não prometemos o mesmo desempenho em todos os aparelhos.
+No BigLinux e em outras distribuições que o empacotam:
 
-A versão atual é candidata a release. O que falta para declarar uma versão estável, incluindo testes com receptores reais, está na [seção de release](CONTRIBUTING.md#releasing) do guia de contribuição.
+```sh
+sudo pacman -S bignetscreen
+```
 
-## Primeiro uso
+Nas demais, compile a partir do código com o [guia de desenvolvimento](docs/development.md). O repositório tem um manifesto Flatpak, mas não há pacote publicado no Flathub. O NDI precisa do runtime proprietário do NDI, instalado à parte; a [configuração do NDI](docs/ndi.md) explica como.
 
-Instale o pacote `bignetscreen` pelo gerenciador de programas da sua distribuição, quando disponível. Para compilar, consulte o [guia de desenvolvimento](docs/development.md). O repositório tem um manifesto Flatpak, mas não há pacote publicado no Flathub.
+## Usar
 
-1. Abra o BigNetScreen e ative o modo Cast ou Espelhamento de Tela no receptor.
-2. Escolha uma tela, uma janela ou uma tela virtual e selecione o destino. Autorize a captura na janela do sistema.
-3. Para assistir pelo navegador, abra no outro aparelho o endereço ou QR code mostrado pelo aplicativo e informe o PIN.
-4. Use **Parar** antes de trocar de destino. Fechar a janela não interrompe o compartilhamento: um serviço em segundo plano mantém a transmissão até você pará-la.
+1. Abra o **BigNetScreen** e ponha o receptor no modo Cast ou de espelhamento de tela.
+2. Escolha a tela, uma janela ou uma tela virtual e pressione **Compartilhar** no receptor. Aprove o diálogo de captura da área de trabalho.
+3. Para um navegador, abra no aparelho que vai assistir o endereço ou o QR code que a janela mostra e digite o PIN.
+4. Pressione **Parar compartilhamento** antes de trocar de receptor. Fechar a janela não para o compartilhamento.
 
-Comece em uma rede doméstica ou de trabalho confiável. Redes de convidados, isolamento entre clientes, VPNs e regras de firewall podem impedir a descoberta ou a conexão do receptor de volta ao computador. Consulte [SUPPORT.md](SUPPORT.md) para coletar informações úteis sem expor senhas e tokens.
+Para um primeiro teste, use uma rede doméstica ou de escritório privada e um receptor perto do roteador. Isolamento de rede de convidados, rotas de VPN e regras de firewall podem esconder receptores ou bloquear a conexão de volta; a [solução de problemas](SUPPORT.md) ajuda a distinguir esses casos. O [bignetscreenctl](docs/command-line.md) faz o mesmo pelo terminal ou por um atalho de teclado.
 
-## Compatibilidade e segurança
+## Recursos
 
-O espelhamento Cast usa RTP, enquanto o fallback HTTP envia H.264/AAC em MPEG-TS para o reprodutor do receptor. Esse reprodutor pode acumular alguns segundos antes de exibir a imagem: fallback é compatibilidade, não garantia de baixa latência.
+| Receptor | O que é necessário | O que esperar |
+| --- | --- | --- |
+| Chromecast / Google Cast | Computador e receptor na mesma rede confiável | Espelhamento com pouco atraso quando o receptor permite; senão, uma transmissão HTTP com buffer. Também arquivos e músicas. |
+| Miracast / Wi-Fi Display | Instalação nativa, placa Wi-Fi e receptor com Wi-Fi Direct | Um enlace sem fio direto pelo NetworkManager. |
+| Televisão DLNA | Computador e televisão na mesma rede confiável | O reprodutor da televisão mostra uma transmissão ao vivo com alguns segundos de buffer. Também arquivos e músicas. |
+| Navegador | Os plugins WebRTC e libnice do GStreamer neste computador | Uma página local e um PIN; nada a instalar em quem assiste. |
+| Receptor NDI | O runtime do NDI | Publicação para programas de produção; nada mais depende do NDI. |
 
-No Flatpak, a captura passa pelo portal da área de trabalho e o Miracast não está disponível, porque depende do NetworkManager no barramento do sistema. Telas virtuais dependem do ambiente gráfico. A seleção de janela é solicitada a cada vez, para não transmitir silenciosamente uma janela antiga.
+A codificação H.264 por hardware é usada quando o driver consegue produzir quadros; a codificação por software continua disponível. Tamanho da imagem, taxa de quadros e atraso dependem da origem, do receptor, do codificador e da rede. O [arquivo de configurações](docs/configuration.md) lista todas as preferências.
 
-Use apenas redes confiáveis. Cada Chromecast é lembrado pela chave de dispositivo que apresenta no primeiro uso, mas essa chave não é verificada junto à autoridade certificadora do Google, então a primeira conexão não é autenticada. A página do navegador, o PIN e o fallback HTTP não são criptografados. Não exponha as portas do programa à Internet. Leia [SECURITY.md](SECURITY.md).
+### Limites
 
-## Participe
+- No Flatpak, a captura passa pelo portal da área de trabalho e o Miracast não está disponível, porque precisa do NetworkManager no barramento do sistema.
+- Um Chromecast é lembrado pela chave de dispositivo que prova na primeira vez; essa primeira conexão não é conferida com a autoridade certificadora do Google.
+- A página do navegador, o PIN e as transmissões HTTP não são criptografados. Compartilhe só em redes confiáveis e nunca exponha essas portas à Internet; o [modelo de segurança](SECURITY.md) traz os detalhes.
 
-Relate o modelo e o firmware do seu receptor, ajude nas traduções ou teste ciclos de conectar, parar e reconectar. Para alterar o código, comece por [CONTRIBUTING.md](CONTRIBUTING.md) e [ARCHITECTURE.md](ARCHITECTURE.md). A documentação técnica é mantida em inglês para facilitar contribuições internacionais.
+## Ajuda
 
-O BigNetScreen foi útil? Dê uma estrela ao repositório e apresente o projeto a outras pessoas que usam Linux.
+Relate um problema, ou um receptor que funciona ou falha, no [rastreador de issues](https://github.com/big-comm/BigNetScreen/issues), seguindo o [SUPPORT.md](SUPPORT.md) para saber o que incluir. Notas dos protocolos estão em [docs](docs/).
 
-Licença [GPL-3.0-or-later](COPYING). O plugin NDI incluído tem licença MPL-2.0; o runtime proprietário NDI não acompanha o programa.
+## Contribuir
+
+A [arquitetura](ARCHITECTURE.md) mapeia os crates, e o [guia de contribuição](CONTRIBUTING.md) explica como compilar, testar e enviar uma mudança focada. A versão atual é uma release candidate; o que torna uma versão estável está na [seção de releases](CONTRIBUTING.md#releasing).
+
+## Licença
+
+[GPL-3.0-or-later](COPYING). O plugin NDI do GStreamer incluído mantém sua licença MPL-2.0 e patches documentados; o runtime proprietário do NDI não está incluído. Cast, Miracast, DLNA e NDI nomeiam alvos de interoperabilidade, não afiliação ou certificação.

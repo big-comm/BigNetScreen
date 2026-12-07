@@ -59,7 +59,8 @@ impl SinkKind {
         }
     }
 
-    /// A short, stable label for logs.
+    /// The stable name of the kind, in logs and on the service's D-Bus
+    /// interface.
     pub fn as_str(self) -> &'static str {
         match self {
             SinkKind::Chromecast => "chromecast",
@@ -261,6 +262,55 @@ impl SinkStatus {
     }
 }
 
+/// The publication of a sink that streams until told to stop (NDI, the web
+/// page): [`Self::run`] reports its end on the status, [`Self::stop`] ends it.
+#[derive(Default)]
+pub struct Publication {
+    cancel: Mutex<Option<tokio::sync::watch::Sender<bool>>>,
+}
+
+impl Publication {
+    /// Runs `publish` until it ends or [`Self::stop`] flips the receiver it
+    /// is handed. The status waits for streaming meanwhile, then reads
+    /// disconnected on success or carries the error.
+    ///
+    /// # Errors
+    ///
+    /// Whatever `publish` returns.
+    pub async fn run<F, Fut>(&self, status: &SinkStatus, publish: F) -> Result<()>
+    where
+        F: FnOnce(tokio::sync::watch::Receiver<bool>) -> Fut,
+        Fut: std::future::Future<Output = Result<()>>,
+    {
+        status.reset();
+        status.set(SinkState::WaitStreaming);
+        let (cancel, cancelled) = tokio::sync::watch::channel(false);
+        *self.cancel.lock().unwrap_or_else(PoisonError::into_inner) = Some(cancel);
+        let result = publish(cancelled).await;
+        self.cancel
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        match &result {
+            Ok(()) => status.reset(),
+            Err(err) => status.fail(err.to_string()),
+        }
+        result
+    }
+
+    /// Asks the running publication to end; nothing when none runs.
+    pub fn stop(&self) {
+        if let Some(cancel) = self
+            .cancel
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_ref()
+        {
+            cancel.send_replace(true);
+        }
+    }
+}
+
 /// A sink's stable identifying data (for the GUI list).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SinkInfo {
@@ -390,6 +440,53 @@ pub fn sanitize_name(raw: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn publication_stops_and_reports() {
+        let publication = std::sync::Arc::new(Publication::default());
+        let status = SinkStatus::new();
+        let running = {
+            let publication = publication.clone();
+            tokio::spawn(async move {
+                let status = SinkStatus::new();
+                let result = publication
+                    .run(&status, |mut cancelled| async move {
+                        cancelled
+                            .changed()
+                            .await
+                            .map_err(|_| crate::NdError::Cancelled)
+                    })
+                    .await;
+                (result, status.state())
+            })
+        };
+        // The cancel sender is in place once the publish future first polls.
+        while publication
+            .cancel
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .is_none()
+        {
+            tokio::task::yield_now().await;
+        }
+        publication.stop();
+        let (result, state) = running.await.unwrap();
+        assert!(result.is_ok());
+        assert_eq!(state, SinkState::Disconnected);
+
+        let failed = publication
+            .run(&status, |_| async {
+                Err(crate::NdError::Gst("no encoder".into()))
+            })
+            .await;
+        assert!(failed.is_err());
+        assert_eq!(status.state(), SinkState::Error);
+        assert!(
+            status
+                .message()
+                .is_some_and(|message| message.contains("no encoder"))
+        );
+    }
 
     #[test]
     fn files_offered_to_capable_protocols() {

@@ -9,22 +9,25 @@
 //! finds, adapts the bitrate to the network and retransmits what gets lost;
 //! `server` is the front door in front of it, serving the page and holding
 //! the PIN. The element itself listens on the loopback interface only.
+//! `net` holds the addresses, ports and secrets of a session, and `page` the
+//! document a receiver opens.
 
 mod net;
 mod page;
 mod server;
 
-use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
-use std::time::Duration;
+use std::sync::{Mutex, OnceLock};
 
 use async_trait::async_trait;
 use futures::StreamExt;
 use gstreamer::{self as gst, prelude::*};
 use nd_core::capture::CaptureSource;
 use nd_core::pipeline::{self, GpuDriver, H264Encoder, PipelineEvent, PipelineGuard, StreamConfig};
-use nd_core::sink::{Sink, SinkAccess, SinkInfo, SinkKind, SinkState, SinkStatus, StreamLink};
+use nd_core::sink::{
+    Publication, Sink, SinkAccess, SinkInfo, SinkKind, SinkState, SinkStatus, StreamLink,
+};
 use nd_core::{NdError, Result};
+use tokio::sync::watch;
 
 pub use page::PageText;
 
@@ -33,9 +36,6 @@ pub const ID: &str = "local:webrtc-publisher";
 
 /// The name the element carries in every description.
 const SINK_NAME: &str = "web-output";
-
-/// How often the receiver count is read off the element.
-const RECEIVERS_POLL: Duration = Duration::from_secs(1);
 
 /// Whether publishing is possible: `whepserversink` (package
 /// `gst-plugin-rswebrtc`) and the `webrtcbin`, DTLS-SRTP and payloader
@@ -67,15 +67,7 @@ fn apply_encoder_policy(driver: GpuDriver) {
     static APPLIED: OnceLock<()> = OnceLock::new();
     APPLIED.get_or_init(|| {
         let candidates = pipeline::encoder_candidates(driver, pipeline::Acceleration::preferred());
-        let known = [
-            H264Encoder::VaH264,
-            H264Encoder::VaapiH264,
-            H264Encoder::NvH264,
-            H264Encoder::V4l2H264,
-            H264Encoder::X264,
-            H264Encoder::OpenH264,
-        ];
-        for encoder in known {
+        for encoder in H264Encoder::ALL {
             let Some(factory) = gst::ElementFactory::find(encoder.element()) else {
                 continue;
             };
@@ -145,7 +137,7 @@ pub struct WebRtcPublisher {
     text: PageText,
     status: SinkStatus,
     access: Mutex<Option<SinkAccess>>,
-    cancel: Mutex<Option<tokio::sync::watch::Sender<bool>>>,
+    publication: Publication,
 }
 
 impl WebRtcPublisher {
@@ -158,7 +150,7 @@ impl WebRtcPublisher {
             text,
             status: SinkStatus::new(),
             access: Mutex::new(None),
-            cancel: Mutex::new(None),
+            publication: Publication::default(),
         }
     }
 
@@ -199,15 +191,17 @@ impl WebRtcPublisher {
         });
         self.status.set(SinkState::Streaming);
 
-        let mut poll = tokio::time::interval(RECEIVERS_POLL);
+        let mut receivers = session.receivers_watch();
         let outcome = loop {
             tokio::select! {
                 _ = cancelled.changed() => break Ok(()),
-                _ = poll.tick() => self.status.set_receivers(session.receivers()),
+                // The session holds the sender, so the count cannot close first.
+                Ok(()) = receivers.changed() => {
+                    self.status.set_receivers(*receivers.borrow_and_update());
+                }
                 event = session.events.next() => match event {
                     Some(PipelineEvent::Error { message, .. }) => break Err(NdError::Gst(message)),
                     Some(PipelineEvent::Eos) | None => break Ok(()),
-                    _ => {},
                 }
             }
         };
@@ -232,13 +226,18 @@ pub struct Session {
     events: pipeline::PipelineEvents,
     _door: server::FrontDoor,
     access: SinkAccess,
-    connected: Arc<AtomicU32>,
+    connected: watch::Sender<u32>,
 }
 
 impl Session {
     /// How many receivers are connected right now.
     pub fn receivers(&self) -> u32 {
-        self.connected.load(Ordering::Relaxed)
+        *self.connected.borrow()
+    }
+
+    /// The receiver count, notified each time a receiver joins or leaves.
+    pub fn receivers_watch(&self) -> watch::Receiver<u32> {
+        self.connected.subscribe()
     }
 
     /// Where receivers come to, and the PIN that lets them in.
@@ -257,7 +256,9 @@ impl Session {
     /// (it would block it while its own tasks wind down), so the drop runs on
     /// a blocking thread.
     pub async fn close(self) {
-        let _ = tokio::task::spawn_blocking(move || drop(self)).await;
+        if let Err(err) = tokio::task::spawn_blocking(move || drop(self)).await {
+            tracing::error!(%err, "the WebRTC publication failed to shut down");
+        }
     }
 
     /// Starts publishing `video` (and `audio`, if any) at `size` and `fps`.
@@ -350,18 +351,18 @@ fn configure_sink(
 }
 
 /// The number of receivers connected to `sink`, kept by its own signals.
-fn count_consumers(sink: &gst::Element) -> Arc<AtomicU32> {
-    let connected = Arc::new(AtomicU32::new(0));
+fn count_consumers(sink: &gst::Element) -> watch::Sender<u32> {
+    let connected = watch::Sender::new(0u32);
     for (signal, joining) in [("consumer-added", true), ("consumer-removed", false)] {
         let connected = connected.clone();
         sink.connect(signal, false, move |_| {
-            if joining {
-                connected.fetch_add(1, Ordering::Relaxed);
-            } else {
-                connected.update(Ordering::Relaxed, Ordering::Relaxed, |n| {
+            connected.send_modify(|n| {
+                *n = if joining {
+                    n.saturating_add(1)
+                } else {
                     n.saturating_sub(1)
-                });
-            }
+                };
+            });
             None
         });
     }
@@ -394,33 +395,12 @@ impl Sink for WebRtcPublisher {
             .clone()
     }
     async fn start_stream(&self, source: CaptureSource) -> Result<()> {
-        self.status.reset();
-        self.status.set(SinkState::WaitStreaming);
-        let (cancel, cancelled) = tokio::sync::watch::channel(false);
-        *self
-            .cancel
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(cancel);
-        let result = self.publish(source, cancelled).await;
-        self.cancel
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .take();
-        match &result {
-            Ok(()) => self.status.reset(),
-            Err(err) => self.status.fail(err.to_string()),
-        }
-        result
+        self.publication
+            .run(&self.status, |cancelled| self.publish(source, cancelled))
+            .await
     }
     async fn stop_stream(&self) -> Result<()> {
-        if let Some(cancel) = self
-            .cancel
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .as_ref()
-        {
-            cancel.send_replace(true);
-        }
+        self.publication.stop();
         Ok(())
     }
 }
@@ -448,6 +428,24 @@ mod tests {
         );
     }
 
+    #[test]
+    fn consumer_signals_notify_the_count() {
+        gst::init().unwrap();
+        let sink = gst::ElementFactory::make("whepserversink").build().unwrap();
+        let connected = count_consumers(&sink);
+        let mut count = connected.subscribe();
+        let webrtcbin = gst::ElementFactory::make("webrtcbin").build().unwrap();
+        for (signal, expected) in [
+            ("consumer-added", 1),
+            ("consumer-added", 2),
+            ("consumer-removed", 1),
+        ] {
+            sink.emit_by_name::<()>(signal, &[&"peer", &webrtcbin]);
+            assert!(count.has_changed().unwrap(), "{signal} notified nobody");
+            assert_eq!(*count.borrow_and_update(), expected, "after {signal}");
+        }
+    }
+
     fn text() -> PageText {
         PageText {
             title: "Test".into(),
@@ -466,8 +464,9 @@ mod tests {
     /// through the front door with the PIN and gets decoded video.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn receiver_with_pin_gets_video() {
-        use std::sync::atomic::AtomicUsize;
-        use std::time::Instant;
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::time::{Duration, Instant};
 
         assert!(available());
         if net::lan_ip().is_err() {

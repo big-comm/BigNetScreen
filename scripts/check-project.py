@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Check maintained docs, source hygiene and release metadata without building.
 
-Uses only the Python >= 3.11 standard library and reads tracked files only, so
-external links, hardware and ignored build trees are out of its reach.
+Uses only the Python >= 3.11 standard library and reads the files git does not
+ignore, so external links, hardware and ignored build trees are out of its reach.
 """
+
 from __future__ import annotations
 
 import ast
+import os
 import re
 import subprocess
 import sys
@@ -35,9 +37,23 @@ def markdown_errors(relative: Path) -> list[str]:
 
 def main() -> int:
     errors: list[str] = []
-    listed = subprocess.check_output(["git", "-C", str(ROOT), "ls-files", "-z", "--cached", "--others", "--exclude-standard"], timeout=20)
-    paths = sorted({Path(name.decode()) for name in listed.split(b"\0") if name})
-    version = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))["workspace"]["package"]["version"]
+    listed = subprocess.check_output(
+        [
+            "git",
+            "-C",
+            str(ROOT),
+            "ls-files",
+            "-z",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+        ],
+        timeout=20,
+    )
+    paths = sorted({Path(os.fsdecode(name)) for name in listed.split(b"\0") if name})
+    version = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))[
+        "workspace"
+    ]["package"]["version"]
     lock = tomllib.loads((ROOT / "Cargo.lock").read_text(encoding="utf-8"))
     for package in lock["package"]:
         if package["name"].startswith("nd-") and package["version"] != version:
@@ -45,11 +61,23 @@ def main() -> int:
     # pkgbuild/PKGBUILD derives pkgver/pkgrel from the build clock: the
     # distribution publishes rolling builds of a moving branch, so it carries no
     # workspace version to compare against.
-    if 'env!("BIGNETSCREEN_VERSION")' not in (ROOT / "crates/nd-gui/src/main.rs").read_text(encoding="utf-8"):
-        errors.append("GUI version is not the build date stamped by build.rs")
-    if "+%y.%m.%d" not in (ROOT / "crates/nd-gui/build.rs").read_text(encoding="utf-8"):
+    if 'env!("BIGNETSCREEN_VERSION")' not in (
+        ROOT / "crates/nd-service/src/lib.rs"
+    ).read_text(encoding="utf-8"):
+        errors.append("the programs' version is not the build date stamped by build.rs")
+    if "+%y.%m.%d" not in (ROOT / "crates/nd-service/build.rs").read_text(
+        encoding="utf-8"
+    ):
         errors.append("build.rs does not stamp the PKGBUILD's pkgver format")
-    for required in ("README.md", "README.pt-BR.md", "CONTRIBUTING.md", "SECURITY.md", "SUPPORT.md", "ARCHITECTURE.md", "vendor/gst-plugin-ndi/Cargo.toml"):
+    for required in (
+        "README.md",
+        "README.pt-BR.md",
+        "CONTRIBUTING.md",
+        "SECURITY.md",
+        "SUPPORT.md",
+        "ARCHITECTURE.md",
+        "vendor/gst-plugin-ndi/Cargo.toml",
+    ):
         if not (ROOT / required).is_file():
             errors.append(f"required tracked source/document missing: {required}")
     checked_docs = 0
@@ -69,14 +97,18 @@ def main() -> int:
                 errors.append(str(error))
         if relative.parts[0] == "vendor":
             continue  # upstream keeps its own formatting/documentation policy
-        if relative.suffix in (".rs", ".sh", ".py") and re.search(r"/usr/lib/python3\.\d+/site-packages", path.read_text(encoding="utf-8")):
+        if relative.suffix in (".rs", ".sh", ".py") and re.search(
+            r"/usr/lib/python3\.\d+/site-packages", path.read_text(encoding="utf-8")
+        ):
             errors.append(f"version-pinned Python runtime path: {relative}")
         if relative.suffix == ".md":
             checked_docs += 1
             errors += markdown_errors(relative)
     for error in errors:
         print(f"FAIL: {error}", file=sys.stderr)
-    print(f"checked {len(paths)} source paths, {checked_docs} maintained Markdown documents, version {version}; errors={len(errors)}")
+    print(
+        f"checked {len(paths)} source paths, {checked_docs} maintained Markdown documents, version {version}; errors={len(errors)}"
+    )
     return bool(errors)
 
 

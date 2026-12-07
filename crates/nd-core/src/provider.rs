@@ -16,6 +16,17 @@ use crate::sink::Sink;
 /// Bounds receiver lists and discovery caches fed by network announcements.
 pub const MAX_RECEIVERS: usize = 256;
 
+/// The ids of the providers that clients tell apart, as [`Provider::id`] and
+/// the `provider` of a [`DiscoveryEvent`] carry them.
+pub mod id {
+    /// Miracast over Wi-Fi Direct.
+    pub const WFD_P2P: &str = "wfd-p2p";
+    /// DLNA renderers found over SSDP.
+    pub const DLNA: &str = "dlna";
+    /// Chromecast and AirPlay receivers found over mDNS.
+    pub const MDNS: &str = "mdns";
+}
+
 /// A discovery event emitted by a provider.
 ///
 /// The provider variants make failures visible, so the person can tell "there

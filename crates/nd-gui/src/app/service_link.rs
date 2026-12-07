@@ -37,12 +37,41 @@ impl Default for ServiceState {
         Self {
             receivers: Vec::new(),
             session: wire::Session::idle(),
-            link_probe: "pending".into(),
+            link_probe: wire::link_probe::PENDING.into(),
             status: wire::Status::of(StatusKind::Searching),
             issues: Vec::new(),
             media: wire::Media::idle(),
             virtual_available: false,
         }
+    }
+}
+
+/// Why the window lost, or never had, its link to the service.
+#[derive(Debug, PartialEq)]
+pub(crate) enum LinkFailure {
+    /// No program on the session bus provides the service's name.
+    NotInstalled,
+    Lost(String),
+}
+
+impl LinkFailure {
+    fn from_call(error: zbus::fdo::Error) -> Self {
+        match error {
+            zbus::fdo::Error::ServiceUnknown(_) => Self::NotInstalled,
+            other => Self::Lost(other.to_string()),
+        }
+    }
+}
+
+impl From<String> for LinkFailure {
+    fn from(reason: String) -> Self {
+        Self::Lost(reason)
+    }
+}
+
+impl From<&str> for LinkFailure {
+    fn from(reason: &str) -> Self {
+        Self::Lost(reason.to_owned())
     }
 }
 
@@ -64,14 +93,14 @@ pub(super) fn follow_the_service(sender: &ComponentSender<AppModel>) {
             let mut retry = Duration::from_secs(2);
             loop {
                 // The session only ends in an error: the reason to show.
-                let result: Result<std::convert::Infallible, String> = async {
+                let result: Result<std::convert::Infallible, LinkFailure> = async {
                     let connection = zbus::Connection::session().await.map_err(|e| e.to_string())?;
                     let service = ServiceProxy::builder(&connection)
                         .cache_properties(zbus::proxy::CacheProperties::No)
                         .build().await.map_err(|e| e.to_string())?;
                     let properties = zbus::fdo::PropertiesProxy::builder(&connection)
-                        .destination(nd_service::BUS_NAME).map_err(|e| e.to_string())?
-                        .path(nd_service::OBJECT_PATH).map_err(|e| e.to_string())?
+                        .destination(nd_service::BUS_NAME)
+                        .path(nd_service::OBJECT_PATH)
                         .build().await.map_err(|e| e.to_string())?;
                     let mut changes = properties.receive_properties_changed().await.map_err(|e| e.to_string())?;
                     let bus = zbus::fdo::DBusProxy::new(&connection).await.map_err(|e| e.to_string())?;
@@ -102,7 +131,7 @@ pub(super) fn follow_the_service(sender: &ComponentSender<AppModel>) {
                                 let owner = owner.ok_or("session bus subscription ended")?;
                                 let args = owner.args().map_err(|e| e.to_string())?;
                                 if args.new_owner().is_none() || args.old_owner().is_some() {
-                                    return Err("sharing service disconnected".into());
+                                    return Err(LinkFailure::from("sharing service disconnected"));
                                 }
                             }
                             _ = heartbeat.tick() => {
@@ -113,8 +142,8 @@ pub(super) fn follow_the_service(sender: &ComponentSender<AppModel>) {
                         }
                     }
                 }.await;
-                let Err(reason) = result;
-                if out.send(AppCmd::Unreachable(reason)).is_err() { return; }
+                let Err(failure) = result;
+                if out.send(AppCmd::Unreachable(failure)).is_err() { return; }
                 tokio::time::sleep(retry).await;
                 retry = (retry * 2).min(Duration::from_secs(30));
             }
@@ -123,12 +152,8 @@ pub(super) fn follow_the_service(sender: &ComponentSender<AppModel>) {
 }
 
 impl ServiceState {
-    fn apply_property(
-        &mut self,
-        name: &str,
-        value: zbus::zvariant::OwnedValue,
-    ) -> Result<(), String> {
-        use zbus::zvariant::Error;
+    fn apply_property(&mut self, name: &str, value: zbus::OwnedVariant) -> Result<(), String> {
+        use zbus::Error;
         match name {
             "Receivers" => self.receivers = value.try_into().map_err(|e: Error| e.to_string())?,
             "Session" => self.session = value.try_into().map_err(|e: Error| e.to_string())?,
@@ -156,7 +181,8 @@ impl ServiceState {
             return None;
         }
         let kind = wire::kind_from_name(&session.kind);
-        let round_trip = (self.link_probe == "available").then_some(session.round_trip_ms);
+        let round_trip =
+            (self.link_probe == wire::link_probe::AVAILABLE).then_some(session.round_trip_ms);
         Some(SessionInfo {
             id: session.id.clone(),
             name: session.display_name.clone(),
@@ -176,7 +202,7 @@ impl ServiceState {
             state: wire::state_from_name(&session.state)
                 .unwrap_or(nd_core::sink::SinkState::Disconnected),
             measurable: session.measurable,
-            probe_failed: self.link_probe == "unreachable",
+            probe_failed: self.link_probe == wire::link_probe::UNREACHABLE,
             round_trip_ms: round_trip,
             access: (!session.url.is_empty()).then(|| nd_core::sink::SinkAccess {
                 url: session.url.clone(),
@@ -210,18 +236,20 @@ impl ServiceState {
 
 /// Reads every published property at once. A missing property fails the
 /// connection instead of drawing its default as if the service had said so.
-async fn read_state(properties: &zbus::fdo::PropertiesProxy<'_>) -> Result<ServiceState, String> {
+async fn read_state(
+    properties: &zbus::fdo::PropertiesProxy<'_>,
+) -> Result<ServiceState, LinkFailure> {
     let values = tokio::time::timeout(
         Duration::from_secs(5),
         properties.get_all(
             nd_service::dbus::INTERFACE
                 .try_into()
-                .map_err(|e: zbus::names::Error| e.to_string())?,
+                .map_err(|e: zbus::Error| e.to_string())?,
         ),
     )
     .await
     .map_err(|_| "sharing service did not answer")?
-    .map_err(|e| e.to_string())?;
+    .map_err(LinkFailure::from_call)?;
     let mut state = ServiceState::default();
     for required in [
         "Receivers",
@@ -232,7 +260,7 @@ async fn read_state(properties: &zbus::fdo::PropertiesProxy<'_>) -> Result<Servi
         "VirtualAvailable",
     ] {
         if !values.contains_key(required) {
-            return Err(format!("service is missing {required}"));
+            return Err(format!("service is missing {required}").into());
         }
     }
     for (name, value) in values {
@@ -244,6 +272,17 @@ async fn read_state(properties: &zbus::fdo::PropertiesProxy<'_>) -> Result<Servi
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn service_unknown_means_uninstalled() {
+        let unknown = zbus::fdo::Error::ServiceUnknown("no .service file".into());
+        assert_eq!(LinkFailure::from_call(unknown), LinkFailure::NotInstalled);
+        let failed = zbus::fdo::Error::Failed("crashed".into());
+        assert!(matches!(
+            LinkFailure::from_call(failed),
+            LinkFailure::Lost(_)
+        ));
+    }
 
     #[test]
     fn media_reaches_page_complete() {

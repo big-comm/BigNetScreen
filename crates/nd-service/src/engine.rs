@@ -4,8 +4,8 @@
 //! running stream, the files being sent, and the preferences the next session
 //! will obey. Closing the window stops drawing and nothing else.
 //!
-//! [`discovery`] finds receivers, [`session`] starts and reaps casts and file
-//! sessions, [`snapshot`] builds what clients see; `crate::dbus` exports it.
+//! `discovery` finds receivers, `session` starts and reaps casts and file
+//! sessions, `snapshot` builds what clients see; `crate::dbus` exports it.
 //!
 //! It runs as one task that owns its state outright. Callers send a
 //! [`Command`]; the state is published as a [`Snapshot`] on a `watch` channel.
@@ -18,6 +18,7 @@ use std::time::Duration;
 
 use tokio::sync::{mpsc, oneshot, watch};
 
+use nd_capture::Requester;
 use nd_chromecast::file_server::MediaFile;
 use nd_chromecast::media::{MediaItem, MediaSession};
 use nd_core::capture::SourceType;
@@ -56,6 +57,7 @@ pub enum Command {
         /// The connector of the screen to stream, when the compositor streams
         /// one directly and more than one is connected.
         screen: Option<String>,
+        requester: Requester,
         /// Text for the page a web browser sees, already in the client's
         /// language. Empty leaves the source-language wording: see
         /// [`crate::web_page_text`].
@@ -65,6 +67,9 @@ pub enum Command {
     Stop,
     Rescan,
     KeepAlive,
+    /// Exit once nothing is being shared, so the next call starts a process
+    /// that loads runtimes installed since this one started.
+    RestartWhenIdle,
     SetAutoDiscovery(bool, oneshot::Sender<Result<(), String>>),
     ApplySettings(Box<Settings>, oneshot::Sender<Result<(), String>>),
     SendMedia {
@@ -134,6 +139,7 @@ impl Handle {
         id: String,
         source: SourceType,
         screen: Option<String>,
+        requester: Requester,
         page_text: Vec<(String, String)>,
     ) -> Result<(), String> {
         let (reply, answer) = oneshot::channel();
@@ -141,6 +147,7 @@ impl Handle {
             id,
             source,
             screen,
+            requester,
             page_text,
             reply,
         })
@@ -191,6 +198,7 @@ struct Engine {
     settings: Settings,
     audio_pending: bool,
     last_client_activity: Option<tokio::time::Instant>,
+    restart_requested: bool,
     media_session: Option<MediaSession>,
     media_owner: Option<MediaOwner>,
     /// The receiver files are being sent to.
@@ -243,6 +251,7 @@ impl Engine {
             settings,
             audio_pending,
             last_client_activity: None,
+            restart_requested: false,
             events,
             snapshots,
         }
@@ -328,14 +337,16 @@ impl Engine {
                 id,
                 source,
                 screen,
+                requester,
                 page_text,
                 reply,
             } => {
-                let _ = reply.send(self.begin_cast(id, source, screen, page_text));
+                let _ = reply.send(self.begin_cast(id, source, screen, requester, page_text));
             }
             Command::Stop => self.stop_everything(),
             Command::Rescan => self.rescan(),
             Command::KeepAlive => self.last_client_activity = Some(tokio::time::Instant::now()),
+            Command::RestartWhenIdle => self.restart_requested = true,
             Command::SetAutoDiscovery(on, reply) => {
                 let _ = reply.send(self.set_auto_discovery(on).await);
             }
@@ -546,6 +557,14 @@ impl Engine {
         // existence of one. Reporting "streaming" the moment a cast is
         // requested says the screen is on the wall before any receiver has
         // fetched a byte of it.
+        if self
+            .media_session
+            .as_ref()
+            .is_some_and(MediaSession::receiver_fetches)
+        {
+            self.status = Status::of(StatusKind::Sending);
+            return;
+        }
         if let Some(sink) = &self.active_sink {
             let kind = match sink.state() {
                 SinkState::Streaming => StatusKind::Streaming,

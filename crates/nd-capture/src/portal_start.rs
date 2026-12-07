@@ -1,8 +1,6 @@
-//! ScreenCast Start adapter for properties not exposed by ashpd 0.13.
-//!
-//! Keep the documented `(u, a{sv})` response intact. In particular, converting
-//! through ashpd::Stream first would discard portal v6's `pipewire-serial`.
-//! https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.ScreenCast.html
+//! ScreenCast Start, read as the documented `(u, a{sv})` response, portal v6's
+//! `pipewire-serial` included.
+//! <https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.ScreenCast.html>
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -10,9 +8,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use ashpd::desktop::{Session, screencast::Screencast};
 use futures::StreamExt;
 use nd_core::{NdError, Result};
-use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
+use zbus::{OwnedObjectPath, OwnedVariant, Variant};
 
-type Properties = HashMap<String, OwnedValue>;
+type Properties = HashMap<String, OwnedVariant>;
 type Streams = Vec<(u32, Properties)>;
 static NEXT_REQUEST: AtomicU64 = AtomicU64::new(0);
 
@@ -59,7 +57,7 @@ pub(crate) async fn start(
     .await
     .map_err(error)?;
     let mut responses = request.receive_signal("Response").await.map_err(error)?;
-    let options = HashMap::from([("handle_token", Value::from(token.as_str()))]);
+    let options = HashMap::from([("handle_token", Variant::from(token.as_str()))]);
     let returned: OwnedObjectPath = proxy
         .call("Start", &(session, "", options))
         .await
@@ -103,7 +101,7 @@ fn parse_response(status: u32, mut properties: Properties) -> Result<StartedStre
     }
     let size = stream
         .remove("size")
-        .map(|v| <(i32, i32)>::try_from(Value::from(v)))
+        .map(|v| <(i32, i32)>::try_from(Variant::from(v)))
         .transpose()
         .map_err(error)?;
     let size = match size {
@@ -131,11 +129,11 @@ fn parse_response(status: u32, mut properties: Properties) -> Result<StartedStre
 mod tests {
     use super::*;
 
-    fn response(serial: Option<OwnedValue>, size: (i32, i32), count: usize) -> Properties {
+    fn response(serial: Option<OwnedVariant>, size: (i32, i32), count: usize) -> Properties {
         let streams: Streams = (0..count)
             .map(|_| {
                 let mut p = HashMap::new();
-                p.insert("size".into(), Value::from(size).try_to_owned().unwrap());
+                p.insert("size".into(), Variant::from(size).try_to_owned().unwrap());
                 if let Some(s) = &serial {
                     p.insert("pipewire-serial".into(), s.try_clone().unwrap());
                 }
@@ -144,7 +142,7 @@ mod tests {
             .collect();
         HashMap::from([(
             "streams".into(),
-            Value::from(streams).try_to_owned().unwrap(),
+            Variant::from(streams).try_to_owned().unwrap(),
         )])
     }
 

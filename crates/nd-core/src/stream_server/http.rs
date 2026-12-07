@@ -14,6 +14,15 @@ use crate::{NdError, Result};
 const MAX_REQUEST_BYTES: usize = 8 * 1024;
 /// How long the client gets to finish sending the request.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
+/// Pause after a failed accept: out of descriptors, it fails again at once.
+const ACCEPT_RETRY: Duration = Duration::from_millis(100);
+
+/// Waits out a failed `accept` before the loop tries again. Logged at debug
+/// level: out of descriptors it repeats ten times a second.
+pub async fn after_accept_error(err: &std::io::Error) {
+    tracing::debug!(%err, "failed to accept a connection");
+    tokio::time::sleep(ACCEPT_RETRY).await;
+}
 
 /// The outcome of triaging a request.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -16,7 +16,7 @@
 //! to survive being edited by hand, and an unknown key must never stop the
 //! application from starting.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, RwLock};
 
 /// Which protocol to prefer when a receiver offers more than one.
@@ -362,7 +362,16 @@ pub fn valid_dimension(value: u32) -> u32 {
     value.clamp(MIN_DIMENSION, MAX_DIMENSION) & !1
 }
 
-static CURRENT: RwLock<Option<Settings>> = RwLock::new(None);
+/// The settings in force and whether the file they came from may be replaced.
+#[derive(Clone, Default)]
+struct Loaded {
+    settings: Settings,
+    /// Set when the file exists but could not be read: [`persist`] leaves it
+    /// alone, since the settings in force are defaults, not what it holds.
+    read_error: Option<std::io::ErrorKind>,
+}
+
+static CURRENT: RwLock<Option<Loaded>> = RwLock::new(None);
 
 /// Where the settings file lives.
 pub fn path() -> Option<PathBuf> {
@@ -370,22 +379,60 @@ pub fn path() -> Option<PathBuf> {
         .map(|dir| dir.join("settings.conf"))
 }
 
-/// The settings in force, reading the file on first use.
-pub fn current() -> Settings {
-    if let Some(settings) = CURRENT.read().ok().and_then(|s| s.clone()) {
-        return settings;
+fn load(path: &Path) -> Loaded {
+    match std::fs::read_to_string(path) {
+        Ok(text) => Loaded {
+            settings: Settings::from_file(&text),
+            read_error: None,
+        },
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Loaded::default(),
+        Err(err) => {
+            tracing::warn!(
+                path = %path.display(),
+                error = %err,
+                "settings file unreadable; using defaults and leaving the file as it is"
+            );
+            Loaded {
+                settings: Settings::default(),
+                read_error: Some(err.kind()),
+            }
+        }
     }
-    let loaded = path()
-        .and_then(|p| std::fs::read_to_string(p).ok())
-        .map(|text| Settings::from_file(&text))
-        .unwrap_or_default();
+}
+
+fn save(path: &Path, loaded: &Loaded) -> std::io::Result<()> {
+    if let Some(kind) = loaded.read_error {
+        return Err(std::io::Error::new(
+            kind,
+            format!(
+                "{} could not be read, so it is not replaced",
+                path.display()
+            ),
+        ));
+    }
+    crate::persistence::write_private(path, loaded.settings.to_file().as_bytes())
+}
+
+fn current_loaded() -> Loaded {
+    if let Some(loaded) = CURRENT.read().ok().and_then(|s| s.clone()) {
+        return loaded;
+    }
+    let loaded = path().map_or_else(Loaded::default, |path| load(&path));
     // The profile lives in its own module because the pipeline reads it on
     // every session; keep the two in step from the moment the file is read.
-    crate::latency::set(loaded.latency);
+    crate::latency::set(loaded.settings.latency);
     if let Ok(mut guard) = CURRENT.write() {
         *guard = Some(loaded.clone());
     }
     loaded
+}
+
+/// The settings in force, reading the file on first use.
+///
+/// A file that exists but cannot be read gives the defaults for this run, and
+/// [`persist`] refuses to write over it until a [`reload`] reads it.
+pub fn current() -> Settings {
+    current_loaded().settings
 }
 
 /// Re-reads the file, discarding whatever this process had cached.
@@ -415,19 +462,28 @@ pub fn set(settings: Settings) -> std::io::Result<()> {
 /// coalesces a slider's stream of values into one [`persist`] instead of a
 /// write per pixel of movement. [`set`] does both at once.
 pub fn set_in_memory(settings: &Settings) {
+    let read_error = current_loaded().read_error;
     crate::latency::set(settings.latency);
     if let Ok(mut guard) = CURRENT.write() {
-        *guard = Some(settings.clone());
+        *guard = Some(Loaded {
+            settings: settings.clone(),
+            read_error,
+        });
     }
 }
 
 /// Saves the latest in-memory settings. Blocking: call off the GUI thread.
 /// Serializing before reading prevents a delayed writer restoring old values.
+///
+/// # Errors
+///
+/// No configuration directory, a settings file that existed but could not be
+/// read when it was loaded, or the write failing.
 pub fn persist() -> std::io::Result<()> {
     static WRITER: Mutex<()> = Mutex::new(());
     let _writer = WRITER.lock().unwrap_or_else(|err| err.into_inner());
     let path = path().ok_or_else(|| std::io::Error::other("no configuration directory"))?;
-    crate::persistence::write_private(&path, current().to_file().as_bytes())
+    save(&path, &current_loaded())
 }
 
 /// Resets everything to the defaults, on disk as well.
@@ -622,5 +678,65 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(named.display_name(), "Studio TV");
+    }
+
+    #[test]
+    fn unreadable_file_never_replaced() {
+        use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+        let dir =
+            std::env::temp_dir().join(format!("nd-settings-unreadable-{}", std::process::id()));
+        std::fs::DirBuilder::new().mode(0o700).create(&dir).unwrap();
+
+        let missing = dir.join("missing.conf");
+        let loaded = load(&missing);
+        assert!(loaded.read_error.is_none(), "a missing file is a first run");
+        save(&missing, &loaded).unwrap();
+
+        let invalid_utf8 = dir.join("invalid.conf");
+        std::fs::write(&invalid_utf8, b"device_name = \xff\xfe\n").unwrap();
+        let no_permission = dir.join("locked.conf");
+        std::fs::write(&no_permission, b"device_name = mine\n").unwrap();
+        std::fs::set_permissions(&no_permission, std::fs::Permissions::from_mode(0o000)).unwrap();
+        let directory = dir.join("directory.conf");
+        std::fs::create_dir(&directory).unwrap();
+
+        for path in [&invalid_utf8, &no_permission, &directory] {
+            if path == &no_permission && std::fs::File::open(path).is_ok() {
+                eprintln!(
+                    "{}: mode 000 is readable here (root), row not run",
+                    path.display()
+                );
+                continue;
+            }
+            let loaded = load(path);
+            assert!(
+                loaded.read_error.is_some(),
+                "{}: read error kept",
+                path.display()
+            );
+            assert_eq!(
+                loaded.settings,
+                Settings::default(),
+                "{}: usable",
+                path.display()
+            );
+            assert!(
+                save(path, &loaded).is_err(),
+                "{}: save refused",
+                path.display()
+            );
+        }
+
+        std::fs::set_permissions(&no_permission, std::fs::Permissions::from_mode(0o600)).unwrap();
+        assert_eq!(
+            std::fs::read(&no_permission).unwrap(),
+            b"device_name = mine\n"
+        );
+        assert_eq!(
+            std::fs::read(&invalid_utf8).unwrap(),
+            b"device_name = \xff\xfe\n"
+        );
+        assert!(directory.is_dir());
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

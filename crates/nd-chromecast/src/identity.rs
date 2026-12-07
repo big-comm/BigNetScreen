@@ -20,24 +20,40 @@ use nd_core::{NdError, Result};
 /// The token the interface turns into a sentence (`describe_refusal`).
 pub const IDENTITY_CHANGED: &str = "receiver-identity-changed";
 
+/// Whether `error` is the refusal of a receiver that proved another identity.
+pub fn refused_for_identity(error: &str) -> bool {
+    error.ends_with(IDENTITY_CHANGED)
+}
+
 /// Receivers remembered; past this the oldest are forgotten.
 const MAX_REMEMBERED: usize = 256;
 
 /// Serialises read-modify-write of the file between concurrent sessions.
 static STORE: Mutex<()> = Mutex::new(());
 
+/// The test build's store for `receiver`: a folder of this process for each
+/// receiver, which the test that connects to it removes. Tests that connect to
+/// a local receiver must not touch the real file.
 #[cfg(test)]
-fn store_path() -> Option<PathBuf> {
-    // Tests that connect to a local receiver must not touch the real file.
-    Some(
-        std::env::temp_dir()
-            .join(format!("nd-cast-identity-{}", std::process::id()))
-            .join("cast-receivers"),
-    )
+fn store_path(receiver: &str) -> Option<PathBuf> {
+    Some(test_store(receiver).join("cast-receivers"))
+}
+
+#[cfg(test)]
+pub(crate) fn test_store(receiver: &str) -> PathBuf {
+    let name: String = receiver
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect();
+    // Beside the test binary, in the build tree, rather than a shared temp
+    // folder another user could plant the name in first.
+    std::env::current_exe()
+        .expect("the test binary's path")
+        .with_file_name(format!("nd-cast-identity-{}-{name}", std::process::id()))
 }
 
 #[cfg(not(test))]
-fn store_path() -> Option<PathBuf> {
+fn store_path(_receiver: &str) -> Option<PathBuf> {
     nd_core::persistence::app_dir(nd_core::persistence::BaseDir::Data)
         .map(|dir| dir.join("cast-receivers"))
 }
@@ -45,7 +61,7 @@ fn store_path() -> Option<PathBuf> {
 /// Accepts the receiver when it proves the key it proved before, and
 /// remembers the key of one seen for the first time.
 pub fn check_and_remember(receiver: &str, device_key: Option<&[u8]>) -> Result<()> {
-    let Some(path) = store_path() else {
+    let Some(path) = store_path(receiver) else {
         tracing::warn!("no data directory; the receiver's identity cannot be remembered");
         return Ok(());
     };
@@ -56,7 +72,7 @@ pub fn check_and_remember(receiver: &str, device_key: Option<&[u8]>) -> Result<(
 /// answers next is remembered in its place. The person's decision, after the
 /// receiver was refused for [`IDENTITY_CHANGED`].
 pub fn forget(receiver: &str) -> Result<()> {
-    match store_path() {
+    match store_path(receiver) {
         Some(path) => forget_in(&path, receiver),
         None => Ok(()),
     }
@@ -67,7 +83,7 @@ fn forget_in(path: &Path, receiver: &str) -> Result<()> {
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let text = read_store(path)?;
-    let name = hex(receiver.as_bytes());
+    let name = nd_core::secret::hex(receiver.as_bytes());
     let kept: String = text
         .lines()
         .filter(|line| line.split_once(' ').is_none_or(|(n, _)| n != name))
@@ -120,7 +136,7 @@ fn check_in(path: &Path, receiver: &str, device_key: Option<&[u8]>) -> Result<()
 /// device proves another key or none after proving one, the new store
 /// contents when its key is to be remembered, and `None` when nothing changes.
 fn remembered(text: &str, receiver: &str, device_key: Option<&[u8]>) -> Result<Option<String>> {
-    let name = hex(receiver.as_bytes());
+    let name = nd_core::secret::hex(receiver.as_bytes());
     let mut entries: Vec<(&str, &str)> = text.lines().filter_map(|l| l.split_once(' ')).collect();
     let known = entries
         .iter()
@@ -128,7 +144,7 @@ fn remembered(text: &str, receiver: &str, device_key: Option<&[u8]>) -> Result<O
         .map(|(_, key)| *key);
 
     match (known, device_key) {
-        (Some(known), Some(key)) if known == hex(key) => Ok(None),
+        (Some(known), Some(key)) if known == nd_core::secret::hex(key) => Ok(None),
         (Some(_), Some(_)) => Err(NdError::Protocol(format!(
             "the device answering for this receiver proved a different identity key \
              than the first time: {IDENTITY_CHANGED}"
@@ -144,7 +160,7 @@ fn remembered(text: &str, receiver: &str, device_key: Option<&[u8]>) -> Result<O
             Ok(None)
         }
         (None, Some(key)) => {
-            let key = hex(key);
+            let key = nd_core::secret::hex(key);
             entries.push((&name, &key));
             let skip = entries.len().saturating_sub(MAX_REMEMBERED);
             let mut contents = String::new();
@@ -159,24 +175,30 @@ fn remembered(text: &str, receiver: &str, device_key: Option<&[u8]>) -> Result<O
     }
 }
 
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn store(name: &str) -> PathBuf {
+    /// A store folder of one test's own, removed when the test ends.
+    struct Store(PathBuf);
+
+    impl Drop for Store {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn store(name: &str) -> (Store, PathBuf) {
         let dir =
             std::env::temp_dir().join(format!("nd-cast-identity-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        dir.join("cast-receivers")
+        let path = dir.join("cast-receivers");
+        (Store(dir), path)
     }
 
     #[test]
     fn check_waits_only_to_write() {
-        let path = store("no-wait");
+        let (_store, path) = store("no-wait");
         check_in(&path, "tv", Some(b"key")).unwrap();
         // Another receiver is mid-write.
         let _held = STORE.lock().unwrap();
@@ -195,7 +217,7 @@ mod tests {
 
     #[test]
     fn only_first_key_is_accepted() {
-        let path = store("tofu");
+        let (_store, path) = store("tofu");
         check_in(&path, "tv._googlecast._tcp.local.", Some(b"key-a")).unwrap();
         check_in(&path, "tv._googlecast._tcp.local.", Some(b"key-a")).unwrap();
         let changed = check_in(&path, "tv._googlecast._tcp.local.", Some(b"key-b")).unwrap_err();
@@ -209,7 +231,7 @@ mod tests {
 
     #[test]
     fn forgotten_receiver_pins_next_key() {
-        let path = store("forget");
+        let (_store, path) = store("forget");
         check_in(&path, "tv", Some(b"key-a")).unwrap();
         check_in(&path, "other", Some(b"key-a")).unwrap();
         forget_in(&path, "tv").unwrap();
@@ -224,7 +246,7 @@ mod tests {
 
     #[test]
     fn unproved_receiver_stays_unknown() {
-        let path = store("none");
+        let (_store, path) = store("none");
         check_in(&path, "tv", None).unwrap();
         assert!(!path.exists());
         check_in(&path, "tv", Some(b"key-a")).unwrap();
@@ -234,13 +256,13 @@ mod tests {
 
     #[test]
     fn store_evicts_the_oldest() {
-        let path = store("bound");
+        let (_store, path) = store("bound");
         for i in 0..=MAX_REMEMBERED {
             check_in(&path, &format!("tv-{i}"), Some(b"key")).unwrap();
         }
         let text = std::fs::read_to_string(&path).unwrap();
         assert_eq!(text.lines().count(), MAX_REMEMBERED);
-        let first = format!("{} ", hex(b"tv-0"));
+        let first = format!("{} ", nd_core::secret::hex(b"tv-0"));
         assert!(!text.lines().any(|line| line.starts_with(&first)));
         // Forgotten, so a new key is a first use again.
         check_in(&path, "tv-0", Some(b"other")).unwrap();
