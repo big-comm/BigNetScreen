@@ -166,6 +166,18 @@ fn recorded() -> Option<FirewallLease> {
     lease
 }
 
+/// Forgets `released` if it is still the lease on record: another operation
+/// may have written a different one since.
+fn forget_released(released: &FirewallLease) {
+    let kept = lease_path()
+        .and_then(|path| std::fs::read_to_string(path).ok())
+        .as_deref()
+        .and_then(FirewallLease::from_file);
+    if kept.as_ref() == Some(released) {
+        forget();
+    }
+}
+
 /// The lease was released: nothing left to remember.
 fn forget() {
     let Some(path) = lease_path() else {
@@ -346,17 +358,7 @@ pub async fn release(lease: FirewallLease) {
         }
     }
     if complete {
-        // Do not erase a different lease that another operation has written.
-        on_record(move || {
-            let kept = lease_path()
-                .and_then(|path| std::fs::read_to_string(path).ok())
-                .as_deref()
-                .and_then(FirewallLease::from_file);
-            if kept.as_ref() == Some(&lease) {
-                forget();
-            }
-        })
-        .await;
+        on_record(move || forget_released(&lease)).await;
     }
 }
 
