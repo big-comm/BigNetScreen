@@ -50,14 +50,14 @@ values and names can change between versions.
 | `BIGNETSCREEN_LATENCY=1` | Log every five seconds how old frames are at each pipeline stage, on this computer only. |
 | `BIGNETSCREEN_ENCODER` | Use this H.264 encoder element (for example `vah264enc`, `x264enc`) when installed, overriding the driver rules and the hardware setting. |
 | `BIGNETSCREEN_GPU_PATH=1` | Keep frames on the graphics card between capture and encoder (DMA-BUF and GL). Fails to start where that interop is missing. |
-| `BIGNETSCREEN_CAPTURE` | `portal` or `mutter`: force the capture backend. |
+| `BIGNETSCREEN_CAPTURE` | `portal` or `mutter`: force the capture backend of the window's casts. Casts from other programs always use the portal. |
 | `BIGNETSCREEN_CAPTURE_KEEPALIVE_MS` | Milliseconds between repeated frames when the compositor sends no damage (1 to 5000, default 33). |
 | `BIGNETSCREEN_AUDIO_BUFFER_MS` | The audio capture buffer in milliseconds (default 40). |
 | `BIGNETSCREEN_PIPELINE_LATENCY_MS` | The pipeline latency in milliseconds, replacing the profile's. |
 | `BIGNETSCREEN_GOP` | Frames between key frames. |
 | `BIGNETSCREEN_RTP_SYNC=1` | Miracast: pace RTP output to the clock, as the film profile does. |
 | `BIGNETSCREEN_CAST_BITRATE_KBPS` | Cast mirroring: the video bitrate, still bounded by the pacer. |
-| `BIGNETSCREEN_CAST_TARGET_DELAY_MS` | Cast mirroring: the receiver's playout delay (0 to 1000). |
+| `BIGNETSCREEN_CAST_TARGET_DELAY_MS` | Cast mirroring: the receiver's playout delay (0 to 1000), fixed for the whole session, which stops the low-latency profile from moving it. Current receivers end a session offered 0. |
 | `BIGNETSCREEN_CAST_RTCP=0` | Cast mirroring: stop sending RTCP sender reports. |
 | `BIGNETSCREEN_CC_SYNC_METHOD` | Cast HTTP: the stream's sync method (default `next-keyframe`). |
 | `BIGNETSCREEN_CC_LAG_TARGET` | Cast HTTP: the starting lag target in seconds (default 0.9). |

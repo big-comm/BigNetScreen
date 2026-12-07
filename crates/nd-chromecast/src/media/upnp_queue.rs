@@ -1,7 +1,7 @@
 //! A queue a DLNA renderer plays itself: each file is handed over as it is
 //! through AVTransport, and pause, seek, volume and the position belong to
-//! the renderer. Only music a television lists as playable takes this path;
-//! [`super::MediaSession::start_upnp`] decides.
+//! the renderer. Only music and films a television plays as they are take
+//! this path; [`super::MediaSession::start_upnp`] decides.
 
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -15,7 +15,7 @@ use nd_dlna::avtransport::{self, TransportState};
 use nd_dlna::renderer::Renderer;
 
 use super::{MediaItem, Queue, Shared, next_command};
-use crate::file_server::{FileServer, MediaFile};
+use crate::file_server::{FileServer, MediaFile, MediaKind};
 
 /// How long a television gets to start playing an item it was handed.
 const UPNP_START_TIMEOUT: Duration = Duration::from_secs(30);
@@ -112,7 +112,7 @@ async fn hand_over(
         control,
         &server.url(index),
         &file.title(),
-        "object.item.audioItem.musicTrack",
+        upnp_class(file.kind),
         file.content_type,
         file.size,
         duration,
@@ -144,6 +144,15 @@ async fn hand_over(
         ever_played: false,
         idle_polls: 0,
     })
+}
+
+/// The UPnP class a renderer is told the item is.
+fn upnp_class(kind: MediaKind) -> &'static str {
+    match kind {
+        MediaKind::Music => "object.item.audioItem.musicTrack",
+        MediaKind::Video => "object.item.videoItem",
+        MediaKind::Photo => "object.item.imageItem.photo",
+    }
 }
 
 /// What is known about the item the renderer is playing.
@@ -447,6 +456,7 @@ mod tests {
                     assert_eq!(status.playback.seconds, 1.0);
                     assert_eq!(status.playback.duration, Some(180.0));
                     assert_eq!(status.playback.volume, Some(0.4));
+                    assert!(session.receiver_fetches(), "no stream of ours to wait for");
                     session.stop();
                 }
             }

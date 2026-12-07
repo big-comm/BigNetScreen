@@ -22,6 +22,14 @@
 //! several logical monitors, where the compositor reports them, the portal
 //! asks every time. The token lives in `$XDG_DATA_HOME/bignetscreen/restore-token-<kind>`,
 //! private to the user.
+//!
+//! A capture the window did not ask for ([`Requester::Other`]) always goes
+//! through the portal, with no token, so the desktop asks the person each time.
+//!
+//! - [`display_config`]: keeping the user's own screen out of the virtual monitor's way.
+//! - [`kwin`]: the `zkde_screencast` backend.
+//! - [`mutter`]: the `org.gnome.Mutter.ScreenCast` backend.
+//! - `portal_start`: the portal's ScreenCast Start response, `pipewire-serial` included.
 
 pub mod display_config;
 pub mod kwin;
@@ -45,6 +53,16 @@ pub use mutter::MutterBackend;
 
 fn cap_err<E: std::fmt::Display>(e: E) -> NdError {
     NdError::Capture(e.to_string())
+}
+
+/// Who asked for a capture, which decides whether the desktop asks the person.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Requester {
+    /// BigNetScreen's own window, where the person picked the source, or a
+    /// program the person ran to capture (the examples).
+    Window,
+    /// Any other program: the portal asks the person every time.
+    Other,
 }
 
 /// Does a selection of this kind keep its authorisation between casts?
@@ -80,12 +98,7 @@ async fn monitor_count() -> Option<usize> {
 /// request would restore that window instead.
 fn restore_token_path(source_type: SourceType) -> Option<PathBuf> {
     let dir = nd_core::persistence::app_dir(nd_core::persistence::BaseDir::Data)?;
-    let kind = match source_type {
-        SourceType::Monitor => "monitor",
-        SourceType::Virtual => "virtual",
-        SourceType::Window => "window",
-    };
-    Some(dir.join(format!("restore-token-{kind}")))
+    Some(dir.join(format!("restore-token-{}", source_type.as_str())))
 }
 
 fn load_restore_token(source_type: SourceType) -> Option<String> {
@@ -123,13 +136,13 @@ fn selection_options(
     token: Option<&str>,
 ) -> SelectSourcesOptions {
     let portal_type = match source_type {
-        SourceType::Monitor => PortalSourceType::Monitor,
-        SourceType::Window => PortalSourceType::Window,
-        SourceType::Virtual => PortalSourceType::Virtual,
+        SourceType::Monitor => PortalSourceType::MONITOR,
+        SourceType::Window => PortalSourceType::WINDOW,
+        SourceType::Virtual => PortalSourceType::VIRTUAL,
     };
     let options = SelectSourcesOptions::default()
         .set_cursor_mode(cursor_mode)
-        .set_sources(enumflags2::BitFlags::from(portal_type))
+        .set_sources(portal_type)
         .set_multiple(false)
         .set_persist_mode(if restorable {
             PersistMode::ExplicitlyRevoked
@@ -145,13 +158,29 @@ fn selection_options(
 /// Capture backend through xdg-desktop-portal (`ashpd`).
 pub struct PortalBackend {
     session: Mutex<Option<std::sync::Arc<Session<Screencast>>>>,
+    /// Whether a selection may be persisted and restored with a token. Off,
+    /// no token is read, asked for or written.
+    remembers_selection: bool,
 }
 
 impl PortalBackend {
     pub fn new() -> Self {
         Self {
             session: Mutex::new(None),
+            remembers_selection: true,
         }
+    }
+
+    /// A portal capture whose dialog appears on every start.
+    pub fn asking_every_time() -> Self {
+        Self {
+            session: Mutex::new(None),
+            remembers_selection: false,
+        }
+    }
+
+    fn restorable(&self, source_type: SourceType, monitors: Option<usize>) -> bool {
+        self.remembers_selection && restores_selection(source_type, monitors)
     }
 
     /// Opens a session and its stream. The session is recorded before
@@ -168,15 +197,15 @@ impl PortalBackend {
         // not support that, carry on without it rather than failing the whole
         // session.
         let cursor_mode = match proxy.available_cursor_modes().await {
-            Ok(modes) if modes.contains(CursorMode::Embedded) => CursorMode::Embedded,
-            _ => CursorMode::Hidden,
+            Ok(modes) if modes.contains(CursorMode::EMBEDDED) => CursorMode::EMBEDDED,
+            _ => CursorMode::HIDDEN,
         };
 
         let monitors = match source_type {
-            SourceType::Monitor => monitor_count().await,
-            SourceType::Virtual | SourceType::Window => None,
+            SourceType::Monitor if self.remembers_selection => monitor_count().await,
+            SourceType::Monitor | SourceType::Virtual | SourceType::Window => None,
         };
-        let restorable = restores_selection(source_type, monitors);
+        let restorable = self.restorable(source_type, monitors);
         let stored_token = restorable
             .then(|| load_restore_token(source_type))
             .flatten();
@@ -193,8 +222,7 @@ impl PortalBackend {
             .response()
             .map_err(cap_err)?;
 
-        // ashpd 0.13 drops unknown stream properties during deserialization.
-        // Read Start's documented dictionary so pipewire-serial survives.
+        // Start is read as its documented dictionary, pipewire-serial included.
         let streams = portal_start::start(proxy, &session)
             .await
             .inspect_err(|_| {
@@ -246,7 +274,11 @@ impl Default for PortalBackend {
 #[async_trait]
 impl CaptureBackend for PortalBackend {
     fn id(&self) -> &'static str {
-        "portal"
+        if self.remembers_selection {
+            "portal"
+        } else {
+            "portal-asking"
+        }
     }
 
     async fn is_available(&self) -> bool {
@@ -262,13 +294,13 @@ impl CaptureBackend for PortalBackend {
             return vec![SourceType::Monitor];
         };
         let mut out = Vec::new();
-        if types.contains(PortalSourceType::Monitor) {
+        if types.contains(PortalSourceType::MONITOR) {
             out.push(SourceType::Monitor);
         }
-        if types.contains(PortalSourceType::Window) {
+        if types.contains(PortalSourceType::WINDOW) {
             out.push(SourceType::Window);
         }
-        if types.contains(PortalSourceType::Virtual) {
+        if types.contains(PortalSourceType::VIRTUAL) {
             out.push(SourceType::Virtual);
         }
         out
@@ -397,11 +429,22 @@ impl CaptureBackend for MutterWithPortalFallback {
 /// nothing. A virtual monitor goes to the compositor whenever it can, since
 /// no portal can size one. `BIGNETSCREEN_CAPTURE=portal` or `=mutter` forces
 /// a path. Window capture is always the portal's.
+///
+/// A [`Requester::Other`] gets the portal asking every time, whatever the
+/// desktop or `BIGNETSCREEN_CAPTURE`, and `screen` is ignored: the portal
+/// cannot be told which screen.
 pub async fn select_backend_for(
     source_type: SourceType,
     virtual_limit: Option<(u32, u32)>,
     screen: Option<String>,
+    requester: Requester,
 ) -> Box<dyn CaptureBackend> {
+    if requester == Requester::Other {
+        tracing::info!(
+            "not asked by the window: capturing through the portal, which asks every time"
+        );
+        return Box::new(PortalBackend::asking_every_time());
+    }
     let forced = std::env::var("BIGNETSCREEN_CAPTURE").ok();
     match forced.as_deref() {
         Some("portal") => return Box::new(PortalBackend::new()),
@@ -409,6 +452,7 @@ pub async fn select_backend_for(
             let backend = MutterWithPortalFallback::new();
             let size = virtual_size(virtual_limit);
             backend.mutter.set_virtual_size(size.0, size.1).await;
+            backend.mutter.set_monitor_connector(screen.clone()).await;
             if backend.mutter.is_available().await {
                 tracing::info!("capturing through Mutter (forced by BIGNETSCREEN_CAPTURE)");
                 return Box::new(backend);
@@ -496,7 +540,7 @@ fn virtual_size(limit: Option<(u32, u32)>) -> (u32, u32) {
 
 /// A shortcut for the common case (monitor capture).
 pub async fn select_backend() -> Box<dyn CaptureBackend> {
-    select_backend_for(SourceType::Monitor, None, None).await
+    select_backend_for(SourceType::Monitor, None, None, Requester::Window).await
 }
 
 /// Are we running inside a Flatpak sandbox?
@@ -547,11 +591,34 @@ mod tests {
     }
 
     #[test]
-    fn a_screen_among_several_is_asked_for_every_time() {
+    fn one_of_several_screens_asks() {
         // A laptop with an external monitor: the token from the first cast
         // skipped the portal's picker on every later one.
         assert!(!restores_selection(SourceType::Monitor, Some(2)));
         assert!(!restores_selection(SourceType::Monitor, Some(3)));
+    }
+
+    #[tokio::test]
+    async fn other_programs_get_tokenless_portal() {
+        // On KWin the connector would pick that screen with no dialog.
+        let backend = select_backend_for(
+            SourceType::Monitor,
+            None,
+            Some("DP-1".into()),
+            Requester::Other,
+        )
+        .await;
+        assert_eq!(backend.id(), "portal-asking");
+        let asking = PortalBackend::asking_every_time();
+        for source_type in [SourceType::Monitor, SourceType::Virtual, SourceType::Window] {
+            for monitors in [None, Some(1), Some(2)] {
+                assert!(
+                    !asking.restorable(source_type, monitors),
+                    "{source_type:?} {monitors:?}"
+                );
+            }
+        }
+        assert!(PortalBackend::new().restorable(SourceType::Monitor, Some(1)));
     }
 
     #[test]

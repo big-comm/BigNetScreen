@@ -18,6 +18,7 @@
 use std::net::{IpAddr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
@@ -25,14 +26,14 @@ use tokio::net::{TcpListener, TcpStream};
 
 use nd_core::{NdError, Result};
 
-use nd_core::stream_server::{local_ip_towards, read_request, request_line, write_bounded};
+use nd_core::stream_server::{
+    after_accept_error, local_ip_towards, read_request, request_line, write_bounded,
+};
 use nd_dlna::avtransport::FILE_FEATURES;
 
 /// Copy buffer. Large enough that a film is not sent in tiny writes, small
 /// enough not to hold a megabyte per connection.
 const CHUNK: usize = 64 * 1024;
-/// Pause after a failed accept: out of descriptors, it fails again at once.
-const ACCEPT_RETRY: Duration = Duration::from_millis(100);
 
 pub use nd_core::media::MediaKind;
 
@@ -47,6 +48,14 @@ pub struct MediaFile {
     /// Whether a Chromecast can fetch this file as it is; otherwise it is
     /// decoded here and streamed. See [`Self::check_streams`].
     pub native: bool,
+    /// The tracks to send, as chosen in the player that sent the file.
+    pub tracks: nd_core::media::TrackChoice,
+    /// Whether a chosen subtitle track is text, which a Chromecast draws
+    /// itself; see [`Self::cast_fetches`].
+    pub text_subtitle: bool,
+    /// How a Matroska film a Chromecast decodes but cannot open goes as HLS
+    /// segments ([`Self::plan_remux`]).
+    pub remux: Option<Arc<nd_core::remux::RemuxPlan>>,
 }
 
 impl MediaFile {
@@ -80,7 +89,20 @@ impl MediaFile {
         {
             self.native = false;
         }
+        self.plan_remux();
         self
+    }
+
+    /// Plans sending a Matroska film as HLS segments with the chosen sound,
+    /// the picture copied: a Chromecast decodes its H.264 but cannot open
+    /// the container. Blocking: it reads the file's index.
+    pub fn plan_remux(&mut self) {
+        self.remux = (!self.native
+            && self.kind == MediaKind::Video
+            && matches!(extension(&self.path).as_str(), "mkv" | "mk3d"))
+        .then(|| nd_core::remux::RemuxPlan::new(&self.path, self.tracks.audio))
+        .flatten()
+        .map(Arc::new);
     }
 
     fn describe(
@@ -98,12 +120,38 @@ impl MediaFile {
             content_type,
             size: metadata.len(),
             native,
+            tracks: nd_core::media::TrackChoice::default(),
+            text_subtitle: false,
+            remux: None,
         })
     }
 
-    /// Whether a Chromecast can fetch this file as it is.
+    /// Whether a receiver can fetch this file as it is: it plays a file's
+    /// first audio track and no subtitle, so any other choice is decoded here.
     pub fn plays_natively(&self) -> bool {
-        self.native
+        self.native && self.tracks.is_default()
+    }
+
+    /// Whether a Chromecast can fetch this file as it is: the first audio
+    /// track, and a subtitle only as text, which it is sent beside the file
+    /// and draws itself.
+    pub fn cast_fetches(&self) -> bool {
+        let subtitle_as_text = match &self.tracks.subtitle {
+            None | Some(nd_core::media::Subtitle::File(_)) => true,
+            Some(nd_core::media::Subtitle::Track(_)) => self.text_subtitle,
+        };
+        let as_it_is = self.native && self.tracks.audio == Some(0);
+        subtitle_as_text && (as_it_is || self.remux.is_some())
+    }
+
+    /// The content type a Chromecast is told: the file's, or HLS for a film
+    /// sent as segments.
+    pub fn cast_content_type(&self) -> &'static str {
+        if self.remux.is_some() {
+            "application/x-mpegURL"
+        } else {
+            self.content_type
+        }
     }
 
     /// The name to show on the receiver.
@@ -167,8 +215,17 @@ fn unplayable(extension: &str) -> String {
 pub struct FileServer {
     token: String,
     address: SocketAddr,
+    /// The first file's subtitles in WebVTT, once they are read; see
+    /// [`Self::publish_subtitles`].
+    subtitles: Subtitles,
+    files: Arc<Vec<MediaFile>>,
     task: tokio::task::JoinHandle<()>,
 }
+
+type Subtitles = Arc<std::sync::Mutex<Option<Arc<str>>>>;
+
+/// The path, after the token, of the first file's subtitles.
+const SUBTITLES_PATH: &str = "subtitles.vtt";
 
 impl Drop for FileServer {
     fn drop(&mut self) {
@@ -194,9 +251,12 @@ impl FileServer {
         let token = nd_core::secret::random_token()?;
         tracing::info!(%address, count = files.len(), "serving media files");
         let files = Arc::new(files);
+        let subtitles = Subtitles::default();
 
         let task = tokio::spawn({
             let token = token.clone();
+            let subtitles = subtitles.clone();
+            let files = files.clone();
             async move {
                 let mut clients = tokio::task::JoinSet::new();
                 let mut refused_any = false;
@@ -208,8 +268,7 @@ impl FileServer {
                     let (stream, peer) = match accepted {
                         Ok(pair) => pair,
                         Err(err) => {
-                            tracing::warn!(%err, "failed to accept a connection");
-                            tokio::time::sleep(ACCEPT_RETRY).await;
+                            after_accept_error(&err).await;
                             continue;
                         }
                     };
@@ -225,15 +284,15 @@ impl FileServer {
                     }
                     let files = files.clone();
                     let token = token.clone();
+                    let subtitles = subtitles.clone();
                     clients.spawn(async move {
                         match tokio::time::timeout(
                             Duration::from_secs(3600),
-                            serve_one(stream, &files, &token),
+                            serve_one(stream, &files, &token, &subtitles),
                         )
                         .await
                         {
                             Ok(Ok(())) => {}
-                            // allow-noisy-log: debug level, one line per failed request from the receiver.
                             Ok(Err(err)) => tracing::debug!(%err, "a file request failed"),
                             Err(err) => tracing::debug!(%err, "file connection expired"),
                         }
@@ -245,24 +304,86 @@ impl FileServer {
         Ok(Self {
             token,
             address,
+            subtitles,
+            files,
             task,
         })
     }
 
-    /// The URL of the file at `index`, for the receiver to fetch.
+    /// The URL of the file at `index`, for the receiver to fetch: the file,
+    /// or the playlist of a film sent as segments.
     pub fn url(&self, index: usize) -> String {
-        format!("http://{}/{}/{index}", self.address, self.token,)
+        let remuxed = self
+            .files
+            .get(index)
+            .is_some_and(|file| file.remux.is_some());
+        let playlist = if remuxed { "/index.m3u8" } else { "" };
+        format!("http://{}/{}/{index}{playlist}", self.address, self.token)
+    }
+
+    /// The URL of the first file's subtitles, answered once they are
+    /// published.
+    pub fn subtitles_url(&self) -> String {
+        format!("http://{}/{}/{SUBTITLES_PATH}", self.address, self.token)
+    }
+
+    /// Serves `webvtt` as the first file's subtitles from now on.
+    pub fn publish_subtitles(&self, webvtt: Arc<str>) {
+        *self
+            .subtitles
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(webvtt);
     }
 }
 
+/// Ends when the peer closes the connection, reading and dropping what it
+/// sends meanwhile: the answer goes out with `Connection: close`.
+async fn peer_gone(stream: &mut TcpStream) {
+    let mut scratch = [0u8; 512];
+    while let Ok(1..) = stream.read(&mut scratch).await {}
+}
+
+/// Sets its flag when dropped, as when the request holding it goes away.
+struct CancelOnDrop(Arc<AtomicBool>);
+
+impl Drop for CancelOnDrop {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::Relaxed);
+    }
+}
+
+/// How many segments may be cut at once: each decodes and encodes, and a
+/// receiver needs the one it plays and the next.
+static SEGMENT_CUTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
 const NOT_FOUND: &[u8] =
     b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+const METHOD_NOT_ALLOWED: &[u8] =
+    b"HTTP/1.1 405 Method Not Allowed\r\nAllow: GET, HEAD\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
 
 /// Reads one request and answers it.
-async fn serve_one(mut stream: TcpStream, files: &[MediaFile], token: &str) -> Result<()> {
+async fn serve_one(
+    mut stream: TcpStream,
+    files: &[MediaFile],
+    token: &str,
+    subtitles: &Subtitles,
+) -> Result<()> {
     let request = read_request(&mut stream).await?;
     let (method, target) =
         request_line(&request).ok_or_else(|| NdError::Protocol("malformed HTTP request".into()))?;
+    if is_subtitles(target, token) {
+        let webvtt = subtitles
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        return serve_subtitles(&mut stream, method, webvtt.as_deref()).await;
+    }
+
+    if let Some((index, part)) = parse_segment_target(target, token)
+        && let Some(file) = files.get(index)
+        && let Some(plan) = &file.remux
+    {
+        return serve_remuxed(&mut stream, method, file, plan, part).await;
+    }
 
     // A wrong token and an unknown index both get 404, so a protected file
     // cannot be told from a missing one.
@@ -271,10 +392,15 @@ async fn serve_one(mut stream: TcpStream, files: &[MediaFile], token: &str) -> R
         return Ok(());
     };
     if method != "GET" && method != "HEAD" {
-        write_bounded(&mut stream, b"HTTP/1.1 405 Method Not Allowed\r\nAllow: GET, HEAD\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await?;
+        write_bounded(&mut stream, METHOD_NOT_ALLOWED).await?;
         return Ok(());
     }
-    let mut handle = tokio::fs::File::open(&file.path)
+    // Non-blocking, so a file swapped for a FIFO since it was chosen opens at
+    // once and is refused below instead of holding a blocking thread forever.
+    let mut handle = tokio::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NONBLOCK)
+        .open(&file.path)
         .await
         .map_err(|e| NdError::Network(format!("could not open file: {e}")))?;
     let metadata = handle
@@ -368,6 +494,125 @@ async fn send_bytes(
     Ok(())
 }
 
+/// Whether `target` asks for the subtitles, with the session's token.
+fn is_subtitles(target: &str, token: &str) -> bool {
+    let path = target.split('?').next().unwrap_or(target);
+    path.strip_prefix('/')
+        .and_then(|rest| rest.split_once('/'))
+        .is_some_and(|(given, name)| {
+            name == SUBTITLES_PATH && nd_core::secret::same_secret(given, token)
+        })
+}
+
+/// Answers a request for the subtitles. The receiver's player fetches them
+/// from its own web origin, so the answer allows any.
+async fn serve_subtitles(stream: &mut TcpStream, method: &str, webvtt: Option<&str>) -> Result<()> {
+    let head = |status: &str, length: usize| {
+        format!(
+            "HTTP/1.1 {status}\r\n\
+             Content-Type: text/vtt; charset=utf-8\r\n\
+             Content-Length: {length}\r\n\
+             Access-Control-Allow-Origin: *\r\n\
+             Connection: close\r\n\r\n"
+        )
+    };
+    let Some(webvtt) = webvtt.filter(|_| method == "GET" || method == "HEAD") else {
+        return write_bounded(stream, head("404 Not Found", 0).as_bytes()).await;
+    };
+    write_bounded(stream, head("200 OK", webvtt.len()).as_bytes()).await?;
+    if method == "GET" {
+        write_bounded(stream, webvtt.as_bytes()).await?;
+    }
+    Ok(())
+}
+
+/// A part of a film sent as HLS segments.
+enum SegmentPart {
+    Playlist,
+    Segment(usize),
+}
+
+/// `/{token}/{index}/index.m3u8` or `/{token}/{index}/{n}.ts`.
+fn parse_segment_target(target: &str, token: &str) -> Option<(usize, SegmentPart)> {
+    let path = target.split('?').next().unwrap_or(target);
+    let mut parts = path.strip_prefix('/')?.split('/');
+    let (given, index, name) = (parts.next()?, parts.next()?, parts.next()?);
+    if parts.next().is_some() || !nd_core::secret::same_secret(given, token) {
+        return None;
+    }
+    let part = match name {
+        "index.m3u8" => SegmentPart::Playlist,
+        name => SegmentPart::Segment(name.strip_suffix(".ts")?.parse().ok()?),
+    };
+    Some((index.parse().ok()?, part))
+}
+
+/// Answers for a film sent as HLS segments: its playlist, or a segment cut
+/// from the file on request. The receiver's player fetches both from its
+/// own web origin, so the answer allows any.
+async fn serve_remuxed(
+    stream: &mut TcpStream,
+    method: &str,
+    file: &MediaFile,
+    plan: &Arc<nd_core::remux::RemuxPlan>,
+    part: SegmentPart,
+) -> Result<()> {
+    if method != "GET" && method != "HEAD" {
+        return write_bounded(stream, METHOD_NOT_ALLOWED).await;
+    }
+    let (content_type, body) = match part {
+        SegmentPart::Playlist => ("application/x-mpegURL", Ok(plan.playlist().into_bytes())),
+        SegmentPart::Segment(index) => {
+            let (plan, path) = (plan.clone(), file.path.clone());
+            // A receiver that seeks gives up the segment it asked for: the cut
+            // stops when this request does.
+            let cancel = Arc::new(AtomicBool::new(false));
+            let _cancel_on_drop = CancelOnDrop(cancel.clone());
+            let cutting = async {
+                let permit = SEGMENT_CUTS
+                    .acquire()
+                    .await
+                    .map_err(|err| NdError::Protocol(err.to_string()))?;
+                tokio::task::spawn_blocking(move || {
+                    let _permit = permit;
+                    plan.segment(&path, index, &cancel)
+                })
+                .await
+                .map_err(|err| NdError::Protocol(err.to_string()))?
+            };
+            let cut = tokio::select! {
+                cut = cutting => cut,
+                () = peer_gone(stream) => return Ok(()),
+            };
+            ("video/mp2t", cut)
+        }
+    };
+    let body = match body {
+        Ok(body) => body,
+        Err(err) => {
+            tracing::warn!(%err, "a segment could not be cut");
+            return write_bounded(stream, NOT_FOUND).await;
+        }
+    };
+    let head = format!(
+        "HTTP/1.1 200 OK\r\n\
+         Content-Type: {content_type}\r\n\
+         Content-Length: {}\r\n\
+         Access-Control-Allow-Origin: *\r\n\
+         Connection: close\r\n\r\n",
+        body.len()
+    );
+    write_bounded(stream, head.as_bytes()).await?;
+    if method == "GET" {
+        // A bound per chunk, as for files: a segment of several megabytes
+        // may take longer than one bound on a slow link.
+        for chunk in body.chunks(CHUNK) {
+            write_bounded(stream, chunk).await?;
+        }
+    }
+    Ok(())
+}
+
 /// Extracts the file's index from `/<token>/<index>`.
 ///
 /// Returns `None` for anything else, including a correct token with junk after
@@ -411,12 +656,21 @@ mod tests {
     use tokio::io::AsyncWriteExt;
 
     fn inspect_fixture(path: &Path) -> std::result::Result<MediaFile, String> {
-        let dir = std::env::temp_dir().join(format!("nd-file-test-{}", std::process::id()));
+        static CALLS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let name = path.file_name().unwrap();
+        // One folder per call: the tests run in parallel in one process, and
+        // two of them may inspect the same name.
+        let call = CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!(
+            "nd-file-test-{}-{call}-{}",
+            std::process::id(),
+            name.to_string_lossy()
+        ));
         std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join(path.file_name().unwrap());
+        let path = dir.join(name);
         std::fs::write(&path, []).unwrap();
         let result = MediaFile::inspect(&path);
-        std::fs::remove_file(&path).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
         result
     }
 
@@ -438,6 +692,59 @@ mod tests {
             .split_once('/')
             .unwrap();
         (server, authority.into(), target.into(), path)
+    }
+
+    /// The subtitles answer only once published, with the token, and to any
+    /// web origin: the receiver's player fetches them from its own.
+    #[tokio::test]
+    async fn subtitles_served_once_published() {
+        let (server, authority, target, path) = fixture(b"film", "subtitles").await;
+        let token = target.split('/').next().unwrap();
+        let request = format!("GET /{token}/subtitles.vtt HTTP/1.1\r\nHost: localhost\r\n\r\n");
+        let early = fetch(&authority, &request).await;
+        assert!(early.starts_with("HTTP/1.1 404"), "{early}");
+        server.publish_subtitles("WEBVTT\n".into());
+        let served = fetch(&authority, &request).await;
+        assert!(served.starts_with("HTTP/1.1 200 OK\r\n"), "{served}");
+        assert!(
+            served.contains("Content-Type: text/vtt; charset=utf-8\r\n"),
+            "{served}"
+        );
+        assert!(
+            served.contains("Access-Control-Allow-Origin: *\r\n"),
+            "{served}"
+        );
+        assert!(served.ends_with("\r\n\r\nWEBVTT\n"), "{served}");
+        let wrong = fetch(
+            &authority,
+            "GET /wrong-token/subtitles.vtt HTTP/1.1\r\nHost: localhost\r\n\r\n",
+        )
+        .await;
+        assert!(wrong.starts_with("HTTP/1.1 404"), "{wrong}");
+        assert_eq!(
+            server.subtitles_url(),
+            format!("http://{authority}/{token}/subtitles.vtt")
+        );
+        std::fs::remove_file(path).unwrap();
+    }
+
+    /// A media file replaced by a FIFO after it was chosen is refused at once.
+    #[tokio::test]
+    async fn swapped_fifo_is_refused() {
+        let (_server, authority, target, path) = fixture(b"x", "fifo").await;
+        std::fs::remove_file(&path).unwrap();
+        let made = std::process::Command::new("mkfifo")
+            .arg(&path)
+            .status()
+            .unwrap();
+        assert!(made.success());
+        let response = fetch(
+            &authority,
+            &format!("GET /{target} HTTP/1.1\r\nHost: localhost\r\n\r\n"),
+        )
+        .await;
+        assert!(response.is_empty(), "{response}");
+        std::fs::remove_file(path).unwrap();
     }
 
     #[tokio::test]
@@ -501,6 +808,37 @@ mod tests {
         .await;
         assert!(beyond.starts_with("HTTP/1.1 416 "), "{beyond}");
         assert!(beyond.contains("Content-Range: bytes */10\r\n"), "{beyond}");
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[tokio::test]
+    async fn other_hosts_get_nothing() {
+        // The file is for the receiver of the session only: a request from
+        // any other address is dropped unanswered, token or not.
+        let path = std::env::temp_dir().join(format!("nd-http-{}-foreign.mp4", std::process::id()));
+        std::fs::write(&path, b"PRIVATE").unwrap();
+        let server = FileServer::start(
+            "127.0.0.2".parse().unwrap(),
+            0,
+            vec![MediaFile::inspect(&path).unwrap()],
+        )
+        .await
+        .unwrap();
+        let url = server.url(0);
+        let (authority, target) = url
+            .strip_prefix("http://")
+            .unwrap()
+            .split_once('/')
+            .unwrap();
+        let mut client = TcpStream::connect(authority).await.unwrap();
+        let _ = client
+            .write_all(format!("GET /{target} HTTP/1.1\r\nHost: localhost\r\n\r\n").as_bytes())
+            .await;
+        let mut response = String::new();
+        let _ = tokio::time::timeout(Duration::from_secs(2), client.read_to_string(&mut response))
+            .await
+            .expect("connection closes");
+        assert_eq!(response, "");
         std::fs::remove_file(path).unwrap();
     }
 
@@ -598,6 +936,46 @@ mod tests {
         assert!(!decoded.plays_natively());
         assert!(inspect_fixture(Path::new("/tmp/notes.txt")).is_err());
         assert!(inspect_fixture(Path::new("/tmp/notes")).is_err());
+    }
+
+    /// A Chromecast plays a file's first audio track and no subtitle.
+    #[test]
+    fn chosen_tracks_are_decoded_here() {
+        let mut film = inspect_fixture(Path::new("/tmp/film.mp4")).unwrap();
+        film.tracks.audio = Some(1);
+        assert!(!film.plays_natively());
+        film.tracks = nd_core::media::TrackChoice {
+            subtitle: Some(nd_core::media::Subtitle::Track(0)),
+            ..Default::default()
+        };
+        assert!(!film.plays_natively());
+        film.tracks = nd_core::media::TrackChoice::default();
+        assert!(film.plays_natively());
+    }
+
+    /// A Chromecast draws a subtitle sent as text, never one of pictures,
+    /// and plays only a file's first sound.
+    #[test]
+    fn cast_fetches_text_subtitles() {
+        use nd_core::media::{Subtitle, TrackChoice};
+        let mut film = inspect_fixture(Path::new("/tmp/film.mp4")).unwrap();
+        film.tracks = TrackChoice {
+            subtitle: Some(Subtitle::File("/tmp/film.srt".into())),
+            ..TrackChoice::default()
+        };
+        assert!(film.cast_fetches());
+        assert!(
+            !film.plays_natively(),
+            "a DLNA television draws no text track"
+        );
+        film.tracks.subtitle = Some(Subtitle::Track(0));
+        assert!(!film.cast_fetches(), "a subtitle of pictures is drawn here");
+        film.text_subtitle = true;
+        assert!(film.cast_fetches());
+        film.tracks.audio = Some(1);
+        assert!(!film.cast_fetches());
+        let decoded = inspect_fixture(Path::new("/tmp/film.mkv")).unwrap();
+        assert!(!decoded.cast_fetches());
     }
 
     #[test]

@@ -4,6 +4,8 @@
 //! browser that has never seen this network before. The texts come from the
 //! application so they follow its language.
 
+use nd_core::xml;
+
 /// Everything the page says, in the application's language.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PageText {
@@ -27,26 +29,10 @@ pub struct PageText {
     pub fullscreen_hint: String,
 }
 
-/// Escapes text for HTML element content.
-fn html_text(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for c in text.chars() {
-        match c {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            '"' => out.push_str("&quot;"),
-            '\'' => out.push_str("&#39;"),
-            _ => out.push(c),
-        }
-    }
-    out
-}
-
 /// A quoted JavaScript string literal holding `text`, safe inside `<script>`.
 ///
 /// HTML entities are not decoded in a script, so HTML escaping would show a
-/// translation's apostrophe as `&#39;`; and a quote, backslash or line break
+/// translation's apostrophe as `&apos;`; and a quote, backslash or line break
 /// would end the literal. `<` and `>` are escaped so no text can close the
 /// script element.
 fn js_string(text: &str) -> String {
@@ -98,7 +84,7 @@ pub fn render(text: &PageText) -> String {
             .map_or((name, false), |key| (key, true));
         match texts.iter().find(|(known, _)| *known == key) {
             Some((_, value)) if script => page.push_str(&js_string(value)),
-            Some((_, value)) => page.push_str(&html_text(value)),
+            Some((_, value)) => page.push_str(&xml::escape(value)),
             None => page.push_str(&rest[start..start + 2 + end + 2]),
         }
         rest = &tail[end + 2..];
@@ -288,7 +274,7 @@ mod tests {
             script.contains("'a\\u005cb\\u000ac\\u003c/script\\u003e'"),
             "{script}"
         );
-        assert!(!script.contains("&#39;"), "{script}");
+        assert!(!script.contains("&apos;"), "{script}");
     }
 
     #[test]

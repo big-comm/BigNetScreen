@@ -102,6 +102,7 @@ async fn abandoned_start_is_handed_over_again() {
             source: nd_core::media::MediaSource::File(path.clone()),
             kind: nd_core::media::MediaKind::Video,
             title: "DLNA restart test".into(),
+            tracks: nd_core::media::TrackChoice::default(),
         },
         (426, 240),
     );
@@ -299,6 +300,7 @@ async fn delayed_get_reports_actual_pixels() {
             source: nd_core::media::MediaSource::File(path.clone()),
             kind: nd_core::media::MediaKind::Video,
             title: "DLNA test".into(),
+            tracks: nd_core::media::TrackChoice::default(),
         },
         // The 16:9 frame `tv_frame` gives this 4:3 film at its own size.
         (426, 240),

@@ -429,7 +429,6 @@ pub async fn cast_to_sink(
                         Some(pipeline::PipelineEvent::Eos) => break 'session Ok(()),
                         Some(pipeline::PipelineEvent::Error { message, .. }) => break 'session Err(NdError::Gst(message)),
                         None => pipeline_events = None,
-                        _ => {},
                     },
                     _ = tokio::time::sleep_until(negotiation_deadline), if playing.is_none() => {
                         break 'session Err(NdError::Protocol("RTSP negotiation timed out".into()));

@@ -22,10 +22,12 @@ bignetscreenctl — share a screen from the command line
   watch                    follow the status until interrupted
   rescan                   look for receivers again
   discovery on|off         look for receivers on its own, or only on rescan
-  screens                  screens a cast can name, when the compositor
-                           streams them directly (connector, description)
-  cast <id> [source]       start sharing; source is screen (default),
-                           screen:<connector>, window or virtual
+  screens                  screens the window can stream directly, when
+                           the compositor allows it (connector, description)
+  cast <id> [source]       start sharing; source is screen (default), window
+                           or virtual. The desktop's screen-sharing dialog
+                           asks what to share every time; a virtual screen
+                           is what that dialog offers, if it offers one
   stop                     end whatever is running
   restart                  restart the service once nothing is shared,
                            to use a runtime installed since it started (NDI)
@@ -41,7 +43,6 @@ bignetscreenctl — share a screen from the command line
 The service starts on demand and exits a few minutes after the last
 session ends, so the screen keeps being shared with no window open.";
 
-// allow-noisy-log: standard output is this program's interface.
 #[tokio::main]
 async fn main() -> ExitCode {
     tracing_subscriber::fmt()
@@ -55,14 +56,49 @@ async fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match run(&args).await {
         Ok(()) => ExitCode::SUCCESS,
-        Err(message) => {
+        Err(Failure::Usage(message)) => {
+            eprintln!("{message}");
+            ExitCode::from(2)
+        }
+        Err(Failure::Service(message)) => {
             eprintln!("{message}");
             ExitCode::FAILURE
         }
     }
 }
 
-async fn run(args: &[String]) -> Result<(), String> {
+/// Why a command failed, which decides the exit status.
+enum Failure {
+    /// The words make no command: exit status 2.
+    Usage(String),
+    /// The bus, the service or the receiver said no: exit status 1.
+    Service(String),
+}
+
+impl From<String> for Failure {
+    fn from(message: String) -> Self {
+        Failure::Usage(message)
+    }
+}
+
+impl From<&str> for Failure {
+    fn from(message: &str) -> Self {
+        Failure::Usage(message.to_owned())
+    }
+}
+
+/// Reaches the service, starting it if needed. Called only once a command's
+/// words are known to be valid, so a usage error never touches the bus.
+async fn connect() -> Result<ServiceProxy<'static>, Failure> {
+    let connection = zbus::Connection::session()
+        .await
+        .map_err(|err| Failure::Service(format!("no session bus: {err}")))?;
+    ServiceProxy::new(&connection)
+        .await
+        .map_err(|err| Failure::Service(format!("the session service is unreachable: {err}")))
+}
+
+async fn run(args: &[String]) -> Result<(), Failure> {
     let Some(command) = args.first().map(String::as_str) else {
         println!("{USAGE}");
         return Ok(());
@@ -72,87 +108,107 @@ async fn run(args: &[String]) -> Result<(), String> {
         return Ok(());
     }
 
-    let connection = zbus::Connection::session()
-        .await
-        .map_err(|err| format!("no session bus: {err}"))?;
-    let service = ServiceProxy::new(&connection)
-        .await
-        .map_err(|err| format!("the session service is unreachable: {err}"))?;
-
     match command {
-        "list" => {
-            for receiver in service.receivers().await.map_err(bus)? {
-                println!(
-                    "{}\t{}\t{}\t{}\t{}",
-                    printable(&receiver.id),
-                    printable(&receiver.display_name),
-                    printable(&receiver.kind),
-                    printable(&receiver.state),
-                    printable(&receiver.address)
-                );
-            }
-        }
+        "list" => print_receivers(&connect().await?).await?,
         "screens" => {
-            for (name, description) in service.screens().await.map_err(bus)? {
+            for (name, description) in connect().await?.screens().await.map_err(bus)? {
                 println!("{}\t{}", printable(&name), printable(&description));
             }
         }
-        "status" => println!("{}", describe(&service).await?),
-        "watch" => {
-            println!("{}", describe(&service).await?);
-            let mut changes = service.receive_status_changed().await;
-            while changes.next().await.is_some() {
-                println!("{}", describe(&service).await?);
-            }
-        }
-        "rescan" => service.rescan().await.map_err(bus)?,
+        "status" => println!("{}", describe(&connect().await?).await?),
+        "watch" => watch(&connect().await?).await?,
+        "rescan" => connect().await?.rescan().await.map_err(bus)?,
         "discovery" => {
             let on = match args.get(1).map(String::as_str) {
                 Some("on") => true,
                 Some("off") => false,
                 _ => return Err("discovery takes on or off".into()),
             };
-            service.set_auto_discovery(on).await.map_err(bus)?;
+            connect().await?.set_auto_discovery(on).await.map_err(bus)?;
         }
         "cast" => {
-            let id = args.get(1).ok_or("cast needs the id of a receiver")?;
-            let source = args.get(2).map(String::as_str).unwrap_or("monitor");
-            service.cast(id, source, &[]).await.map_err(bus)?;
+            let (id, source) = cast_arguments(&args[1..])?;
+            connect().await?.cast(id, source, &[]).await.map_err(bus)?;
         }
-        "stop" => service.stop().await.map_err(bus)?,
-        "restart" => service.restart_when_idle().await.map_err(bus)?,
+        "stop" => connect().await?.stop().await.map_err(bus)?,
+        "restart" => connect().await?.restart_when_idle().await.map_err(bus)?,
         "send" => {
-            let id = args.get(1).ok_or("send needs the id of a receiver")?;
-            let paths: Vec<String> = args
-                .iter()
-                .skip(2)
-                // Absolute, because the service has its own working directory
-                // and a relative path would resolve somewhere else entirely.
-                .map(|path| {
-                    std::fs::canonicalize(path)
-                        .map(|path| path.display().to_string())
-                        .unwrap_or_else(|_| path.clone())
-                })
-                .collect();
-            if paths.is_empty() {
-                return Err("send needs at least one file".into());
-            }
-            service.send_media(id, &paths).await.map_err(bus)?;
+            let (id, paths) = send_arguments(&args[1..])?;
+            connect().await?.send_media(id, &paths).await.map_err(bus)?;
         }
         "media" => {
             let (what, value, path) = media_arguments(&args[1..])?;
-            service
+            connect()
+                .await?
                 .control_media(what, value, &path)
                 .await
                 .map_err(bus)?;
         }
-        other => return Err(format!("unknown command `{other}`\n\n{USAGE}")),
+        other => return Err(format!("unknown command `{other}`\n\n{USAGE}").into()),
+    }
+    Ok(())
+}
+
+/// The receiver and the source `Cast` takes, from the words after `cast`.
+fn cast_arguments(args: &[String]) -> Result<(&str, &str), String> {
+    let id = args.first().ok_or("cast needs the id of a receiver")?;
+    let source = args.get(1).map_or(
+        nd_core::capture::SourceType::Monitor.as_str(),
+        String::as_str,
+    );
+    if nd_service::wire::source_from_arg(source).is_none() {
+        return Err(format!("unknown source `{}`", source.escape_debug()));
+    }
+    Ok((id, source))
+}
+
+/// The receiver and the absolute paths `SendMedia` takes, from the words
+/// after `send`.
+fn send_arguments(args: &[String]) -> Result<(&str, Vec<String>), String> {
+    let id = args.first().ok_or("send needs the id of a receiver")?;
+    let paths: Vec<String> = args[1..]
+        .iter()
+        // Absolute, because the service has its own working directory and a
+        // relative path would resolve somewhere else entirely.
+        .map(|path| {
+            std::fs::canonicalize(path)
+                .map(|path| path.display().to_string())
+                .unwrap_or_else(|_| path.clone())
+        })
+        .collect();
+    if paths.is_empty() {
+        return Err("send needs at least one file".into());
+    }
+    Ok((id, paths))
+}
+
+/// The receivers, one per line, tab separated.
+async fn print_receivers(service: &ServiceProxy<'_>) -> Result<(), Failure> {
+    for receiver in service.receivers().await.map_err(bus)? {
+        println!(
+            "{}\t{}\t{}\t{}\t{}",
+            printable(&receiver.id),
+            printable(&receiver.display_name),
+            printable(&receiver.kind),
+            printable(&receiver.state),
+            printable(&receiver.address)
+        );
+    }
+    Ok(())
+}
+
+/// The status now and again at every change, until the service goes away.
+async fn watch(service: &ServiceProxy<'_>) -> Result<(), Failure> {
+    println!("{}", describe(service).await?);
+    let mut changes = service.receive_status_changed().await;
+    while changes.next().await.is_some() {
+        println!("{}", describe(service).await?);
     }
     Ok(())
 }
 
 /// The command, number and path `ControlMedia` takes, from the words after
-/// `media`. Bounds are the service's to check.
+/// `media`, refused here when the service would refuse them.
 fn media_arguments(args: &[String]) -> Result<(&str, f64, String), String> {
     let Some(command) = args.first().map(String::as_str) else {
         return Err(format!("media needs a command\n\n{USAGE}"));
@@ -183,13 +239,18 @@ fn media_arguments(args: &[String]) -> Result<(&str, f64, String), String> {
         _ if value.is_some() => Err(format!("media {command} takes no value")),
         _ => Ok((command, 0.0, String::new())),
     }
+    .and_then(|(command, number, path)| {
+        nd_service::wire::media_command_from_args(command, number, &path)
+            .map(|_| (command, number, path))
+            .ok_or_else(|| format!("media {command}: not a command, or a value out of range"))
+    })
 }
 
 /// The status in one line.
 ///
 /// The service reports a shape, never a sentence: it has no locale worth
 /// trusting and its clients may each have a different one.
-async fn describe(service: &ServiceProxy<'_>) -> Result<String, String> {
+async fn describe(service: &ServiceProxy<'_>) -> Result<String, Failure> {
     let status = service.status().await.map_err(bus)?;
     let session = service.session().await.map_err(bus)?;
     let line = match status.kind() {
@@ -226,11 +287,11 @@ async fn describe(service: &ServiceProxy<'_>) -> Result<String, String> {
     Ok(printable(&line))
 }
 
-fn bus(err: zbus::Error) -> String {
-    format!(
+fn bus(err: zbus::Error) -> Failure {
+    Failure::Service(format!(
         "the session service refused: {}",
         printable(&err.to_string())
-    )
+    ))
 }
 
 /// `text` with every control character, tab and newline included, and every

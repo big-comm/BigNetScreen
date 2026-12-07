@@ -1,5 +1,15 @@
 # Command-line programs
 
+## bignetscreen
+
+The window. Without arguments it opens; the options below print and exit
+without a display.
+
+| Option | Effect |
+| --- | --- |
+| `-h`, `--help` | Print the usage and exit. |
+| `-V`, `--version` | Print the version and exit. |
+
 ## bignetscreend
 
 The session service. D-Bus starts it when a client asks for
@@ -33,8 +43,8 @@ usage.
 | `watch` | The status again at every change, until interrupted. |
 | `rescan` | Look for receivers again. |
 | `discovery on`, `discovery off` | Look for receivers on its own, or only when asked with `rescan`. |
-| `screens` | The screens a cast can name when the compositor streams them directly: connector and description. |
-| `cast <id> [source]` | Share with a receiver; `source` is `screen` (default), `screen:<connector>`, `window` or `virtual`. |
+| `screens` | The screens the window can stream directly when the compositor allows it: connector and description. |
+| `cast <id> [source]` | Share with a receiver; `source` is `screen` (default), `window` or `virtual`. The desktop's screen-sharing dialog asks what to share every time, because only the window casts without it. `virtual` gets the virtual screen that dialog offers, at the size the desktop chooses, or the desktop's refusal. `screen:<connector>` is refused: the dialog cannot be told a screen. |
 | `stop` | End whatever is running. |
 | `restart` | Restart the service as soon as nothing is being shared, so it loads a runtime installed since it started, such as NDI. A share in progress is never cut. |
 | `send <id> <file>...` | Send files to a receiver. |
@@ -49,5 +59,6 @@ printed with its control characters escaped.
 
 | Exit status | Meaning |
 | --- | --- |
-| 0 | Done. |
-| 1 | A usage error, the session bus or service unreachable, or the service refused. |
+| 0 | Done, or printed the usage. |
+| 1 | The session bus or the service is unreachable, or the service refused. |
+| 2 | A usage error: an unknown command or a missing or malformed argument. Nothing was sent to the service. |

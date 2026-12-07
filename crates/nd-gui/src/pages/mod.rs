@@ -10,7 +10,6 @@
 //! a stream is running, and no page holds a stale copy of that answer.
 
 mod device_row;
-pub(crate) mod hover_cards;
 pub mod media;
 pub mod options;
 mod preview;

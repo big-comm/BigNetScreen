@@ -74,9 +74,12 @@ impl QueueList {
                     })
                     .drop_on_shutdown()
             });
-            let remove = gtk::Button::from_icon_name("list-remove-symbolic");
+            let remove = big_gtk_kit::tooltip::icon_button(
+                "list-remove-symbolic",
+                &tr!("Remove from queue"),
+                &["image-button"],
+            );
             remove.set_valign(gtk::Align::Center);
-            remove.set_tooltip_text(Some(&tr!("Remove from queue")));
             let path = file.path.clone();
             let input = sender.input_sender().clone();
             remove.connect_clicked(move |_| {

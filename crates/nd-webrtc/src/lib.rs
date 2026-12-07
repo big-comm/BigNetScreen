@@ -23,7 +23,9 @@ use futures::StreamExt;
 use gstreamer::{self as gst, prelude::*};
 use nd_core::capture::CaptureSource;
 use nd_core::pipeline::{self, GpuDriver, H264Encoder, PipelineEvent, PipelineGuard, StreamConfig};
-use nd_core::sink::{Sink, SinkAccess, SinkInfo, SinkKind, SinkState, SinkStatus, StreamLink};
+use nd_core::sink::{
+    Publication, Sink, SinkAccess, SinkInfo, SinkKind, SinkState, SinkStatus, StreamLink,
+};
 use nd_core::{NdError, Result};
 use tokio::sync::watch;
 
@@ -65,15 +67,7 @@ fn apply_encoder_policy(driver: GpuDriver) {
     static APPLIED: OnceLock<()> = OnceLock::new();
     APPLIED.get_or_init(|| {
         let candidates = pipeline::encoder_candidates(driver, pipeline::Acceleration::preferred());
-        let known = [
-            H264Encoder::VaH264,
-            H264Encoder::VaapiH264,
-            H264Encoder::NvH264,
-            H264Encoder::V4l2H264,
-            H264Encoder::X264,
-            H264Encoder::OpenH264,
-        ];
-        for encoder in known {
+        for encoder in H264Encoder::ALL {
             let Some(factory) = gst::ElementFactory::find(encoder.element()) else {
                 continue;
             };
@@ -143,7 +137,7 @@ pub struct WebRtcPublisher {
     text: PageText,
     status: SinkStatus,
     access: Mutex<Option<SinkAccess>>,
-    cancel: Mutex<Option<tokio::sync::watch::Sender<bool>>>,
+    publication: Publication,
 }
 
 impl WebRtcPublisher {
@@ -156,7 +150,7 @@ impl WebRtcPublisher {
             text,
             status: SinkStatus::new(),
             access: Mutex::new(None),
-            cancel: Mutex::new(None),
+            publication: Publication::default(),
         }
     }
 
@@ -208,7 +202,6 @@ impl WebRtcPublisher {
                 event = session.events.next() => match event {
                     Some(PipelineEvent::Error { message, .. }) => break Err(NdError::Gst(message)),
                     Some(PipelineEvent::Eos) | None => break Ok(()),
-                    _ => {},
                 }
             }
         };
@@ -402,33 +395,12 @@ impl Sink for WebRtcPublisher {
             .clone()
     }
     async fn start_stream(&self, source: CaptureSource) -> Result<()> {
-        self.status.reset();
-        self.status.set(SinkState::WaitStreaming);
-        let (cancel, cancelled) = tokio::sync::watch::channel(false);
-        *self
-            .cancel
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(cancel);
-        let result = self.publish(source, cancelled).await;
-        self.cancel
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .take();
-        match &result {
-            Ok(()) => self.status.reset(),
-            Err(err) => self.status.fail(err.to_string()),
-        }
-        result
+        self.publication
+            .run(&self.status, |cancelled| self.publish(source, cancelled))
+            .await
     }
     async fn stop_stream(&self) -> Result<()> {
-        if let Some(cancel) = self
-            .cancel
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .as_ref()
-        {
-            cancel.send_replace(true);
-        }
+        self.publication.stop();
         Ok(())
     }
 }

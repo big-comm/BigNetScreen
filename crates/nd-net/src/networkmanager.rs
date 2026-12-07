@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 use zbus::Connection;
 use zbus::proxy::CacheProperties;
-use zbus::zvariant::{ObjectPath, OwnedObjectPath, OwnedValue, Value};
+use zbus::{ObjectPath, OwnedObjectPath, OwnedVariant, Variant};
 
 #[zbus::proxy(
     interface = "org.freedesktop.NetworkManager",
@@ -22,14 +22,14 @@ pub(crate) trait NetworkManager {
 
     fn add_and_activate_connection2(
         &self,
-        connection: HashMap<&str, HashMap<&str, Value<'_>>>,
+        connection: HashMap<&str, HashMap<&str, Variant<'_>>>,
         device: &ObjectPath<'_>,
         specific_object: &ObjectPath<'_>,
-        options: HashMap<&str, Value<'_>>,
+        options: HashMap<&str, Variant<'_>>,
     ) -> zbus::Result<(
         OwnedObjectPath,
         OwnedObjectPath,
-        HashMap<String, OwnedValue>,
+        HashMap<String, OwnedVariant>,
     )>;
 
     fn deactivate_connection(&self, active: &ObjectPath<'_>) -> zbus::Result<()>;
@@ -58,7 +58,7 @@ pub(crate) trait Device {
     default_service = "org.freedesktop.NetworkManager"
 )]
 pub(crate) trait WifiP2p {
-    fn start_find(&self, options: HashMap<&str, Value<'_>>) -> zbus::Result<()>;
+    fn start_find(&self, options: HashMap<&str, Variant<'_>>) -> zbus::Result<()>;
 
     fn stop_find(&self) -> zbus::Result<()>;
 
@@ -111,7 +111,7 @@ pub(crate) trait ActiveConnection {
 )]
 pub(crate) trait Ip4Config {
     #[zbus(property)]
-    fn address_data(&self) -> zbus::Result<Vec<HashMap<String, OwnedValue>>>;
+    fn address_data(&self) -> zbus::Result<Vec<HashMap<String, OwnedVariant>>>;
 }
 
 /// One IPv4 source per active LAN connection, including non-default routes.
@@ -159,7 +159,7 @@ async fn addresses(conn: &Connection, active: &[OwnedObjectPath]) -> Vec<std::ne
     for path in active.iter().cloned() {
         let read = async {
             let active = ActiveConnectionProxy::builder(conn)
-                .path(path)?
+                .path(path)
                 .cache_properties(CacheProperties::No)
                 .build()
                 .await?;
@@ -173,7 +173,7 @@ async fn addresses(conn: &Connection, active: &[OwnedObjectPath]) -> Vec<std::ne
                 return Ok(None);
             }
             let ip4 = Ip4ConfigProxy::builder(conn)
-                .path(active.ip4_config().await?)?
+                .path(active.ip4_config().await?)
                 .cache_properties(CacheProperties::No)
                 .build()
                 .await?;

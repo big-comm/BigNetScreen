@@ -702,7 +702,6 @@ mod tests {
 
         for path in [&invalid_utf8, &no_permission, &directory] {
             if path == &no_permission && std::fs::File::open(path).is_ok() {
-                // allow-noisy-log: a root run (CI's container) reads mode 000 and says so.
                 eprintln!(
                     "{}: mode 000 is readable here (root), row not run",
                     path.display()

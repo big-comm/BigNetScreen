@@ -38,7 +38,7 @@ pub struct WfdP2pProvider;
 #[async_trait]
 impl Provider for WfdP2pProvider {
     fn id(&self) -> &'static str {
-        "wfd-p2p"
+        nd_core::provider::id::WFD_P2P
     }
 
     fn display_name(&self) -> &'static str {
@@ -71,7 +71,7 @@ async fn keep_discovering(tx: tokio::sync::mpsc::Sender<DiscoveryEvent>) {
             tracing::info!(%err, "Wi-Fi Direct discovery unavailable");
             let _ = tx
                 .send(DiscoveryEvent::ProviderUnavailable {
-                    provider: "wfd-p2p",
+                    provider: nd_core::provider::id::WFD_P2P,
                     reason: err.to_string(),
                 })
                 .await;
@@ -79,7 +79,7 @@ async fn keep_discovering(tx: tokio::sync::mpsc::Sender<DiscoveryEvent>) {
         }
         tracing::warn!(%err, "P2P discovery failed; retrying");
         let unavailable = DiscoveryEvent::ProviderUnavailable {
-            provider: "wfd-p2p",
+            provider: nd_core::provider::id::WFD_P2P,
             reason: format!("{err} — reconnecting"),
         };
         if tx.send(unavailable).await.is_err() {
@@ -115,7 +115,7 @@ async fn discover_once(
         result = async {
             device.start_find().await?;
             *backoff = RETRY_BASE;
-            let _ = tx.send(DiscoveryEvent::ProviderReady { provider: "wfd-p2p" }).await;
+            let _ = tx.send(DiscoveryEvent::ProviderReady { provider: nd_core::provider::id::WFD_P2P }).await;
             run_discovery(&device, tx, known).await
         } => result,
         _ = tx.closed() => Ok(()),
@@ -561,7 +561,7 @@ pub mod cast {
 
     /// An alias for the D-Bus path type, to keep `zbus` out of the signature.
     pub mod zbus_types {
-        pub use zbus::zvariant::OwnedObjectPath as ActivePath;
+        pub use zbus::OwnedObjectPath as ActivePath;
     }
 
     #[cfg(test)]

@@ -89,6 +89,53 @@ impl PlaybackStart {
     }
 }
 
+/// The tracks of a file a decoder sends, as the person chose them in a player.
+///
+/// A place counts the file's tracks of that kind in the order its container
+/// lists them, which is the order a player's track menu shows them in.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TrackChoice {
+    /// The audio track's place, or `None` to send no sound.
+    pub audio: Option<u32>,
+    /// The subtitle shown over the picture.
+    pub subtitle: Option<Subtitle>,
+    /// How the subtitle looks.
+    pub subtitle_style: crate::subtitles::SubtitleStyle,
+}
+
+impl Default for TrackChoice {
+    /// The first audio track and no subtitle: what a receiver fetching the
+    /// file itself plays.
+    fn default() -> Self {
+        Self {
+            audio: Some(0),
+            subtitle: None,
+            subtitle_style: crate::subtitles::SubtitleStyle::default(),
+        }
+    }
+}
+
+impl TrackChoice {
+    /// Whether a receiver that fetches the file itself plays these tracks:
+    /// the first sound, and no subtitle, so no style to draw.
+    pub fn is_default(&self) -> bool {
+        self.audio == Some(0) && self.subtitle.is_none()
+    }
+}
+
+/// The highest track place a [`TrackChoice`] may name: each place before the
+/// chosen one costs the pipeline a branch.
+pub const MAX_TRACK_PLACE: u32 = 63;
+
+/// A subtitle drawn into the picture.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Subtitle {
+    /// The place among the file's subtitle tracks.
+    Track(u32),
+    /// A subtitle file beside the video, such as an `.srt`.
+    File(std::path::PathBuf),
+}
+
 /// The largest frame a television is sent: 4K UHD.
 const TV_FRAME_MAX: (u32, u32) = (3840, 2160);
 
@@ -150,10 +197,12 @@ pub fn duration(source: &MediaSource) -> Option<f64> {
         .filter(|seconds| *seconds > 0.0)
 }
 
-/// Whether a Cast receiver plays every stream of the file as it is: H.264,
-/// VP8 or VP9 pictures and AAC, MP3, Opus, Vorbis, FLAC or PCM sound. The
-/// container is no guide: a `.webm` may carry AV1, which leaves the picture
-/// black while the sound plays. `None` when the file could not be read.
+/// Whether every Cast receiver plays every stream of the file as it is, by
+/// Google's list for the oldest of them: 8-bit H.264 up to High at level 4.1
+/// or VP8, both up to 1080p, and AAC, MP3, Opus, Vorbis, FLAC or PCM sound. A
+/// receiver cannot be asked what it decodes, so VP9, HEVC and larger
+/// pictures, which only newer ones play, are decoded here. The container is
+/// no guide: a `.webm` may carry AV1. `None` when the file could not be read.
 /// Blocking.
 pub fn cast_plays_streams(source: &MediaSource) -> Option<bool> {
     use gstreamer_pbutils::prelude::DiscovererStreamInfoExt;
@@ -166,22 +215,152 @@ pub fn cast_plays_streams(source: &MediaSource) -> Option<bool> {
     }))
 }
 
-fn cast_plays_stream(stream: &gst::StructureRef) -> bool {
+/// Whether the file's `place`-th subtitle track is text, which a receiver can
+/// be sent as text, rather than pictures (DVD, DVB, Blu-ray), which are
+/// drawn into the picture. `None` when the file could not be read or has no
+/// such track. Blocking.
+pub fn subtitle_is_text(source: &MediaSource, place: u32) -> Option<bool> {
+    use gstreamer_pbutils::prelude::DiscovererStreamInfoExt;
+    let discovered = discover(source)?;
+    let track = discovered
+        .subtitle_streams()
+        .into_iter()
+        .nth(usize::try_from(place).ok()?)?;
+    let caps = track.caps()?;
+    let name = caps.structure(0)?.name();
+    Some(
+        name.starts_with("text/")
+            || matches!(name.as_str(), "application/x-ass" | "application/x-ssa"),
+    )
+}
+
+/// A film's streams in the terms DLNA names its MP4 profiles by
+/// (`AVC_MP4_HP_HD_AAC`): the H.264 profile, whether the picture is HD, and
+/// the sound a receiver plays first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AvcFilm {
+    pub profile: AvcProfile,
+    /// Taller than standard definition's 576 lines.
+    pub hd: bool,
+    /// `None` for a film without sound.
+    pub audio: Option<FilmAudio>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AvcProfile {
+    Baseline,
+    Main,
+    High,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FilmAudio {
+    Aac,
+    Mp3,
+}
+
+/// Describes a film that a DLNA profile can name: one 8-bit H.264 picture,
+/// and AAC or MP3 as its first sound, the formats every television listing
+/// `video/mp4` decodes. `None` for anything else, or a file that could not
+/// be read. Blocking.
+pub fn avc_film(source: &MediaSource) -> Option<AvcFilm> {
+    use gstreamer_pbutils::prelude::DiscovererStreamInfoExt;
+    let discovered = discover(source)?;
+    let [video] = discovered.video_streams().try_into().ok()?;
+    let caps = video.caps()?;
+    let picture = caps.structure(0)?;
+    if picture.name() != "video/x-h264"
+        || picture
+            .get::<u32>("bit-depth-luma")
+            .is_ok_and(|depth| depth != 8)
+    {
+        return None;
+    }
+    let profile = match picture.get::<&str>("profile").ok()? {
+        "baseline" | "constrained-baseline" => AvcProfile::Baseline,
+        "main" => AvcProfile::Main,
+        "high" | "progressive-high" | "constrained-high" => AvcProfile::High,
+        _ => return None,
+    };
+    let audio = match discovered.audio_streams().first() {
+        None => None,
+        Some(sound) => {
+            let caps = sound.caps()?;
+            let sound = caps.structure(0)?;
+            match (sound.name().as_str(), sound.get::<i32>("mpegversion")) {
+                ("audio/mpeg", Ok(2 | 4)) => Some(FilmAudio::Aac),
+                ("audio/mpeg", Ok(1)) if mp3_or_aac(sound) => Some(FilmAudio::Mp3),
+                _ => return None,
+            }
+        }
+    };
+    Some(AvcFilm {
+        profile,
+        hd: video.height() > 576,
+        audio,
+    })
+}
+
+pub(crate) fn cast_plays_stream(stream: &gst::StructureRef) -> bool {
     match stream.name().as_str() {
-        "video/x-h264" | "video/x-vp8" | "video/x-vp9" => true,
+        "video/x-h264" => avc_every_cast_plays(stream) && within_full_hd(stream),
+        "video/x-vp8" => within_full_hd(stream),
         "audio/x-opus" | "audio/x-vorbis" | "audio/x-flac" | "audio/x-raw" => true,
-        // MPEG-1 layer 3 (MP3), or AAC; layer 2 is not played.
-        "audio/mpeg" => match stream.get::<i32>("mpegversion") {
-            Ok(1) => stream.get::<i32>("layer").map_or(true, |layer| layer == 3),
-            Ok(2 | 4) => true,
-            _ => false,
-        },
+        "audio/mpeg" => mp3_or_aac(stream),
+        _ => false,
+    }
+}
+
+/// 8-bit H.264 up to High profile at level 4.1, which a first Chromecast
+/// decodes.
+fn avc_every_cast_plays(stream: &gst::StructureRef) -> bool {
+    let profile = stream.get::<&str>("profile").is_ok_and(|profile| {
+        matches!(
+            profile,
+            "baseline"
+                | "constrained-baseline"
+                | "main"
+                | "high"
+                | "progressive-high"
+                | "constrained-high"
+        )
+    });
+    let eight_bit = stream
+        .get::<u32>("bit-depth-luma")
+        .map_or(true, |depth| depth == 8);
+    let level = stream
+        .get::<&str>("level")
+        .ok()
+        .and_then(|level| {
+            let (major, minor) = level.split_once('.').unwrap_or((level, "0"));
+            Some((major.parse::<u32>().ok()?, minor.parse::<u32>().ok()?))
+        })
+        .is_some_and(|level| level <= (4, 1));
+    profile && eight_bit && level
+}
+
+/// At most 1920 by 1080 pixels, either way round.
+fn within_full_hd(stream: &gst::StructureRef) -> bool {
+    match (stream.get::<i32>("width"), stream.get::<i32>("height")) {
+        (Ok(width), Ok(height)) => {
+            let (long, short) = (width.max(height), width.min(height));
+            long <= 1920 && short <= 1080
+        }
+        _ => false,
+    }
+}
+
+/// MPEG-1 layer 3 (MP3), or AAC; layer 2 is not played.
+pub(crate) fn mp3_or_aac(stream: &gst::StructureRef) -> bool {
+    match stream.get::<i32>("mpegversion") {
+        Ok(1) => stream.get::<i32>("layer").map_or(true, |layer| layer == 3),
+        Ok(2 | 4) => true,
         _ => false,
     }
 }
 
 /// What GStreamer can tell of a file without playing it; up to five seconds.
-fn discover(source: &MediaSource) -> Option<gstreamer_pbutils::DiscovererInfo> {
+pub(crate) fn discover(source: &MediaSource) -> Option<gstreamer_pbutils::DiscovererInfo> {
     crate::pipeline::init().ok()?;
     let uri = match source {
         MediaSource::File(path) => gst::glib::filename_to_uri(path, None).ok()?.to_string(),
@@ -241,14 +420,56 @@ fn played_position(pipeline: &gst::Pipeline) -> Option<gst::ClockTime> {
 #[derive(Clone, Debug, Default)]
 pub struct FilePlaybackControl {
     pipeline: Arc<Mutex<gst::glib::WeakRef<gst::Pipeline>>>,
+    subtitle_style: Arc<crate::subtitles::SubtitleStyle>,
 }
 
 impl FilePlaybackControl {
+    /// Controls a file whose subtitle text is drawn in `style`.
+    pub fn with_subtitle_style(style: crate::subtitles::SubtitleStyle) -> Self {
+        Self {
+            subtitle_style: Arc::new(style),
+            ..Self::default()
+        }
+    }
+
     pub fn attach(&self, pipeline: &gst::Pipeline) {
+        style_subtitle_text(pipeline, &self.subtitle_style);
         self.pipeline
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .set(Some(pipeline));
+    }
+
+    /// Attaches to `pipeline` and, given a start, applies it on a worker
+    /// before a receiver can consume any buffers. `Ok(false)` when `cancel`
+    /// fired first; the pipeline is then stopped.
+    ///
+    /// # Errors
+    ///
+    /// The start is invalid or the pipeline refused it.
+    pub async fn attach_and_prepare(
+        &self,
+        pipeline: &gst::Pipeline,
+        start: Option<PlaybackStart>,
+        cancel: &mut tokio::sync::watch::Receiver<bool>,
+    ) -> crate::Result<bool> {
+        self.attach(pipeline);
+        let Some(start) = start else {
+            return Ok(true);
+        };
+        let control = self.clone();
+        let mut prepare = tokio::task::spawn_blocking(move || control.prepare(start));
+        tokio::select! {
+            result = &mut prepare => {
+                result.map_err(|err| crate::NdError::Gst(err.to_string()))??;
+                Ok(true)
+            }
+            _ = cancel.changed() => {
+                let _ = pipeline.set_state(gst::State::Null);
+                let _ = prepare.await;
+                Ok(false)
+            }
+        }
     }
 
     /// Prepare on a worker before a receiver can consume any buffers.
@@ -264,7 +485,7 @@ impl FilePlaybackControl {
                 .set_state(gst::State::Paused)
                 .map_err(|e| crate::NdError::Gst(e.to_string()))?;
             let decoder = pipeline
-                .by_name("filedec")
+                .by_name(crate::pipeline::FILE_DECODER_NAME)
                 .ok_or_else(|| crate::NdError::Gst("media decoder is missing".into()))?;
             // Synthetic live tracks let the pipeline reach PAUSED while an
             // HTTP decoder is still discovering its streams.
@@ -289,7 +510,7 @@ impl FilePlaybackControl {
         let Some(pipeline) = self.pipeline() else {
             return PlaybackState::default();
         };
-        let Some(decoder) = pipeline.by_name("filedec") else {
+        let Some(decoder) = pipeline.by_name(crate::pipeline::FILE_DECODER_NAME) else {
             return PlaybackState::default();
         };
         if pipeline.current_state() < gst::State::Paused {
@@ -309,9 +530,11 @@ impl FilePlaybackControl {
             can_pause: true,
             can_seek,
             volume: pipeline
-                .by_name("file-volume")
+                .by_name(crate::pipeline::FILE_VOLUME_NAME)
                 .map(|v| v.property("volume")),
-            muted: pipeline.by_name("file-volume").map(|v| v.property("mute")),
+            muted: pipeline
+                .by_name(crate::pipeline::FILE_VOLUME_NAME)
+                .map(|v| v.property("mute")),
         }
     }
 
@@ -336,16 +559,20 @@ impl FilePlaybackControl {
                 gst::SeekFlags::ACCURATE,
             ),
             MediaCommand::SetVolume(level) if level.is_finite() && (0.0..=1.0).contains(level) => {
-                let volume = pipeline.by_name("file-volume").ok_or_else(|| {
-                    crate::NdError::Unsupported("media volume is unavailable".into())
-                })?;
+                let volume = pipeline
+                    .by_name(crate::pipeline::FILE_VOLUME_NAME)
+                    .ok_or_else(|| {
+                        crate::NdError::Unsupported("media volume is unavailable".into())
+                    })?;
                 volume.set_property("volume", *level);
                 Ok(())
             }
             MediaCommand::SetMute(muted) => {
-                let volume = pipeline.by_name("file-volume").ok_or_else(|| {
-                    crate::NdError::Unsupported("media mute is unavailable".into())
-                })?;
+                let volume = pipeline
+                    .by_name(crate::pipeline::FILE_VOLUME_NAME)
+                    .ok_or_else(|| {
+                        crate::NdError::Unsupported("media mute is unavailable".into())
+                    })?;
                 volume.set_property("mute", *muted);
                 Ok(())
             }
@@ -368,21 +595,86 @@ fn set_paused(pipeline: &gst::Pipeline, paused: bool) -> crate::Result<()> {
         .map_err(|err| crate::NdError::Gst(err.to_string()))
 }
 
-/// Flushing seek on the decoder, which keeps a paused pipeline paused.
+/// Draws the subtitle text of `pipeline` in `style`. The subtitle overlay
+/// picks its renderer once it sees what the subtitle is: a text renderer is
+/// styled as it joins; DVD, DVB and Blu-ray subtitles are pictures already.
+fn style_subtitle_text(pipeline: &gst::Pipeline, style: &Arc<crate::subtitles::SubtitleStyle>) {
+    let Some(overlay) = pipeline.by_name(crate::pipeline::FILE_SUBTITLES_NAME) else {
+        return;
+    };
+    // The overlay hands its own font to the renderer it picks.
+    overlay.set_property("font-desc", style.font_description());
+    let Ok(overlay) = overlay.downcast::<gst::Bin>() else {
+        return;
+    };
+    let style = style.clone();
+    overlay.connect_deep_element_added(move |_, _, element| {
+        if element
+            .factory()
+            .is_some_and(|factory| factory.name() == "textoverlay")
+        {
+            style.style_text_overlay(element);
+        }
+    });
+}
+
+/// Flushing seek, which keeps a paused pipeline paused.
 fn seek(
     pipeline: &gst::Pipeline,
     target: Option<f64>,
     precision: gst::SeekFlags,
 ) -> crate::Result<()> {
     let target = target.ok_or_else(|| crate::NdError::Gst("invalid seek position".into()))?;
-    let decoder = pipeline
-        .by_name("filedec")
-        .ok_or_else(|| crate::NdError::Gst("media decoder is missing".into()))?;
     let position = gst::ClockTime::try_from_seconds_f64(target)
         .map_err(|err| crate::NdError::Gst(err.to_string()))?;
-    decoder
-        .seek_simple(gst::SeekFlags::FLUSH | precision, position)
-        .map_err(|err| crate::NdError::Gst(err.to_string()))
+    // The mixer is sought, not just the decoder: a mixer flushed through one
+    // input keeps its running time while the picture starts again at zero,
+    // which stamps the sound ahead of the picture. Through the file's sound
+    // the seek also reaches the decoder; without it, the decoder is sought
+    // too.
+    let sound_from_file = pipeline
+        .by_name(crate::pipeline::FILE_AUDIO_QUEUE_NAME)
+        .and_then(|queue| queue.static_pad("sink"))
+        .is_some_and(|pad| pad.is_linked());
+    let movers: &[&str] = match (
+        pipeline.by_name(crate::pipeline::FILE_MIXER_NAME),
+        sound_from_file,
+    ) {
+        (Some(_), true) => &[crate::pipeline::FILE_MIXER_NAME],
+        (Some(_), false) => &[
+            crate::pipeline::FILE_MIXER_NAME,
+            crate::pipeline::FILE_DECODER_NAME,
+        ],
+        (None, _) => &[crate::pipeline::FILE_DECODER_NAME],
+    };
+    for mover in movers {
+        pipeline
+            .by_name(mover)
+            .ok_or_else(|| crate::NdError::Gst(format!("media element {mover} is missing")))?
+            .seek_simple(gst::SeekFlags::FLUSH | precision, position)
+            .map_err(|err| crate::NdError::Gst(format!("{mover}: {err}")))?;
+    }
+    // A subtitle file is read apart from the decoder: left where it was, its
+    // lines would show at their old time against the moved picture.
+    if let Some(subtitles) = pipeline.by_name(crate::pipeline::FILE_SUBTITLE_PARSER_NAME) {
+        let input = subtitles
+            .static_pad("sink")
+            .ok_or_else(|| crate::NdError::Gst("the subtitle parser has no input".into()))?;
+        // subparse restarts its source before it takes the new segment: a line
+        // read first would go out under the old one, and the new never would.
+        let hold = input.add_probe(
+            gst::PadProbeType::BLOCK | gst::PadProbeType::BUFFER,
+            |_, _| gst::PadProbeReturn::Ok,
+        );
+        let sought = subtitles
+            .seek_simple(gst::SeekFlags::FLUSH | precision, position)
+            .map_err(|err| crate::NdError::Gst(err.to_string()));
+        if let Some(hold) = hold {
+            input.remove_probe(hold);
+        }
+        sought?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -535,18 +827,55 @@ mod tests {
         receiver
     }
 
+    /// Oracle: Google's Cast media list for the first Chromecast.
+    #[test]
+    fn every_cast_plays_full_hd_h264() {
+        crate::pipeline::init().unwrap();
+        let h264 = |profile: &str, level: &str, depth: u32, width: i32, height: i32| {
+            gst::Structure::builder("video/x-h264")
+                .field("profile", profile)
+                .field("level", level)
+                .field("bit-depth-luma", depth)
+                .field("width", width)
+                .field("height", height)
+                .build()
+        };
+        assert!(cast_plays_stream(&h264("high", "4.1", 8, 1920, 1080)));
+        assert!(cast_plays_stream(&h264("main", "4", 8, 1912, 816)));
+        assert!(cast_plays_stream(&h264("high", "3.1", 8, 720, 1280)));
+        for (stream, why) in [
+            (h264("high", "4.2", 8, 1920, 1080), "level 4.2"),
+            (h264("high-10", "4.1", 10, 1920, 1080), "10 bits"),
+            (h264("high", "5.1", 8, 3840, 2160), "4K"),
+            (h264("high-4:4:4", "4", 8, 1280, 720), "4:4:4"),
+        ] {
+            assert!(!cast_plays_stream(&stream), "{why}");
+        }
+        let vp9 = gst::Structure::builder("video/x-vp9")
+            .field("width", 1280i32)
+            .field("height", 720i32)
+            .build();
+        assert!(!cast_plays_stream(&vp9), "VP9 is newer receivers' only");
+    }
+
     #[test]
     fn file_streams_are_read() {
         crate::pipeline::init().unwrap();
         let dir = std::env::temp_dir();
         let played = dir.join(format!("bns-codecs-vp8-{}.webm", std::process::id()));
         let unplayed = dir.join(format!("bns-codecs-theora-{}.mkv", std::process::id()));
-        for (path, mux, video) in [
-            (&played, "webmmux", "vp8enc deadline=1"),
-            (&unplayed, "matroskamux", "theoraenc"),
+        let film = dir.join(format!("bns-codecs-h264-{}.mp4", std::process::id()));
+        let deep = dir.join(format!("bns-codecs-h264-10bit-{}.mp4", std::process::id()));
+        let h264 =
+            |format| format!("videoconvert ! video/x-raw,format={format} ! x264enc ! h264parse");
+        for (path, mux, video, audio) in [
+            (&played, "webmmux", "vp8enc deadline=1".into(), "vorbisenc"),
+            (&unplayed, "matroskamux", "theoraenc".into(), "vorbisenc"),
+            (&film, "mp4mux", h264("I420"), "avenc_aac ! aacparse"),
+            (&deep, "mp4mux", h264("I420_10LE"), "avenc_aac ! aacparse"),
         ] {
             crate::pipeline::write_test_media(&format!(
-                "{mux} name=mux ! filesink location=\"{}\" videotestsrc num-buffers=10 ! video/x-raw,width=64,height=48,framerate=10/1 ! {video} ! mux. audiotestsrc num-buffers=10 ! vorbisenc ! mux.",
+                "{mux} name=mux ! filesink location=\"{}\" videotestsrc num-buffers=10 ! video/x-raw,width=64,height=48,framerate=10/1 ! {video} ! mux. audiotestsrc num-buffers=10 ! {audio} ! mux.",
                 path.display()
             ));
         }
@@ -562,10 +891,28 @@ mod tests {
             cast_plays_streams(&MediaSource::File(dir.join("bns-missing.webm"))),
             None
         );
+        // DLNA names an H.264 film with AAC, and has no MP4 profile for VP8
+        // with Vorbis, though both reach a Chromecast as they are.
+        assert_eq!(
+            avc_film(&MediaSource::File(film.clone())),
+            Some(AvcFilm {
+                profile: AvcProfile::High,
+                hd: false,
+                audio: Some(FilmAudio::Aac),
+            })
+        );
+        assert_eq!(
+            cast_plays_streams(&MediaSource::File(film.clone())),
+            Some(true)
+        );
+        assert_eq!(avc_film(&MediaSource::File(played.clone())), None);
+        // No DLNA profile names 10-bit H.264, which few televisions decode.
+        assert_eq!(avc_film(&MediaSource::File(deep.clone())), None);
         // Ten frames a second, as the fixture was written.
         assert_eq!(frame_rate(&MediaSource::File(played.clone())), Some(10));
-        std::fs::remove_file(played).unwrap();
-        std::fs::remove_file(unplayed).unwrap();
+        for path in [played, unplayed, film, deep] {
+            std::fs::remove_file(path).unwrap();
+        }
     }
 
     #[test]
@@ -606,7 +953,7 @@ mod tests {
         gst::init().unwrap();
         let description = format!(
             "audiotestsrc is-live=true samplesperbuffer=480 ! audio/x-raw,rate=48000 ! identity name=filedec {} ! audio/x-raw,format=F32LE ! appsink name=measure sync=false max-buffers=1 drop=true",
-            AudioSource::MediaFile.description()
+            AudioSource::MediaFile { track: Some(0) }.description()
         );
         let pipeline = gst::parse::launch(&description)
             .unwrap()
@@ -684,13 +1031,14 @@ mod tests {
             source: crate::media::MediaSource::File(path.clone()),
             kind: MediaKind::Video,
             title: "test".into(),
+            subtitle: None,
         };
         let cfg = StreamConfig {
             width: 320,
             height: 240,
             fps: 30,
             encoder: H264Encoder::X264,
-            audio: AudioSource::MediaFile,
+            audio: AudioSource::MediaFile { track: Some(0) },
             ..Default::default()
         };
         let sender = wfd_sender_into(&receiver, &source, &cfg);
@@ -747,11 +1095,12 @@ mod tests {
             source: crate::media::MediaSource::File(path.clone()),
             kind: MediaKind::Video,
             title: "test".into(),
+            subtitle: None,
         };
         let description = format!(
             "{} ! fakesink name=video sync=true signal-handoffs=true {} ! fakesink name=audio sync=true signal-handoffs=true",
             video.description(),
-            AudioSource::MediaFile.description()
+            AudioSource::MediaFile { track: Some(0) }.description()
         );
         let (pipeline, _) = pipeline::build_pipeline(&description, 0).unwrap();
         let guard = PipelineGuard::new(pipeline.clone());

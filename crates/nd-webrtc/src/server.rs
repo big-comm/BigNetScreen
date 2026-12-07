@@ -211,9 +211,7 @@ pub fn serve(listener: TcpListener, config: FrontDoorConfig) -> Result<FrontDoor
             let (stream, peer) = match accepted {
                 Ok(pair) => pair,
                 Err(err) => {
-                    tracing::debug!(%err, "front door accept failed");
-                    // Out of descriptors, accept fails again at once.
-                    tokio::time::sleep(Duration::from_millis(100)).await;
+                    nd_core::stream_server::after_accept_error(&err).await;
                     continue;
                 }
             };
@@ -707,6 +705,22 @@ mod tests {
                 "a closed connection kept its slot"
             );
             tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    }
+
+    #[tokio::test]
+    async fn whep_needs_the_token() {
+        // Without the token the PIN hands out, the stream is not there at all.
+        let door = door("1234", free_port()).await;
+        for raw in [
+            post("/whep", "application/sdp", "v=0"),
+            post("/whep?token=deadbeef", "application/sdp", "v=0"),
+            post("/whep?token=feedfac", "application/sdp", "v=0"),
+            "PATCH /whep/resource/abc?token=deadbeef HTTP/1.1\r\nHost: x\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".into(),
+            "DELETE /whep/resource/abc HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n".into(),
+        ] {
+            let (status, _, _) = request(door.local_addr(), &raw).await;
+            assert_eq!(status, 404, "{raw}");
         }
     }
 

@@ -5,7 +5,7 @@ use nd_core::settings::Settings;
 use nd_core::sink::SinkState;
 
 use super::Engine;
-use crate::wire::{self, Issue, Media, Receiver, Session, Status, StatusKind, source_name};
+use crate::wire::{self, Issue, Media, Receiver, Session, Status, StatusKind};
 
 /// Everything a client needs to draw, in one value.
 #[derive(Clone, Debug, PartialEq)]
@@ -34,7 +34,7 @@ impl Snapshot {
         Self {
             receivers: Vec::new(),
             session: Session::idle(),
-            link_probe: "pending".into(),
+            link_probe: wire::link_probe::PENDING.into(),
             status: Status::of(if settings.auto_discovery {
                 StatusKind::Searching
             } else {
@@ -85,7 +85,7 @@ impl Engine {
         let session = match &self.active_sink {
             Some(sink) => wire::session_of(
                 sink.as_ref(),
-                source_name(self.cast_source),
+                self.cast_source.as_str(),
                 self.measured
                     .flatten()
                     .map(|rtt| rtt.as_millis() as u64)
@@ -105,9 +105,9 @@ impl Engine {
             receivers,
             session,
             link_probe: match self.measured {
-                None => "pending",
-                Some(None) => "unreachable",
-                Some(Some(_)) => "available",
+                None => wire::link_probe::PENDING,
+                Some(None) => wire::link_probe::UNREACHABLE,
+                Some(Some(_)) => wire::link_probe::AVAILABLE,
             }
             .into(),
             status: self.status.clone(),

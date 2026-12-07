@@ -564,7 +564,10 @@ mod tests {
     #[ignore = "requires a graphical GTK session and image loader"]
     fn lazy_library_thumbnails_keep_pixels() {
         adw::init().expect("GTK session");
-        relm4::set_global_css(include_str!("../../style.css"));
+        big_gtk_kit::css::install(
+            include_str!("../../style.css"),
+            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+        );
         let context = glib::MainContext::default();
         let page = MediaPage::builder().launch(()).detach();
         context.block_on(glib::timeout_future(std::time::Duration::from_millis(50)));
@@ -630,7 +633,10 @@ mod tests {
     #[ignore = "requires a graphical GTK session"]
     fn queue_edits_sync_tiles() {
         adw::init().expect("GTK session");
-        relm4::set_global_css(include_str!("../../style.css"));
+        big_gtk_kit::css::install(
+            include_str!("../../style.css"),
+            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+        );
         let context = glib::MainContext::default();
         let page = MediaPage::builder().launch(()).detach();
         let flush = || context.block_on(glib::timeout_future(std::time::Duration::from_millis(60)));
@@ -640,6 +646,9 @@ mod tests {
             content_type: "video/mp4",
             native: true,
             size: 1024,
+            tracks: nd_core::media::TrackChoice::default(),
+            text_subtitle: false,
+            remux: None,
         };
         let first = file("/tmp/Video & friends.mp4");
         let second = file("/tmp/Another video.mp4");

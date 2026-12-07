@@ -17,7 +17,6 @@ mod session;
 mod wording;
 
 use std::cell::Cell;
-use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -293,7 +292,10 @@ impl Component for AppModel {
             },
         );
         let settings_view = adw::ToolbarView::new();
-        settings_view.add_top_bar(&adw::HeaderBar::new());
+        // Built by the kit, so a double-click on a button in the bar never maximizes.
+        settings_view.add_top_bar(&big_gtk_kit::window_handle::header_bar(
+            adw::HeaderBar::builder(),
+        ));
         settings_view.set_content(Some(settings_page.widget()));
 
         let model = AppModel {
@@ -481,14 +483,14 @@ impl Component for AppModel {
                     .as_ref()
                     .and_then(WeakDialog::upgrade)
                     .unwrap_or_else(|| {
-                        Dialog::builder()
+                        Dialog::builder(Some(root))
                             .title(tr!("Settings"))
                             .content_width(560)
                             .child(&self.settings_view)
                             .build()
                     });
                 self.settings_dialog = Some(dialog.downgrade());
-                dialog.present(Some(root));
+                dialog.present();
             }
             // The service checks the plugins and refuses with a reason the
             // status line explains.
@@ -521,7 +523,7 @@ impl Component for AppModel {
             }
             AppMsg::CastOnScreen(id, screen) => {
                 tracing::info!(%screen, "screen chosen");
-                let monitor = wire::source_name(SourceType::Monitor);
+                let monitor = SourceType::Monitor.as_str();
                 self.cast(id, format!("{monitor}:{screen}"), &sender);
             }
             AppMsg::SwitchStream => {
@@ -581,22 +583,7 @@ impl Component for AppModel {
                 });
             }
             AppMsg::ControlMedia(command) => {
-                use nd_core::media::MediaCommand;
-                let (name, value, path) = match command {
-                    MediaCommand::TogglePause => ("toggle-pause", 0.0, PathBuf::new()),
-                    MediaCommand::SetPaused(paused) => {
-                        (if paused { "pause" } else { "play" }, 0.0, PathBuf::new())
-                    }
-                    MediaCommand::SeekTo(seconds) => ("seek-to", seconds, PathBuf::new()),
-                    MediaCommand::SetVolume(level) => ("volume", level, PathBuf::new()),
-                    MediaCommand::SetMute(muted) => {
-                        (if muted { "mute" } else { "unmute" }, 0.0, PathBuf::new())
-                    }
-                    MediaCommand::Next => ("next", 0.0, PathBuf::new()),
-                    MediaCommand::SeekRelative(seconds) => ("seek", seconds, PathBuf::new()),
-                    MediaCommand::Remove(path) => ("remove", 0.0, path),
-                };
-                let path = path.display().to_string();
+                let (name, value, path) = wire::media_command_args(&command);
                 self.call(&sender, move |service| async move {
                     service.control_media(name, value, &path).await
                 });
@@ -681,7 +668,7 @@ impl Component for AppModel {
                 }
             }
             AppCmd::Screens { id, mut screens } => {
-                let monitor = wire::source_name(SourceType::Monitor);
+                let monitor = SourceType::Monitor.as_str();
                 match screens.len() {
                     0 => self.cast(id, monitor.to_string(), &sender),
                     1 => {
@@ -713,7 +700,7 @@ fn main_menu() -> gtk::gio::Menu {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::pages::hover_cards::CardEvent;
+    use big_gtk_kit::hover_card::CardEvent;
 
     /// Runs on a session bus where nothing provides the sharing service, as
     /// the hidden session's own bus is.

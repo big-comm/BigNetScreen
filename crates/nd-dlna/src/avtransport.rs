@@ -16,6 +16,7 @@
 
 use nd_core::Result;
 use nd_core::stream_server::MediaType;
+use nd_core::xml;
 
 use crate::upnp::{self, Service};
 
@@ -78,8 +79,8 @@ async fn set_av_transport_uri(control: &Service, url: &str, metadata: &str) -> R
         "<InstanceID>0</InstanceID>\
          <CurrentURI>{url}</CurrentURI>\
          <CurrentURIMetaData>{metadata}</CurrentURIMetaData>",
-        url = upnp::escape(url),
-        metadata = upnp::escape(metadata),
+        url = xml::escape(url),
+        metadata = xml::escape(metadata),
     );
     upnp::soap(control, "SetAVTransportURI", &arguments).await?;
     Ok(())
@@ -158,10 +159,10 @@ fn file_didl(
          <upnp:class>{class}</upnp:class>\
          <res protocolInfo=\"http-get:*:{content_type}:{FILE_FEATURES}\"{attributes}>{url}</res>\
          </item></DIDL-Lite>",
-        title = upnp::escape(title),
-        class = upnp::escape(class),
-        content_type = upnp::escape(content_type),
-        url = upnp::escape(url),
+        title = xml::escape(title),
+        class = xml::escape(class),
+        content_type = xml::escape(content_type),
+        url = xml::escape(url),
     )
 }
 
@@ -229,8 +230,8 @@ fn stream_didl(url: &str, title: &str, media: MediaType) -> String {
          <upnp:class>object.item.videoItem</upnp:class>\
          <res protocolInfo=\"http-get:*:{content_type}:{features}\">{url}</res>\
          </item></DIDL-Lite>",
-        title = upnp::escape(title),
-        url = upnp::escape(url),
+        title = xml::escape(title),
+        url = xml::escape(url),
         content_type = media.content_type,
         features = media.dlna_features().unwrap_or("*"),
     )

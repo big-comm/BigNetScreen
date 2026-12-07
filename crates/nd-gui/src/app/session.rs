@@ -83,7 +83,7 @@ impl AppModel {
             });
             return;
         }
-        let source = wire::source_name(self.source_type).to_string();
+        let source = self.source_type.as_str().to_string();
         self.cast(id, source, sender);
     }
 
@@ -115,6 +115,10 @@ impl AppModel {
         if virtual_changed {
             self.options
                 .emit(OptionsMsg::VirtualAvailable(self.state.virtual_available));
+        }
+        let streaming = !self.state.session.is_idle();
+        if streaming != was_streaming {
+            self.options.emit(OptionsMsg::Sharing(streaming));
         }
         // The status line changes without focus moving, so a screen reader
         // is told about the moments that matter.

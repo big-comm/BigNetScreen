@@ -5,14 +5,30 @@
 //! however many protocols are listed. [`MdnsSink`] streams to a Chromecast,
 //! by mirroring ([`mirror_session`]) or, when the receiver has no mirroring
 //! app, by the HTTP path ([`session`]). AirPlay receivers are listed only.
+//!
+//! - [`cast`]: the CASTV2 control channel over TLS.
+//! - [`file_server`]: files from disk to one receiver over HTTP.
+//! - `flow`: the ACK window of one mirroring track.
+//! - [`identity`]: which device answers for each receiver, remembered on first use.
+//! - `link`: the round trip and the receiver's playout delay, from its reports.
+//! - [`media`]: file queues and playback controls on a Cast, DLNA or decoded sink.
+//! - [`mirror`]: the OFFER/ANSWER negotiation of mirroring.
+//! - [`mirror_session`]: a mirroring session, from negotiation to streaming.
+//! - `playout`: the low-latency playout delay following what the link carries.
+//! - `rate`: the mirroring bitrate following what the link carries.
+//! - [`rtcp`]: Cast Streaming RTCP, sender reports out and receiver feedback in.
+//! - [`rtp`]: Cast Streaming RTP packetisation.
+//! - [`session`]: the HTTP path through the Default Media Receiver.
 
 pub mod cast;
 pub mod file_server;
 mod flow;
 pub mod identity;
+mod link;
 pub mod media;
 pub mod mirror;
 pub mod mirror_session;
+mod playout;
 mod rate;
 pub mod rtcp;
 pub mod rtp;
@@ -86,7 +102,7 @@ impl MdnsProvider {
     /// Browses Chromecast and AirPlay on a single daemon.
     pub fn all_media_receivers() -> Result<Self> {
         Self::new(
-            "mdns",
+            nd_core::provider::id::MDNS,
             "Chromecast/AirPlay",
             vec![ServiceKind::CHROMECAST, ServiceKind::AIRPLAY],
         )
@@ -251,7 +267,7 @@ impl MdnsSink {
         let raw_name = service
             .get_property_val_str("fn")
             .map(|s| s.to_string())
-            .unwrap_or_else(|| fullname.split('.').next().unwrap_or(&fullname).to_string());
+            .unwrap_or_else(|| mdns_sd::instance_name_unescaped(&fullname));
         let display_name = sanitize_name(&raw_name);
 
         let address = best_address(service.get_addresses().iter().map(|s| s.to_ip_addr()));

@@ -8,6 +8,14 @@ Cast receivers are identified by trust on first use, as VLC does. After TLS, the
 
 The HTTP stream and file servers used by Cast and DLNA bind to the interface toward the receiver and require a random path token plus the expected source IP. These restrictions do not provide TLS or protect against a hostile LAN/on-path adversary. The browser page, PIN exchange and WHEP control front door use HTTP; WebRTC media uses its own DTLS-SRTP transport. A PIN controls access, not confidentiality of the HTTP exchange. Five wrong PINs from one address lock that address out for 30 s, and twenty from all addresses together lock the page for everyone; each later lockout in the same publication lasts twice as long, up to 15 minutes. The WHEP element behind the front door listens on 127.0.0.1 without the token, so on a computer shared by several accounts another local user can watch a browser share. The PIN is published to the session's own D-Bus clients. Do not port-forward these services.
 
+## Programs on the same desktop
+
+Programs the same user runs outside a sandbox are inside the trust boundary. They can read the settings and restore tokens, load code into the window or the service (`LD_PRELOAD`, ptrace), drive the desktop's dialogs through accessibility, or call the compositor's capture APIs themselves; BigNetScreen does not contain them.
+
+What it adds is consent against scripts and session-bus clients. The service casts without a dialog only for the window: the caller whose executable, as the bus identifies its process, is `bignetscreen` in the directory of `bignetscreend`. A cast from any other program, `bignetscreenctl` included, or from a caller it cannot identify, goes through the desktop's ScreenCast portal with no restore token, so the desktop asks every time; such a cast cannot name a screen. No setting turns this off, because the settings file and `ReloadSettings` are open to the same programs.
+
+A Flatpak application cannot reach the service unless it was granted `--talk-name=br.com.biglinux.BigNetScreen.Service` or the whole session bus.
+
 ## Defensive boundaries
 
 Network messages and HTTP headers/bodies have size limits. Sessions and queues need deadlines/capacity limits; cancellation must not leave a partial Cast control frame followed by another message. Files are served from the explicit selected list, not arbitrary URL paths. Persistent restore tokens use private file permissions and must not be copied into bug reports. Firewall rules are runtime-scoped and pre-existing user rules are not ours to remove.

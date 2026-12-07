@@ -37,7 +37,7 @@ impl Default for ServiceState {
         Self {
             receivers: Vec::new(),
             session: wire::Session::idle(),
-            link_probe: "pending".into(),
+            link_probe: wire::link_probe::PENDING.into(),
             status: wire::Status::of(StatusKind::Searching),
             issues: Vec::new(),
             media: wire::Media::idle(),
@@ -99,8 +99,8 @@ pub(super) fn follow_the_service(sender: &ComponentSender<AppModel>) {
                         .cache_properties(zbus::proxy::CacheProperties::No)
                         .build().await.map_err(|e| e.to_string())?;
                     let properties = zbus::fdo::PropertiesProxy::builder(&connection)
-                        .destination(nd_service::BUS_NAME).map_err(|e| e.to_string())?
-                        .path(nd_service::OBJECT_PATH).map_err(|e| e.to_string())?
+                        .destination(nd_service::BUS_NAME)
+                        .path(nd_service::OBJECT_PATH)
                         .build().await.map_err(|e| e.to_string())?;
                     let mut changes = properties.receive_properties_changed().await.map_err(|e| e.to_string())?;
                     let bus = zbus::fdo::DBusProxy::new(&connection).await.map_err(|e| e.to_string())?;
@@ -152,12 +152,8 @@ pub(super) fn follow_the_service(sender: &ComponentSender<AppModel>) {
 }
 
 impl ServiceState {
-    fn apply_property(
-        &mut self,
-        name: &str,
-        value: zbus::zvariant::OwnedValue,
-    ) -> Result<(), String> {
-        use zbus::zvariant::Error;
+    fn apply_property(&mut self, name: &str, value: zbus::OwnedVariant) -> Result<(), String> {
+        use zbus::Error;
         match name {
             "Receivers" => self.receivers = value.try_into().map_err(|e: Error| e.to_string())?,
             "Session" => self.session = value.try_into().map_err(|e: Error| e.to_string())?,
@@ -185,7 +181,8 @@ impl ServiceState {
             return None;
         }
         let kind = wire::kind_from_name(&session.kind);
-        let round_trip = (self.link_probe == "available").then_some(session.round_trip_ms);
+        let round_trip =
+            (self.link_probe == wire::link_probe::AVAILABLE).then_some(session.round_trip_ms);
         Some(SessionInfo {
             id: session.id.clone(),
             name: session.display_name.clone(),
@@ -205,7 +202,7 @@ impl ServiceState {
             state: wire::state_from_name(&session.state)
                 .unwrap_or(nd_core::sink::SinkState::Disconnected),
             measurable: session.measurable,
-            probe_failed: self.link_probe == "unreachable",
+            probe_failed: self.link_probe == wire::link_probe::UNREACHABLE,
             round_trip_ms: round_trip,
             access: (!session.url.is_empty()).then(|| nd_core::sink::SinkAccess {
                 url: session.url.clone(),
@@ -247,7 +244,7 @@ async fn read_state(
         properties.get_all(
             nd_service::dbus::INTERFACE
                 .try_into()
-                .map_err(|e: zbus::names::Error| e.to_string())?,
+                .map_err(|e: zbus::Error| e.to_string())?,
         ),
     )
     .await

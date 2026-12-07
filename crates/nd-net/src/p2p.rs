@@ -12,7 +12,7 @@
 //!   bounded window.
 //! - The peer list follows the signals; re-reading `Peers` would cost one
 //!   proxy, a `GetAll` and a match rule per peer on every read.
-//! - [`group`] forms the group with a chosen sink; [`neighbours`] tells
+//! - `group` forms the group with a chosen sink; `neighbours` tells
 //!   whether the sink joined it.
 //!
 //! Unavailable under Flatpak, which has no system bus.
@@ -26,7 +26,7 @@ use std::time::Duration;
 use futures::stream::{Stream, StreamExt};
 use zbus::Connection;
 use zbus::proxy::CacheProperties;
-use zbus::zvariant::{OwnedObjectPath, Value};
+use zbus::{OwnedObjectPath, Variant};
 
 use nd_core::{NdError, Result};
 
@@ -143,12 +143,13 @@ fn missing_p2p_device(has_wifi: bool) -> NdError {
 /// retry survive driver instability: the active connection disappears midway,
 /// and that must not abort the remaining attempts.
 fn is_gone(e: &zbus::Error) -> bool {
-    matches!(
+    crate::is_reply_named(
         e,
-        zbus::Error::MethodError(name, _, _)
-            if name.as_str() == "org.freedesktop.DBus.Error.UnknownMethod"
-                || name.as_str() == "org.freedesktop.DBus.Error.UnknownObject"
-                || name.as_str() == "org.freedesktop.DBus.Error.UnknownInterface"
+        &[
+            "org.freedesktop.DBus.Error.UnknownMethod",
+            "org.freedesktop.DBus.Error.UnknownObject",
+            "org.freedesktop.DBus.Error.UnknownInterface",
+        ],
     )
 }
 
@@ -216,7 +217,6 @@ impl P2pDevice {
         for dev in devices {
             let device = DeviceProxy::builder(&conn)
                 .path(dev.clone())
-                .map_err(NdError::network)?
                 .cache_properties(CacheProperties::No)
                 .build()
                 .await
@@ -238,7 +238,6 @@ impl P2pDevice {
             if kind == DEVICE_TYPE_WIFI_P2P {
                 let p2p = WifiP2pProxy::builder(&conn)
                     .path(dev.clone())
-                    .map_err(NdError::network)?
                     .build()
                     .await
                     .map_err(NdError::network)?;
@@ -325,8 +324,8 @@ impl P2pDevice {
     /// stops scanning silently, leaving the peer list frozen.
     pub async fn start_find(&self) -> Result<()> {
         let timeout = FIND_TIMEOUT.as_secs().clamp(1, 600) as i32;
-        let mut options: HashMap<&str, Value<'_>> = HashMap::new();
-        options.insert("timeout", Value::from(timeout));
+        let mut options: HashMap<&str, Variant<'_>> = HashMap::new();
+        options.insert("timeout", Variant::from(timeout));
         self.p2p
             .start_find(options)
             .await
@@ -341,7 +340,7 @@ impl P2pDevice {
             .map_err(|e| classify(e, "StopFind"))
     }
 
-    /// Keeps the scan alive for [`FIND_WINDOW`], renewing it before it
+    /// Keeps the scan alive for `FIND_WINDOW`, renewing it before it
     /// expires, so a receiver switched on shortly after still appears.
     ///
     /// While a stream is running, scanning stops (see [`nd_core::radio`]).
@@ -386,7 +385,6 @@ impl P2pDevice {
         // `GetAll` plus a PropertiesChanged match rule per peer.
         let peer = WifiP2pPeerProxy::builder(&self.conn)
             .path(path.clone())
-            .map_err(NdError::network)?
             .cache_properties(CacheProperties::No)
             .build()
             .await

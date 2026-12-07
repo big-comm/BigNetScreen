@@ -6,8 +6,9 @@
 
 use super::MediaMsg;
 use crate::{tr, tr_n};
+use big_os_kit::settings::{UserDir, home_dir, user_dir};
 use nd_chromecast::file_server::{MediaFile, MediaKind};
-use relm4::gtk::{self, glib, prelude::*};
+use relm4::gtk::{self, prelude::*};
 use std::path::PathBuf;
 
 /// The most files the grid shows, newest first.
@@ -103,11 +104,11 @@ pub(super) fn scan_library(
 /// The XDG folder for this kind of file, falling back to the home directory.
 pub(super) fn user_directory(kind: MediaKind) -> Option<PathBuf> {
     let directory = match kind {
-        MediaKind::Photo => glib::user_special_dir(glib::UserDirectory::Pictures),
-        MediaKind::Video => glib::user_special_dir(glib::UserDirectory::Videos),
-        MediaKind::Music => glib::user_special_dir(glib::UserDirectory::Music),
+        MediaKind::Photo => user_dir(UserDir::Pictures),
+        MediaKind::Video => user_dir(UserDir::Videos),
+        MediaKind::Music => user_dir(UserDir::Music),
     };
-    directory.or_else(|| glib::home_dir().into())
+    directory.or_else(home_dir)
 }
 
 /// Opens the desktop's file chooser.
@@ -116,45 +117,17 @@ pub(super) fn open_file_dialog(
     sender: relm4::Sender<MediaMsg>,
     folder: bool,
 ) {
+    use big_gtk_kit::file_dialog::{self, FileRequest};
     let window = root.root().and_downcast::<gtk::Window>();
-    let dialog = gtk::FileDialog::builder()
-        .title(if folder {
-            tr!("Choose a folder")
-        } else {
-            tr!("Choose files")
-        })
-        .modal(true)
-        .build();
-
-    if folder {
-        dialog.select_folder(
-            window.as_ref(),
-            gtk::gio::Cancellable::NONE,
-            move |result| {
-                if let Ok(file) = result
-                    && let Some(path) = file.path()
-                {
-                    sender.emit(MediaMsg::Picked(vec![path]));
-                }
-            },
-        );
+    let request = if folder {
+        FileRequest::select_folder().titled(tr!("Choose a folder"))
     } else {
-        dialog.open_multiple(
-            window.as_ref(),
-            gtk::gio::Cancellable::NONE,
-            move |result| {
-                if let Ok(files) = result {
-                    let paths: Vec<PathBuf> = files
-                        .into_iter()
-                        .flatten()
-                        .filter_map(|object| object.downcast::<gtk::gio::File>().ok())
-                        .filter_map(|file| file.path())
-                        .collect();
-                    if !paths.is_empty() {
-                        sender.emit(MediaMsg::Picked(paths));
-                    }
-                }
-            },
-        );
-    }
+        FileRequest::open_files().titled(tr!("Choose files"))
+    };
+    file_dialog::present_multiple(window.as_ref(), request, move |answer| {
+        let paths = file_dialog::local_paths(answer);
+        if !paths.is_empty() {
+            sender.emit(MediaMsg::Picked(paths));
+        }
+    });
 }
