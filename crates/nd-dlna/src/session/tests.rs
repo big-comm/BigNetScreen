@@ -468,7 +468,9 @@ async fn picture_start_leaves_worker_free() {
     let held = std::sync::atomic::AtomicBool::new(false);
     starting.bus().unwrap().set_sync_handler(move |_, _| {
         if !held.swap(true, std::sync::atomic::Ordering::SeqCst) {
-            std::thread::sleep(Duration::from_secs(1));
+            // Runs on the thread changing state, not on the runtime: the stall
+            // this test proves the worker survives.
+            std::thread::sleep(Duration::from_secs(1)); // NOSONAR
         }
         gst::BusSyncReply::Drop
     });
