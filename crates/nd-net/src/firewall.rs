@@ -141,6 +141,31 @@ fn remember(lease: &FirewallLease) {
     }
 }
 
+/// Runs `step` on the lease record off the runtime: the record is a few local
+/// bytes, but a home on a slow or network filesystem would stall the worker.
+/// `None` when the step panicked.
+async fn on_record<T: Send + 'static>(step: impl FnOnce() -> T + Send + 'static) -> Option<T> {
+    match tokio::task::spawn_blocking(step).await {
+        Ok(value) => Some(value),
+        Err(err) => {
+            tracing::warn!(%err, "the firewall lease record step failed");
+            None
+        }
+    }
+}
+
+/// The lease on record; a record that does not parse is dropped.
+fn recorded() -> Option<FirewallLease> {
+    let path = lease_path()?;
+    let contents = std::fs::read_to_string(&path).ok()?;
+    let lease = FirewallLease::from_file(&contents);
+    if lease.is_none() {
+        tracing::warn!(path = %path.display(), "unreadable firewall lease record; discarding it");
+        forget();
+    }
+    lease
+}
+
 /// The lease was released: nothing left to remember.
 fn forget() {
     let Some(path) = lease_path() else {
@@ -158,16 +183,7 @@ fn forget() {
 /// Meant for startup and for right before opening new ports; both are no-ops
 /// when nothing was left behind.
 pub async fn release_stale() {
-    let Some(path) = lease_path() else {
-        return;
-    };
-    let contents = match std::fs::read_to_string(&path) {
-        Ok(contents) => contents,
-        Err(_) => return,
-    };
-    let Some(lease) = FirewallLease::from_file(&contents) else {
-        tracing::warn!(path = %path.display(), "unreadable firewall lease record; discarding it");
-        forget();
+    let Some(lease) = on_record(recorded).await.flatten() else {
         return;
     };
     tracing::info!(zone = %lease.zone, "closing firewall ports left open by a previous run");
@@ -235,7 +251,8 @@ pub async fn ensure_ports_open(interface: &str) -> Result<FirewallLease> {
         lease.ports.push((port, proto));
         // Recorded after each rule, so a crash between the two leaves the
         // first one on record.
-        remember(&lease);
+        let record = lease.clone();
+        on_record(move || remember(&record)).await;
     }
     Ok(lease)
 }
@@ -330,16 +347,16 @@ pub async fn release(lease: FirewallLease) {
     }
     if complete {
         // Do not erase a different lease that another operation has written.
-        if let Some(path) = lease_path()
-            && std::fs::read_to_string(path)
-                .ok()
+        on_record(move || {
+            let kept = lease_path()
+                .and_then(|path| std::fs::read_to_string(path).ok())
                 .as_deref()
-                .and_then(FirewallLease::from_file)
-                .as_ref()
-                == Some(&lease)
-        {
-            forget();
-        }
+                .and_then(FirewallLease::from_file);
+            if kept.as_ref() == Some(&lease) {
+                forget();
+            }
+        })
+        .await;
     }
 }
 
