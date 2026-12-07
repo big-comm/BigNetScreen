@@ -2,7 +2,7 @@
 
 ## Native setup
 
-You need Linux, Rust 1.98.1 or newer (the MSRV in `Cargo.toml`), a C compiler and linker, pkg-config, gettext and the development files of:
+You need Linux, Rust 1.100.0 or newer (the MSRV in `Cargo.toml`), a C compiler and linker, pkg-config, gettext and the development files of:
 
 | Library | Minimum | Why that version |
 | --- | --- | --- |
