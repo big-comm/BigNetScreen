@@ -57,19 +57,23 @@ const RETRANSMIT_HISTORY_MAX: usize = MAX_UNACKED_FRAMES as usize;
 pub(super) const RECEIVER_SILENCE_TIMEOUT: Duration = Duration::from_secs(8);
 /// The interval between sender reports.
 const RTCP_INTERVAL: Duration = Duration::from_millis(500);
-/// How far video timestamps fall behind capture in a low-latency session
-/// without audio.
+/// How far video timestamps fall behind capture at first in a low-latency
+/// session without audio, on a receiver that mirrors through Chromium
+/// ([`crate::mirror::Playback::Chromium`]).
 ///
-/// Chromium's Cast receiver (`components/cast_streaming`, the mirroring
-/// receiver of Google TV since Cast 3.74) ignores the playout delay: it plays
-/// frames by their RTP timestamp against a clock it starts when playback
-/// starts, so the time it takes to start stays as delay for the whole
-/// session. Frames stamped behind that clock are shown as soon as they are
-/// decoded. A receiver that schedules by the sender report sees no change,
-/// since the report's RTP time moves with the frames'. With audio the clock is
-/// the audio's, and slipping the picture alone would move it ahead of the
-/// sound.
-pub(super) const LOW_LATENCY_TIMESTAMP_SLIP: Duration = Duration::from_millis(150);
+/// Chromium plays frames by their RTP timestamp against a clock it starts
+/// when playback starts, so the time it takes to start stays as delay for the
+/// whole session, and the clock only ever stops: every frame that arrives
+/// late adds its lateness for good. Frames stamped behind that clock are
+/// shown as soon as they are decoded. A receiver that schedules by the sender
+/// report sees no change, since the report's RTP time moves with the frames'.
+/// With audio the clock is the audio's, and slipping the picture alone would
+/// move it ahead of the sound.
+pub(super) const LOW_LATENCY_TIMESTAMP_SLIP: Duration = Duration::from_millis(400);
+/// Past the slip, timestamps go on falling behind by this fraction of the
+/// time between frames (0.5 %, 5 ms a second), which wins back within
+/// seconds what a late frame later adds to Chromium's clock.
+const TIMESTAMP_DRIFT_DIVISOR: u32 = 200;
 /// When the slip starts, after the first frame: once the receiver plays.
 const TIMESTAMP_SLIP_START: Duration = Duration::from_secs(2);
 /// The least video allowed to wait for an acknowledgement: two 30 fps
@@ -184,7 +188,7 @@ pub(super) struct StreamSender {
     playout_delay_ms: Arc<AtomicU32>,
     /// A sender report after every frame, so the receiver answers, and asks
     /// for what it lost, within a round trip.
-    report_every_frame: bool,
+    pub(super) report_every_frame: bool,
     /// A key frame this sender needs to resync. Only this track's thread may
     /// take it ([`Self::take_key_frame_request`]) and force the IDR.
     key_frame_request: bool,
@@ -212,7 +216,7 @@ pub(super) struct StreamSender {
     has_media: bool,
     rtcp_enabled: bool,
     last_probe: Instant,
-    /// How far video timestamps are to fall behind capture; see
+    /// How far video timestamps fall behind capture before they drift; see
     /// [`LOW_LATENCY_TIMESTAMP_SLIP`]. Zero leaves them alone.
     pub(super) timestamp_slip_target: Duration,
     /// How far they are behind now: the slip grows a little per frame.
@@ -272,8 +276,7 @@ impl StreamSender {
             checkpoint: Arc::default(),
             link: Arc::default(),
             playout_delay_ms,
-            report_every_frame: stream.is_video
-                && nd_core::latency::current() == nd_core::latency::Profile::Low,
+            report_every_frame: false,
             key_frame_request: false,
             resyncing: stream.is_video,
             resync_requested: false,
@@ -399,14 +402,20 @@ impl StreamSender {
         let reference = (!is_key && self.frame_id > 0).then(|| self.frame_id - 1);
 
         let first_frame_sent = *self.first_frame_sent.get_or_insert_with(Instant::now);
-        if first_frame_sent.elapsed() > TIMESTAMP_SLIP_START {
+        if !self.timestamp_slip_target.is_zero()
+            && first_frame_sent.elapsed() > TIMESTAMP_SLIP_START
+        {
             // At most half the time since the previous frame, so the
             // timestamps keep rising when frames come in a burst.
             let since_last = self.last_pts.map_or(self.expected_frame_interval, |last| {
                 Duration::from_nanos(pts.saturating_sub(last).nseconds())
             });
-            let step = since_last.min(self.expected_frame_interval) / 2;
-            self.timestamp_slip = (self.timestamp_slip + step).min(self.timestamp_slip_target);
+            let interval = since_last.min(self.expected_frame_interval);
+            self.timestamp_slip = if self.timestamp_slip < self.timestamp_slip_target {
+                (self.timestamp_slip + interval / 2).min(self.timestamp_slip_target)
+            } else {
+                self.timestamp_slip + interval / TIMESTAMP_DRIFT_DIVISOR
+            };
         }
         self.last_pts = Some(pts);
         let rtp_timestamp = rtp_ticks(self.slipped_ns(pts), self.time_base);
@@ -1149,11 +1158,22 @@ mod tests {
             stamps.windows(2).all(|pair| pair[1] > pair[0]),
             "{stamps:?}"
         );
-        // Frame 29 was captured 29 * 33 ms in; its stamp is the slip earlier.
+        // Frame 29 was captured 29 * 33 ms in; its stamp is the slip earlier,
+        // reached in steps of half a frame, then 1/200 of a frame more for
+        // each frame after it.
         let ticks_per_ms = mirror::VIDEO_TIME_BASE / 1000;
         let captured = 29 * 33 * ticks_per_ms;
         let slip = u32::try_from(LOW_LATENCY_TIMESTAMP_SLIP.as_millis()).unwrap() * ticks_per_ms;
-        assert_eq!(stamps[29] - stamps[0], captured - slip);
+        let reached_at = slip.div_ceil(33 * ticks_per_ms / 2);
+        assert!(reached_at < 29, "the test must reach the slip");
+        let drift = (29 - reached_at) * 33 * ticks_per_ms / TIMESTAMP_DRIFT_DIVISOR;
+        // Each stamp is truncated to a whole tick.
+        let expected = captured - slip - drift;
+        assert!(
+            (stamps[29] - stamps[0]).abs_diff(expected) <= 1,
+            "{} ticks, expected {expected}",
+            stamps[29] - stamps[0]
+        );
         pipeline.set_state(gst::State::Null).unwrap();
     }
 

@@ -83,6 +83,8 @@ pub async fn run(
     if *cancel.borrow() {
         return Ok(());
     }
+    // Read while the channel connects and the app launches, which take longer.
+    let playback = tokio::spawn(mirror::Playback::of_receiver(receiver_ip));
     let channel = CastChannel::connect_to(receiver_ip, receiver_port, receiver).await?;
     if *cancel.borrow() {
         channel.close().await;
@@ -99,11 +101,13 @@ pub async fn run(
         Ok(())
     } else {
         status.set(SinkState::WaitSocket);
+        let playback = playback.await.unwrap_or(mirror::Playback::Chromium);
         mirror(
             &channel,
             &app,
             receiver_ip,
             receiver_port,
+            playback,
             &video,
             media,
             size,
@@ -125,6 +129,7 @@ async fn mirror(
     app: &LaunchedApp,
     receiver_ip: IpAddr,
     receiver_port: u16,
+    playback: mirror::Playback,
     video: &pipeline::VideoSource,
     media: Option<&nd_core::capture::MediaPlayback>,
     size: (u32, u32),
@@ -154,8 +159,16 @@ async fn mirror(
     }
     adopt_capture_size(&mut cfg, &gst_pipeline).await;
 
-    let Some(session) =
-        negotiate_mode(channel, app, receiver_ip, &mut cfg, &gst_pipeline, cancel).await?
+    let Some(session) = negotiate_mode(
+        channel,
+        app,
+        receiver_ip,
+        playback,
+        &mut cfg,
+        &gst_pipeline,
+        cancel,
+    )
+    .await?
     else {
         return Ok(());
     };
@@ -174,6 +187,7 @@ async fn mirror(
         gst_pipeline.clone(),
         events,
         &session,
+        playback,
         status,
         &mut stopped,
     );
@@ -208,6 +222,7 @@ async fn negotiate_mode(
     channel: &CastChannel,
     app: &LaunchedApp,
     receiver_ip: IpAddr,
+    playback: mirror::Playback,
     cfg: &mut StreamConfig,
     gst_pipeline: &gst::Pipeline,
     cancel: &mut tokio::sync::watch::Receiver<bool>,
@@ -231,10 +246,11 @@ async fn negotiate_mode(
         height: cfg.height,
         fps: cfg.fps,
         max_bitrate: cfg.bitrate_kbps * 1000,
-        // No sound to send, no audio track: a receiver that plays to the audio
-        // clock waits for its buffer to fill before it shows any picture,
-        // about 200 ms on current Google TV receivers.
-        with_audio: !matches!(cfg.audio, pipeline::AudioSource::Silence),
+        // No sound to send, no audio track for Chromium, which plays to the
+        // audio clock and holds the picture to it. A receiver with its own
+        // player gets a silent track, the setup that measured lowest there.
+        with_audio: playback == mirror::Playback::Scheduled
+            || !matches!(cfg.audio, pipeline::AudioSource::Silence),
         ..Default::default()
     };
     let session = tokio::select! {
@@ -499,6 +515,7 @@ async fn stream(
     gst_pipeline: gst::Pipeline,
     events: pipeline::PipelineEvents,
     session: &Negotiated,
+    playback: mirror::Playback,
     status: &SinkStatus,
     cancel: &mut tokio::sync::watch::Receiver<bool>,
 ) -> Result<()> {
@@ -558,8 +575,10 @@ async fn stream(
         .checked_sub(Duration::from_nanos(running.nseconds()))
         .unwrap_or(now);
 
-    let slips_timestamps =
-        session.audio().is_none() && nd_core::latency::current() == nd_core::latency::Profile::Low;
+    // The low-latency profile on Chromium, whose clock the picture is moved
+    // against (see `sender::LOW_LATENCY_TIMESTAMP_SLIP`).
+    let chromium_low_latency = playback == mirror::Playback::Chromium
+        && nd_core::latency::current() == nd_core::latency::Profile::Low;
     // A file's sound waits for the picture in its own decoder; captured sound
     // went on while the receiver negotiated.
     let captured_sound = !matches!(cfg.audio, pipeline::AudioSource::MediaFile { .. });
@@ -568,12 +587,17 @@ async fn stream(
         if captured_sound && !sender.is_video() {
             sender.sound_start = Some(running);
         }
-        if slips_timestamps && sender.is_video() {
-            sender.timestamp_slip_target = sender::LOW_LATENCY_TIMESTAMP_SLIP;
+        if chromium_low_latency && sender.is_video() {
+            sender.report_every_frame = true;
+            if session.audio().is_none() {
+                sender.timestamp_slip_target = sender::LOW_LATENCY_TIMESTAMP_SLIP;
+            }
         }
         sender.base_origin = gst_pipeline.base_time().unwrap_or(gst::ClockTime::ZERO);
         let video = sender.is_video().then(|| {
-            let playout = mirror::adapts_playout_delay().then(|| {
+            let playout = (playback == mirror::Playback::Chromium
+                && mirror::adapts_playout_delay())
+            .then(|| {
                 PlayoutControl::new(
                     session.offer.target_delay_ms,
                     session.max_delay_ms(),
@@ -737,6 +761,7 @@ mod lifecycle_tests {
             gst_pipeline,
             events,
             &negotiated,
+            mirror::Playback::Chromium,
             &SinkStatus::new(),
             &mut rx,
         )

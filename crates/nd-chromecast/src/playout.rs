@@ -9,7 +9,7 @@
 //! direction, with the adaptive-latency extension on a frame's first packet
 //! ([`crate::rtp::Frame::new_playout_delay_ms`]).
 //!
-//! In the low-latency profile the session starts at
+//! In the low-latency profile on Chromium the session starts at
 //! [`nd_core::latency::LOW_PLAYOUT_DELAY_MS`] and then follows the slowest
 //! acknowledgement of each window, which holds the path, the receiver's turn
 //! and any loss repair: the delay goes up at once when a frame takes longer
@@ -20,16 +20,15 @@
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
-/// The lowest delay asked for. Above zero, which the receiver refuses, and
-/// enough to absorb the jitter of a sender thread waking late.
+/// The lowest delay the control moves to: enough to absorb the jitter of a
+/// sender thread waking late. The session may start below it.
 const FLOOR_MS: u32 = 20;
 /// The highest delay the profile goes to: past it the session is buffered
 /// playback, which is the film profile's job.
 const CEILING_MS: u32 = 400;
 /// The room kept above the slowest acknowledgement.
 const MARGIN_MS: u32 = 20;
-/// Steady time needed before a step down: a clean link reaches the floor from
-/// the starting delay in under 20 s.
+/// Steady time needed before a step down.
 const HOLD: Duration = Duration::from_secs(3);
 /// The longest the wait before a step down grows to.
 const MAX_HOLD: Duration = Duration::from_secs(48);
