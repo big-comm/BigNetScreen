@@ -312,7 +312,10 @@ impl Reader<'_> {
         let (_, span) = self.element(cluster)?;
         let mut at = span.start;
         // FFmpeg opens each cluster with a CRC-32, and padding may come first.
-        loop {
+        for _ in 0..MAX_LEADING_ELEMENTS {
+            if at >= span.end {
+                return None;
+            }
             let (id, child) = self.element(at)?;
             match id {
                 CLUSTER_TIMESTAMP => return Some((span.start, uint(&self.whole(&child, 8)?)?)),
@@ -320,6 +323,7 @@ impl Reader<'_> {
                 _ => return None,
             }
         }
+        None
     }
 
     /// The SimpleBlock or BlockGroup at `at`.

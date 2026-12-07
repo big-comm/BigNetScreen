@@ -227,12 +227,11 @@ pub const MAX_SUBTITLE_BYTES: u64 = 16 * 1024 * 1024;
 /// The file cannot be read, or holds no subtitles `subparse` understands.
 pub fn webvtt(path: &std::path::Path) -> crate::Result<String> {
     crate::pipeline::init()?;
-    let size = std::fs::metadata(path)
-        .map_err(|err| crate::NdError::Unsupported(format!("{}: {err}", path.display())))?
-        .len();
-    if size > MAX_SUBTITLE_BYTES {
+    let metadata = std::fs::metadata(path)
+        .map_err(|err| crate::NdError::Unsupported(format!("{}: {err}", path.display())))?;
+    if !metadata.is_file() || metadata.len() > MAX_SUBTITLE_BYTES {
         return Err(crate::NdError::Unsupported(format!(
-            "{}: a subtitle file over {MAX_SUBTITLE_BYTES} bytes",
+            "{}: not a subtitle file under {MAX_SUBTITLE_BYTES} bytes",
             path.display()
         )));
     }
@@ -275,6 +274,13 @@ pub fn webvtt(path: &std::path::Path) -> crate::Result<String> {
             continue;
         };
         text.push_str(&String::from_utf8_lossy(&map));
+        // WebVTT adds a few bytes a line to what it converts.
+        if text.len() as u64 > MAX_SUBTITLE_BYTES * 2 {
+            return Err(crate::NdError::Unsupported(format!(
+                "{}: subtitles over {MAX_SUBTITLE_BYTES} bytes",
+                path.display()
+            )));
+        }
     }
     let failed = guard
         .pipeline()

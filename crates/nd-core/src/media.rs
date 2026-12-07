@@ -227,7 +227,11 @@ pub fn subtitle_is_text(source: &MediaSource, place: u32) -> Option<bool> {
         .into_iter()
         .nth(usize::try_from(place).ok()?)?;
     let caps = track.caps()?;
-    Some(caps.structure(0)?.name().starts_with("text/"))
+    let name = caps.structure(0)?.name();
+    Some(
+        name.starts_with("text/")
+            || matches!(name.as_str(), "application/x-ass" | "application/x-ssa"),
+    )
 }
 
 /// A film's streams in the terms DLNA names its MP4 profiles by
