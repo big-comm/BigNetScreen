@@ -71,6 +71,10 @@ impl RemuxPlan {
     /// this machine cannot do. A track the file lacks sends no sound. Blocking.
     pub fn new(path: &Path, audio: Option<u32>) -> Option<Self> {
         use gstreamer_pbutils::prelude::DiscovererStreamInfoExt;
+        // A file swapped for a FIFO would block the open and every cut.
+        if !std::fs::metadata(path).is_ok_and(|metadata| metadata.is_file()) {
+            return None;
+        }
         let file = std::fs::File::open(path).ok()?;
         let (keyframes, duration) = crate::matroska::video_keyframes(&file, MIN_SEGMENT)?;
         let discovered =
@@ -220,6 +224,12 @@ fn cut_segment(
 ) -> crate::Result<Vec<u8>> {
     crate::pipeline::init()?;
     let gst_error = |err: &dyn std::fmt::Display| crate::NdError::Gst(err.to_string());
+    if !std::fs::metadata(path).is_ok_and(|metadata| metadata.is_file()) {
+        return Err(crate::NdError::Unsupported(format!(
+            "{}: not a regular file",
+            path.display()
+        )));
+    }
     let sound_branch = match sound {
         None => String::new(),
         Some(RemuxSound::Copied { place, parser }) => {
