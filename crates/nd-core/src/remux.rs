@@ -67,7 +67,7 @@ impl RemuxPlan {
     /// The plan for sending `path` with its `audio`-th audio track, or none:
     /// `None` when the file is not Matroska with Cues for its picture, its
     /// picture is one not every Chromecast decodes
-    /// ([`crate::media::cast_plays_stream`]), or its sound needs encoding
+    /// (`media::cast_plays_stream`), or its sound needs encoding
     /// this machine cannot do. A track the file lacks sends no sound. Blocking.
     pub fn new(path: &Path, audio: Option<u32>) -> Option<Self> {
         use gstreamer_pbutils::prelude::DiscovererStreamInfoExt;
