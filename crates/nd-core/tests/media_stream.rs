@@ -5,6 +5,8 @@
 //! for real, and run alongside the unit tests it would starve the
 //! timing-sensitive Miracast playback test of CPU.
 
+use std::sync::atomic::AtomicBool;
+
 use gst::prelude::*;
 use gstreamer as gst;
 use nd_core::pipeline::{self, AudioSource, PipelineGuard, StreamConfig, VideoSource, VideoTarget};
@@ -265,6 +267,243 @@ fn subtitle_text_takes_the_style() {
     std::fs::remove_file(&lines).unwrap();
     assert!(red > 100, "the red style drew {red} red pixels");
     assert_eq!(white, 0, "the default style is white");
+}
+
+/// A Matroska film with H.264 is sent as segments of MPEG-TS: the picture
+/// copied, AAC sound copied and Vorbis sound encoded, each segment starting at a
+/// key frame on the film's own timeline.
+#[test]
+fn matroska_film_is_cut_into_segments() {
+    use nd_core::remux::{RemuxPlan, RemuxSound};
+    pipeline::init().unwrap();
+    let film = std::env::temp_dir().join(format!("nd-remux-{}.mkv", std::process::id()));
+    write_fixture(&format!(
+        "matroskamux name=mux ! filesink location=\"{}\" \
+         videotestsrc num-buffers=300 ! video/x-raw,width=320,height=180,framerate=30/1,format=I420 \
+         ! x264enc key-int-max=60 bframes=2 ! h264parse ! mux. \
+         audiotestsrc num-buffers=469 ! audio/x-raw,rate=48000,channels=2 ! vorbisenc ! mux. \
+         audiotestsrc num-buffers=469 ! audio/x-raw,rate=48000,channels=2 ! avenc_aac ! aacparse ! mux.",
+        film.display()
+    ));
+    let encoded = RemuxPlan::new(&film, Some(0)).expect("an H.264 film has a plan");
+    let copied = RemuxPlan::new(&film, Some(1)).expect("an H.264 film has a plan");
+    let playlist = encoded.playlist();
+    let first = encoded.segment(&film, 0, &AtomicBool::new(false));
+    let second = copied.segment(&film, 1, &AtomicBool::new(false));
+    let beyond = copied.segment(&film, 9, &AtomicBool::new(false));
+    std::fs::remove_file(&film).unwrap();
+    // Key frames every two seconds, segments of at least four.
+    assert!(
+        playlist.contains("#EXTINF:4.000,\n0.ts\n#EXTINF:4.000,\n1.ts\n"),
+        "{playlist}"
+    );
+    assert!(playlist.ends_with("2.ts\n#EXT-X-ENDLIST\n"), "{playlist}");
+    assert_eq!(encoded.sound(), Some(&RemuxSound::Encoded { place: 0 }));
+    assert_eq!(
+        copied.sound(),
+        Some(&RemuxSound::Copied {
+            place: 1,
+            parser: "aacparse"
+        })
+    );
+    assert_eq!(
+        RemuxPlan::new(std::path::Path::new("/nonexistent.mkv"), None),
+        None
+    );
+    for segment in [first.unwrap(), second.unwrap()] {
+        assert!(segment.len() > 188 * 10, "{} bytes", segment.len());
+        assert_eq!(segment.len() % 188, 0, "whole MPEG-TS packets");
+        assert!(segment.chunks(188).all(|packet| packet[0] == 0x47));
+        assert!(
+            first_picture_has_decode_time(&segment),
+            "pictures shown out of order need their decode time"
+        );
+    }
+    assert!(beyond.is_err());
+}
+
+/// The oracle is the film's own sound, heard through the same decoder.
+#[test]
+fn encoded_sound_keeps_picture_time() {
+    use nd_core::remux::RemuxPlan;
+    pipeline::init().unwrap();
+    let film = std::env::temp_dir().join(format!("nd-remux-sync-{}.mkv", std::process::id()));
+    write_fixture(&format!(
+        "matroskamux name=mux ! filesink location=\"{}\" \
+         videotestsrc num-buffers=300 ! video/x-raw,width=320,height=180,framerate=30/1,format=I420 \
+         ! x264enc key-int-max=60 bframes=2 ! h264parse ! mux. \
+         audiotestsrc wave=ticks num-buffers=469 ! audio/x-raw,rate=48000,channels=2 \
+         ! avenc_ac3 ! ac3parse ! mux.",
+        film.display()
+    ));
+    let plan = RemuxPlan::new(&film, Some(0)).expect("an H.264 film has a plan");
+    let segment = plan.segment(&film, 2, &AtomicBool::new(false));
+    let source = ticks_after_first_picture(&film, "matroskademux", "decodebin !");
+    std::fs::remove_file(&film).unwrap();
+    let cut = std::env::temp_dir().join(format!("nd-remux-sync-{}.ts", std::process::id()));
+    std::fs::write(&cut, segment.expect("the third segment is cut")).unwrap();
+    let heard = ticks_after_first_picture(&cut, "tsdemux", "aacparse ! avdec_aac !");
+    std::fs::remove_file(&cut).unwrap();
+    // The segment starts with the picture at 8 s and its first tick may be cut.
+    let expected: Vec<f64> = source
+        .iter()
+        .map(|tick| tick - 8.0)
+        .filter(|tick| (0.5..1.5).contains(tick))
+        .collect();
+    assert_eq!(expected.len(), 1, "the film's ticks: {source:?}");
+    assert!(
+        expected
+            .iter()
+            .all(|tick| heard.iter().any(|at| (at - tick).abs() < 0.008)),
+        "ticks heard at {heard:?} after the first picture, expected {expected:?}"
+    );
+}
+
+/// When each tick of `file` starts, in seconds after its first picture.
+fn ticks_after_first_picture(file: &std::path::Path, demuxer: &str, decoder: &str) -> Vec<f64> {
+    let description = format!(
+        "filesrc location=\"{}\" ! {demuxer} name=demux \
+         demux. ! queue ! h264parse ! appsink name=picture sync=false \
+         demux. ! queue ! {decoder} audioconvert \
+         ! audio/x-raw,format=F32LE,channels=1,rate=48000 ! appsink name=sound sync=false",
+        file.display()
+    );
+    let guard = PipelineGuard::new(
+        gst::parse::launch(&description)
+            .expect("the listening description must parse")
+            .downcast::<gst::Pipeline>()
+            .expect("a launch line with several elements is a pipeline"),
+    );
+    guard
+        .pipeline()
+        .set_state(gst::State::Playing)
+        .expect("the listening pipeline must start");
+    let pull = |name: &str| {
+        guard
+            .pipeline()
+            .by_name(name)
+            .expect("the description names its sinks")
+            .emit_by_name::<Option<gst::Sample>>(
+                "try-pull-sample",
+                &[&gst::ClockTime::from_seconds(10)],
+            )
+    };
+    let first_picture = pull("picture")
+        .and_then(|sample| sample.buffer().and_then(|buffer| buffer.pts()))
+        .expect("the file has a picture");
+    let mut ticks = Vec::new();
+    let mut last_loud: Option<f64> = None;
+    while let Some(sample) = pull("sound") {
+        let Some((buffer, pts)) = sample
+            .buffer()
+            .and_then(|buffer| Some((buffer, buffer.pts()?)))
+        else {
+            continue;
+        };
+        let map = buffer.map_readable().expect("decoded sound is readable");
+        for (index, value) in map.as_chunks::<4>().0.iter().enumerate() {
+            if f32::from_le_bytes(*value).abs() < 0.1 {
+                continue;
+            }
+            let at = (pts.nseconds() as f64 - first_picture.nseconds() as f64) / 1e9
+                + index as f64 / 48_000.0;
+            if last_loud.is_none_or(|last| at - last > 0.5) {
+                ticks.push(at);
+            }
+            last_loud = Some(at);
+        }
+    }
+    ticks
+}
+
+/// Consecutive segments tile: every picture of an open-GOP film shows in
+/// exactly one of them, those decoded after a key frame but shown before it
+/// included, and each segment's sound ends where the next one's starts.
+#[test]
+fn segments_join_without_gaps() {
+    use nd_core::remux::RemuxPlan;
+    pipeline::init().unwrap();
+    let film = std::env::temp_dir().join(format!("nd-remux-join-{}.mkv", std::process::id()));
+    write_fixture(&format!(
+        "matroskamux name=mux ! filesink location=\"{}\" \
+         videotestsrc num-buffers=300 ! video/x-raw,width=320,height=180,framerate=30/1,format=I420 \
+         ! x264enc key-int-max=60 bframes=2 option-string=open-gop=1 ! h264parse ! mux. \
+         audiotestsrc num-buffers=469 ! audio/x-raw,rate=48000,channels=2 ! avenc_ac3 ! ac3parse ! mux.",
+        film.display()
+    ));
+    let plan = RemuxPlan::new(&film, Some(0)).expect("an H.264 film has a plan");
+    let cuts: Vec<Vec<u8>> = (0..3)
+        .map(|index| {
+            plan.segment(&film, index, &AtomicBool::new(false))
+                .expect("the segment is cut")
+        })
+        .collect();
+    std::fs::remove_file(&film).unwrap();
+    // 90 kHz ticks: a picture at 30 fps, held to Matroska's millisecond, and
+    // an AAC frame of 1024 samples at 48 kHz.
+    const PICTURE: u64 = 3000;
+    const MATROSKA_ROUNDING: u64 = 90;
+    const SOUND_FRAME: u64 = 1920;
+    let mut pictures: Vec<u64> = cuts.iter().flat_map(|cut| pes_times(cut, 0xE0)).collect();
+    pictures.sort_unstable();
+    assert!(
+        pictures
+            .windows(2)
+            .all(|pair| (pair[1] - pair[0]).abs_diff(PICTURE) <= MATROSKA_ROUNDING),
+        "pictures missing or repeated: {pictures:?}"
+    );
+    for pair in cuts.windows(2) {
+        let ends = pes_times(&pair[0], 0xC0).last().copied().unwrap() + SOUND_FRAME;
+        let starts = pes_times(&pair[1], 0xC0)[0];
+        assert!(
+            ends.abs_diff(starts) <= 1,
+            "sound ends at {ends}, next starts at {starts}"
+        );
+    }
+}
+
+/// The presentation times of the PES packets of `stream_id` in an MPEG-TS
+/// segment, in 90 kHz ticks (ISO/IEC 13818-1, 2.4.3.7).
+fn pes_times(segment: &[u8], stream_id: u8) -> Vec<u64> {
+    let mut times = Vec::new();
+    for packet in segment.as_chunks::<188>().0 {
+        let unit_start = packet[1] & 0x40 != 0;
+        let payload = match (packet[3] >> 4) & 0x3 {
+            0b01 => &packet[4..],
+            0b11 => &packet[5 + usize::from(packet[4])..],
+            _ => continue,
+        };
+        if unit_start && payload.starts_with(&[0, 0, 1, stream_id]) && payload[7] & 0x80 != 0 {
+            let pts = &payload[9..14];
+            times.push(
+                (u64::from(pts[0] >> 1) & 0x7) << 30
+                    | u64::from(pts[1]) << 22
+                    | u64::from(pts[2] >> 1) << 15
+                    | u64::from(pts[3]) << 7
+                    | u64::from(pts[4] >> 1),
+            );
+        }
+    }
+    times
+}
+
+/// Whether the first H.264 picture of an MPEG-TS segment carries a decode
+/// time, ahead of its showing time when B-frames follow: without one a
+/// receiver freezes the picture. Read from the first video PES header's
+/// `PTS_DTS_flags` (ISO/IEC 13818-1, 2.4.3.7).
+fn first_picture_has_decode_time(segment: &[u8]) -> bool {
+    for packet in segment.as_chunks::<188>().0 {
+        let unit_start = packet[1] & 0x40 != 0;
+        let payload = match (packet[3] >> 4) & 0x3 {
+            0b01 => &packet[4..],
+            0b11 => &packet[5 + usize::from(packet[4])..],
+            _ => continue,
+        };
+        if unit_start && payload.starts_with(&[0, 0, 1, 0xE0]) {
+            return payload[7] >> 6 == 0b11;
+        }
+    }
+    false
 }
 
 #[test]

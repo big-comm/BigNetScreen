@@ -117,7 +117,7 @@ impl MediaItem {
 
     pub(crate) fn content_type(&self) -> &str {
         match self {
-            Self::File(file) => file.content_type,
+            Self::File(file) => file.cast_content_type(),
             Self::Url { content_type, .. } => content_type,
         }
     }
@@ -639,6 +639,7 @@ mod tests {
             size: 1,
             tracks: nd_core::media::TrackChoice::default(),
             text_subtitle: false,
+            remux: None,
         })
     }
 

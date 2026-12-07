@@ -1,11 +1,10 @@
-//! A Matroska subtitle track read through the file's index, without reading
-//! the film around it.
+//! What a Matroska file's headers and index say, read without reading the
+//! film: where its picture's key frames are, and its subtitle lines.
 //!
-//! mkvmerge and FFmpeg list every subtitle block in the Cues with its place
-//! in the cluster (`CueRelativePosition`), so a track of a thousand lines is a
-//! thousand small reads of a file of gigabytes. A file whose Cues do not list
-//! the track's blocks this way gives `None`, for a reader that goes through
-//! the whole file.
+//! mkvmerge and FFmpeg list every video key frame in the Cues, and every
+//! subtitle block with its place in the cluster (`CueRelativePosition`), so
+//! a track of a thousand lines is a thousand small reads of a file of
+//! gigabytes. A file whose Cues do not list what is asked gives `None`.
 
 #![deny(
     clippy::arithmetic_side_effects,
@@ -17,7 +16,7 @@ use std::collections::BTreeMap;
 use std::fs::File;
 use std::os::unix::fs::FileExt;
 
-use super::cues::{Cue, MAX_CUES, MAX_LINE_BYTES, ass_text, plain_text};
+use crate::subtitles::cues::{Cue, MAX_CUES, MAX_LINE_BYTES, ass_text, plain_text};
 
 const EBML: u32 = 0x1A45_DFA3;
 const SEGMENT: u32 = 0x1853_8067;
@@ -27,6 +26,7 @@ const SEEK_ID: u32 = 0x53AB;
 const SEEK_POSITION: u32 = 0x53AC;
 const INFO: u32 = 0x1549_A966;
 const TIMESTAMP_SCALE: u32 = 0x2A_D7B1;
+const DURATION: u32 = 0x4489;
 const TRACKS: u32 = 0x1654_AE6B;
 const TRACK_ENTRY: u32 = 0xAE;
 const TRACK_NUMBER: u32 = 0xD7;
@@ -54,6 +54,8 @@ const BLOCK: u32 = 0xA1;
 const BLOCK_DURATION: u32 = 0x9B;
 
 const SUBTITLE_TRACK: u64 = 0x11;
+const VIDEO_TRACK: u64 = 0x01;
+const CUE_TIME: u32 = 0xB3;
 /// The largest Tracks, SeekHead or Info element read whole.
 const MAX_HEADER_BYTES: u64 = 1 << 20;
 /// The largest Cues element read whole: a few hundred kilobytes for a film
@@ -64,6 +66,8 @@ const MAX_BLOCK_BYTES: u64 = 64 << 10;
 /// How far into the segment the elements before the first cluster are
 /// looked for.
 const MAX_LEADING_ELEMENTS: usize = 64;
+/// The most key frames kept, once thinned: hours of film at one a second.
+const MAX_KEYFRAMES: usize = 20_000;
 
 /// What a malformed or unexpected file gives: no lines through the index.
 type Found<T> = Option<T>;
@@ -71,7 +75,7 @@ type Found<T> = Option<T>;
 /// The lines of the `place`-th subtitle track, counted in the order the file
 /// lists its tracks. `None` when the file is not Matroska, the track is not
 /// text, or the Cues do not lead to its blocks.
-pub(super) fn matroska_cues(file: &File, place: u32) -> Found<Vec<Cue>> {
+pub(crate) fn subtitle_cues(file: &File, place: u32) -> Found<Vec<Cue>> {
     let reader = Reader { file };
     let (first, header) = reader.element(0)?;
     if first != EBML {
@@ -125,6 +129,85 @@ pub(super) fn matroska_cues(file: &File, place: u32) -> Found<Vec<Cue>> {
         lines.push(Cue { start, end, text });
     }
     Some(lines)
+}
+
+/// The times, in nanoseconds, of the first video track's key frames the
+/// Cues list, each at least `min_gap` after the one before, and the film's
+/// duration. `None` when the file is not Matroska, or its Cues list none or
+/// list them out of order.
+pub(crate) fn video_keyframes(file: &File, min_gap: u64) -> Found<(Vec<u64>, u64)> {
+    let reader = Reader { file };
+    let (first, header) = reader.element(0)?;
+    if first != EBML {
+        return None;
+    }
+    let (id, segment) = reader.element(header.end)?;
+    if id != SEGMENT {
+        return None;
+    }
+    let leading = reader.leading_elements(segment.start)?;
+    let tracks = reader.whole(leading.get(&TRACKS)?, MAX_HEADER_BYTES)?;
+    let video = children(&tracks)
+        .filter(|(id, _)| *id == TRACK_ENTRY)
+        .find(|(_, entry)| {
+            children(entry)
+                .find(|(id, _)| *id == TRACK_TYPE)
+                .and_then(|(_, value)| uint(value))
+                == Some(VIDEO_TRACK)
+        })?
+        .1;
+    let number = children(video)
+        .find(|(id, _)| *id == TRACK_NUMBER)
+        .and_then(|(_, value)| uint(value))?;
+    let info = reader.whole(leading.get(&INFO)?, MAX_HEADER_BYTES)?;
+    let scale = children(&info)
+        .find(|(id, _)| *id == TIMESTAMP_SCALE)
+        .map_or(Some(1_000_000), |(_, value)| uint(value))?;
+    let ticks = children(&info)
+        .find(|(id, _)| *id == DURATION)
+        .and_then(|(_, value)| float(value))?;
+    let duration = ticks * scale as f64;
+    if !(duration.is_finite() && duration > 0.0 && duration < 1e18) {
+        return None;
+    }
+    let cues = reader.whole(leading.get(&CUES)?, MAX_CUES_BYTES)?;
+    let mut times: Vec<u64> = Vec::new();
+    for (id, point) in children(&cues) {
+        if id != CUE_POINT {
+            continue;
+        }
+        let listed = children(point)
+            .filter(|(id, _)| *id == CUE_TRACK_POSITIONS)
+            .any(|(_, position)| {
+                children(position)
+                    .find(|(id, _)| *id == CUE_TRACK)
+                    .and_then(|(_, value)| uint(value))
+                    == Some(number)
+            });
+        if !listed {
+            continue;
+        }
+        let time = children(point)
+            .find(|(id, _)| *id == CUE_TIME)
+            .and_then(|(_, value)| uint(value))?;
+        let time = time.checked_mul(scale)?;
+        match times.last() {
+            // Cues out of order are not ones to cut a film by.
+            Some(&last) if time < last => return None,
+            Some(&last) if time < last.saturating_add(min_gap) => continue,
+            _ => times.push(time),
+        }
+        if times.len() > MAX_KEYFRAMES {
+            return None;
+        }
+    }
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "finite, positive and under 1e18, checked above"
+    )]
+    let duration = duration as u64;
+    (!times.is_empty()).then_some((times, duration))
 }
 
 /// Where an element's data lies in the file.
@@ -474,6 +557,15 @@ fn uint(data: &[u8]) -> Found<u64> {
         data.iter()
             .fold(0u64, |value, byte| (value << 8) | u64::from(*byte)),
     )
+}
+
+/// A float element: four or eight bytes, big-endian.
+fn float(data: &[u8]) -> Found<f64> {
+    match data.len() {
+        4 => Some(f64::from(f32::from_be_bytes(data.try_into().ok()?))),
+        8 => Some(f64::from_be_bytes(data.try_into().ok()?)),
+        _ => None,
+    }
 }
 
 /// A zlib frame inflated, within [`MAX_LINE_BYTES`] times four.

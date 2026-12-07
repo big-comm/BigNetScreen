@@ -3,15 +3,15 @@
 use std::fmt::Write as _;
 
 /// The most lines taken from one track: a film has one or two thousand.
-pub(super) const MAX_CUES: usize = 100_000;
+pub(crate) const MAX_CUES: usize = 100_000;
 /// The longest line taken, in bytes.
-pub(super) const MAX_LINE_BYTES: usize = 4096;
+pub(crate) const MAX_LINE_BYTES: usize = 4096;
 /// How long a line without a duration of its own stays up.
 const DEFAULT_SECONDS: u64 = 4;
 
 /// One subtitle line and when it shows, in nanoseconds from the start.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct Cue {
+pub(crate) struct Cue {
     pub start: u64,
     /// `None` until the next line, or [`DEFAULT_SECONDS`], gives it an end.
     pub end: Option<u64>,
@@ -20,7 +20,7 @@ pub(super) struct Cue {
 
 /// The lines in WebVTT, in time order. A line without an end lasts until the
 /// next one starts, at most [`DEFAULT_SECONDS`].
-pub(super) fn webvtt(mut cues: Vec<Cue>) -> String {
+pub(crate) fn webvtt(mut cues: Vec<Cue>) -> String {
     cues.retain(|cue| !cue.text.trim().is_empty());
     cues.sort_by_key(|cue| cue.start);
     let mut text = String::from("WEBVTT\n");
@@ -58,7 +58,7 @@ fn timestamp(nanoseconds: u64) -> String {
 /// Subtitle text as WebVTT shows it: italic, bold and underline kept, other
 /// markup (`<font>`, ASS overrides) dropped, and what WebVTT reads as markup
 /// or a cue timing escaped.
-pub(super) fn plain_text(text: &str) -> String {
+pub(crate) fn plain_text(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     while let Some(c) = rest.chars().next() {
@@ -106,7 +106,7 @@ fn is_markup(tag: &str) -> bool {
 
 /// The text of an ASS or SSA event: the field after the eighth comma, with
 /// override blocks (`{\i1}`) dropped and `\N` as a line break.
-pub(super) fn ass_text(event: &str) -> String {
+pub(crate) fn ass_text(event: &str) -> String {
     let text = event.splitn(9, ',').nth(8).unwrap_or(event);
     let mut out = String::with_capacity(text.len());
     let mut in_override = false;

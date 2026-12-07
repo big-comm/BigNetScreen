@@ -297,7 +297,7 @@ pub fn avc_film(source: &MediaSource) -> Option<AvcFilm> {
     })
 }
 
-fn cast_plays_stream(stream: &gst::StructureRef) -> bool {
+pub(crate) fn cast_plays_stream(stream: &gst::StructureRef) -> bool {
     match stream.name().as_str() {
         "video/x-h264" => avc_every_cast_plays(stream) && within_full_hd(stream),
         "video/x-vp8" => within_full_hd(stream),
@@ -347,7 +347,7 @@ fn within_full_hd(stream: &gst::StructureRef) -> bool {
 }
 
 /// MPEG-1 layer 3 (MP3), or AAC; layer 2 is not played.
-fn mp3_or_aac(stream: &gst::StructureRef) -> bool {
+pub(crate) fn mp3_or_aac(stream: &gst::StructureRef) -> bool {
     match stream.get::<i32>("mpegversion") {
         Ok(1) => stream.get::<i32>("layer").map_or(true, |layer| layer == 3),
         Ok(2 | 4) => true,
@@ -356,7 +356,7 @@ fn mp3_or_aac(stream: &gst::StructureRef) -> bool {
 }
 
 /// What GStreamer can tell of a file without playing it; up to five seconds.
-fn discover(source: &MediaSource) -> Option<gstreamer_pbutils::DiscovererInfo> {
+pub(crate) fn discover(source: &MediaSource) -> Option<gstreamer_pbutils::DiscovererInfo> {
     crate::pipeline::init().ok()?;
     let uri = match source {
         MediaSource::File(path) => gst::glib::filename_to_uri(path, None).ok()?.to_string(),

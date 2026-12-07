@@ -382,7 +382,17 @@ impl Service {
                     zbus::fdo::Error::InvalidArgs(format!("the file has no subtitle track {place}"))
                 })?;
             }
+            let replan = tracks.audio != first.tracks.audio;
             first.tracks = tracks;
+            if replan {
+                let mut file = first.clone();
+                *first = tokio::task::spawn_blocking(move || {
+                    file.plan_remux();
+                    file
+                })
+                .await
+                .map_err(|err| zbus::fdo::Error::Failed(err.to_string()))?;
+            }
         }
         let files = files.into_iter().map(MediaItem::File).collect();
         self.start_items(target, files, start, header, connection)

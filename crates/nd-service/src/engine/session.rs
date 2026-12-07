@@ -255,6 +255,7 @@ mod tests {
             size: 0,
             tracks: nd_core::media::TrackChoice::default(),
             text_subtitle: false,
+            remux: None,
         };
         engine.media_session = Some(
             MediaSession::start(
