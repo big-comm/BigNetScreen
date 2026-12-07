@@ -288,7 +288,6 @@ async fn serve_receiver(
                     break Err(NdError::Gst(message));
                 }
                 Some(pipeline::PipelineEvent::Eos) => break Ok(()),
-                Some(pipeline::PipelineEvent::Warning { .. }) => {}
                 None => {
                     break Err(NdError::Gst("the Chromecast pipeline event stream closed".into()));
                 }

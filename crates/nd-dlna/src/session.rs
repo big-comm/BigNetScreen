@@ -371,7 +371,6 @@ async fn serve_until_over(
                     return Err(NdError::Gst(message));
                 }
                 Some(pipeline::PipelineEvent::Eos) => return Ok(()),
-                Some(_) => continue,
                 None => return Err(NdError::Gst("the DLNA pipeline event stream closed".into())),
             },
         }

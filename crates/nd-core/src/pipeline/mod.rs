@@ -85,10 +85,6 @@ pub fn init() -> Result<()> {
 pub enum PipelineEvent {
     /// Fatal error: the pipeline stopped producing media.
     Error { message: String, debug: String },
-    /// Non-fatal warning. Not sent: warnings are logged where they arise, so
-    /// a burst of them cannot crowd errors and end of stream out of the
-    /// bounded channel.
-    Warning { message: String },
     /// End of stream.
     Eos,
 }
@@ -350,6 +346,8 @@ fn forward_bus_message(
                 debug: details,
             });
         }
+        // Logged here, not sent: a burst would crowd errors and end of stream
+        // out of the bounded channel.
         gst::MessageView::Warning(warning) => {
             let message = if remote_media {
                 format!(

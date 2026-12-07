@@ -633,28 +633,23 @@ async fn stream(
 /// Waits for the first of: a thread's outcome, a pipeline error or end of
 /// stream, or cancellation.
 async fn outcome(
-    mut finished: tokio::sync::oneshot::Receiver<Result<()>>,
+    finished: tokio::sync::oneshot::Receiver<Result<()>>,
     mut events: pipeline::PipelineEvents,
     cancel: &mut tokio::sync::watch::Receiver<bool>,
 ) -> Result<()> {
-    loop {
-        tokio::select! {
-            result = &mut finished => break result.unwrap_or_else(|_| {
-                Err(NdError::Gst("Cast workers exited without a completion status".into()))
-            }),
-            event = futures::StreamExt::next(&mut events) => match event {
-                Some(pipeline::PipelineEvent::Error { message, debug: details }) => {
-                    tracing::error!(error = %message, %details, "the mirroring pipeline failed");
-                    break Err(NdError::Gst(message));
-                }
-                Some(pipeline::PipelineEvent::Warning { message }) => {
-                    tracing::warn!(error = %message, "mirroring pipeline warning");
-                }
-                Some(pipeline::PipelineEvent::Eos) => break Ok(()),
-                None => break Err(NdError::Gst("mirroring pipeline event channel closed".into())),
-            },
-            _ = cancel.changed() => break Ok(()),
-        }
+    tokio::select! {
+        result = finished => result.unwrap_or_else(|_| {
+            Err(NdError::Gst("Cast workers exited without a completion status".into()))
+        }),
+        event = futures::StreamExt::next(&mut events) => match event {
+            Some(pipeline::PipelineEvent::Error { message, debug: details }) => {
+                tracing::error!(error = %message, %details, "the mirroring pipeline failed");
+                Err(NdError::Gst(message))
+            }
+            Some(pipeline::PipelineEvent::Eos) => Ok(()),
+            None => Err(NdError::Gst("mirroring pipeline event channel closed".into())),
+        },
+        _ = cancel.changed() => Ok(()),
     }
 }
 

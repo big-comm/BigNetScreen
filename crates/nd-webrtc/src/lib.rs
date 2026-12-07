@@ -202,7 +202,6 @@ impl WebRtcPublisher {
                 event = session.events.next() => match event {
                     Some(PipelineEvent::Error { message, .. }) => break Err(NdError::Gst(message)),
                     Some(PipelineEvent::Eos) | None => break Ok(()),
-                    _ => {},
                 }
             }
         };
