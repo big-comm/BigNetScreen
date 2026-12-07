@@ -350,15 +350,36 @@ impl Service {
             .map_err(zbus::fdo::Error::Failed)
     }
 
-    /// Starts only while idle and returns a session id unique across restarts.
-    /// `tracks` are those of the first file, the one the player shows; see
-    /// [`track_choice`]. `subtitle_style` is how the player draws subtitles;
-    /// see [`subtitle_style`].
+    /// Starts only while idle and returns a session id unique across restarts,
+    /// sending each file's first audio track and no subtitle.
+    async fn start_player(
+        &self,
+        target: &str,
+        paths: Vec<String>,
+        start: (f64, bool, f64, bool, u32),
+        #[zbus(header)] header: zbus::message::Header<'_>,
+        #[zbus(connection)] connection: &zbus::Connection,
+    ) -> zbus::fdo::Result<String> {
+        self.start_player_with_tracks(
+            target,
+            paths,
+            start,
+            (0, -1, String::new()),
+            HashMap::new(),
+            header,
+            connection,
+        )
+        .await
+    }
+
+    /// [`Self::start_player`] with the tracks of the first file, the one the
+    /// player shows (see [`track_choice`]), and how the player draws
+    /// subtitles (see [`subtitle_style`]).
     #[expect(
         clippy::too_many_arguments,
         reason = "zbus injects the header and connection after the D-Bus arguments"
     )]
-    async fn start_player(
+    async fn start_player_with_tracks(
         &self,
         target: &str,
         paths: Vec<String>,
@@ -456,9 +477,8 @@ impl Service {
     }
 
     #[zbus(property)]
-    /// 4: `StartPlayer` takes the tracks to send and the subtitle style as a
-    /// fourth and fifth argument. 2: the start tuple carries the frame height
-    /// as a fifth field.
+    /// 4: `StartPlayerWithTracks` takes the tracks to send and the subtitle
+    /// style. 2: the start tuple carries the frame height as a fifth field.
     async fn player_api(&self) -> u32 {
         4
     }
@@ -534,6 +554,12 @@ pub trait Service {
     fn reload_settings(&self) -> zbus::Result<()>;
     fn send_media(&self, target: &str, paths: &[String]) -> zbus::Result<()>;
     fn start_player(
+        &self,
+        target: &str,
+        paths: &[String],
+        start: (f64, bool, f64, bool, u32),
+    ) -> zbus::Result<String>;
+    fn start_player_with_tracks(
         &self,
         target: &str,
         paths: &[String],
@@ -1049,7 +1075,13 @@ mod tests {
             ] {
                 assert!(
                     proxy
-                        .start_player("living-room", &file, start, tracks, HashMap::new())
+                        .start_player_with_tracks(
+                            "living-room",
+                            &file,
+                            start,
+                            tracks,
+                            HashMap::new()
+                        )
                         .await
                         .is_err(),
                     "{tracks:?}"
@@ -1062,7 +1094,7 @@ mod tests {
             ] {
                 assert!(
                     proxy
-                        .start_player(
+                        .start_player_with_tracks(
                             "living-room",
                             &file,
                             start,
@@ -1080,7 +1112,7 @@ mod tests {
                 ("added-later", zbus::Variant::from(true)),
             ]);
             let id = proxy
-                .start_player(
+                .start_player_with_tracks(
                     "living-room",
                     &file,
                     start,
