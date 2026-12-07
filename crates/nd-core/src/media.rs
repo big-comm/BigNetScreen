@@ -657,9 +657,22 @@ fn seek(
     // A subtitle file is read apart from the decoder: left where it was, its
     // lines would show at their old time against the moved picture.
     if let Some(subtitles) = pipeline.by_name(crate::pipeline::FILE_SUBTITLE_PARSER_NAME) {
-        subtitles
+        let input = subtitles
+            .static_pad("sink")
+            .ok_or_else(|| crate::NdError::Gst("the subtitle parser has no input".into()))?;
+        // subparse restarts its source before it takes the new segment: a line
+        // read first would go out under the old one, and the new never would.
+        let hold = input.add_probe(
+            gst::PadProbeType::BLOCK | gst::PadProbeType::BUFFER,
+            |_, _| gst::PadProbeReturn::Ok,
+        );
+        let sought = subtitles
             .seek_simple(gst::SeekFlags::FLUSH | precision, position)
-            .map_err(|err| crate::NdError::Gst(err.to_string()))?;
+            .map_err(|err| crate::NdError::Gst(err.to_string()));
+        if let Some(hold) = hold {
+            input.remove_probe(hold);
+        }
+        sought?;
     }
     Ok(())
 }
