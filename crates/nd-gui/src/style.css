@@ -20,8 +20,8 @@
 /* Not `.destructive-action`: a desktop stylesheet tints that class, and it
    outranks the application's, so on the accent card it lost its contrast. */
 .hero-card button.hero-stop { background-color: @accent_fg_color; color: @destructive_bg_color; }
-.hero-card button.hero-stop:hover { background-color: shade(@accent_fg_color, 0.92); }
-.hero-card button.hero-stop:active { background-color: shade(@accent_fg_color, 0.84); }
+.hero-card button.hero-stop:hover { background-color: color-mix(in srgb, @accent_fg_color 92%, black); }
+.hero-card button.hero-stop:active { background-color: color-mix(in srgb, @accent_fg_color 84%, black); }
 .hero-card .hero-chip { background-color: alpha(@accent_fg_color, 0.15); border-radius: 999px; padding: 3px 12px; color: @accent_fg_color; }
 .device-list { border-radius: 16px; }
 .device-row { padding: 10px 14px; }
