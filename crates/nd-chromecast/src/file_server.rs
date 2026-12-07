@@ -336,6 +336,13 @@ impl FileServer {
     }
 }
 
+/// Ends when the peer closes the connection, reading and dropping what it
+/// sends meanwhile: the answer goes out with `Connection: close`.
+async fn peer_gone(stream: &mut TcpStream) {
+    let mut scratch = [0u8; 512];
+    while let Ok(1..) = stream.read(&mut scratch).await {}
+}
+
 /// Sets its flag when dropped, as when the request holding it goes away.
 struct CancelOnDrop(Arc<AtomicBool>);
 
@@ -566,17 +573,22 @@ async fn serve_remuxed(
             // stops when this request does.
             let cancel = Arc::new(AtomicBool::new(false));
             let _cancel_on_drop = CancelOnDrop(cancel.clone());
-            let permit = SEGMENT_CUTS
-                .acquire()
+            let cutting = async {
+                let permit = SEGMENT_CUTS
+                    .acquire()
+                    .await
+                    .map_err(|err| NdError::Protocol(err.to_string()))?;
+                tokio::task::spawn_blocking(move || {
+                    let _permit = permit;
+                    plan.segment(&path, index, &cancel)
+                })
                 .await
-                .map_err(|err| NdError::Protocol(err.to_string()))?;
-            let cut = tokio::task::spawn_blocking(move || {
-                let _permit = permit;
-                plan.segment(&path, index, &cancel)
-            })
-            .await
-            .map_err(|err| NdError::Protocol(err.to_string()))
-            .and_then(|cut| cut);
+                .map_err(|err| NdError::Protocol(err.to_string()))?
+            };
+            let cut = tokio::select! {
+                cut = cutting => cut,
+                () = peer_gone(stream) => return Ok(()),
+            };
             ("video/mp2t", cut)
         }
     };

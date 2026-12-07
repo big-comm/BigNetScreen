@@ -29,6 +29,16 @@ const SOUND_RATE: u128 = 48_000;
 const SOUND_FRAME_BYTES: u128 = 8;
 /// The samples of one AAC frame.
 const AAC_FRAME: u128 = 1024;
+/// What every cut runs, sound parsers included: a machine without one keeps
+/// the film on the decoding path.
+const CUT_ELEMENTS: [&str; 6] = [
+    "matroskademux",
+    "h264parse",
+    "h264timestamper",
+    "mpegtsmux",
+    "aacparse",
+    "mpegaudioparse",
+];
 /// How long a pull waits before the cut checks for errors and cancellation.
 const PULL_SLICE: gst::ClockTime = gst::ClockTime::from_mseconds(200);
 /// 1024 samples at the 48 kHz the sound is encoded at, in nanoseconds.
@@ -68,7 +78,12 @@ impl RemuxPlan {
         let [picture] = discovered.video_streams().try_into().ok()?;
         let picture = picture.caps()?;
         let picture = picture.structure(0)?;
-        if picture.name() != "video/x-h264" || !crate::media::cast_plays_stream(picture) {
+        if picture.name() != "video/x-h264"
+            || !crate::media::cast_plays_stream(picture)
+            || !CUT_ELEMENTS
+                .iter()
+                .all(|name| gst::ElementFactory::find(name).is_some())
+        {
             return None;
         }
         let track = audio.and_then(|place| {
@@ -219,12 +234,11 @@ fn cut_segment(
         ),
     };
     let description = format!(
-        "filesrc location={} ! matroskademux name=demux \
+        "filesrc name=source ! matroskademux name=demux \
          demux.video_0 ! queue name=picture {QUEUE} ! h264parse config-interval=-1 \
          ! h264timestamper ! capsfilter name=picture-out \
            caps=video/x-h264,stream-format=byte-stream,alignment=au ! mux. \
-         {sound_branch}mpegtsmux name=mux ! appsink name=segment sync=false",
-        crate::pipeline::source::quoted(&path.to_string_lossy())
+         {sound_branch}mpegtsmux name=mux ! appsink name=segment sync=false"
     );
     let pipeline = gst::parse::launch(&description)
         .map_err(|err| gst_error(&err))?
@@ -237,6 +251,8 @@ fn cut_segment(
             .by_name(name)
             .ok_or_else(|| crate::NdError::Gst(format!("segment element {name} is missing")))
     };
+    // As a property, so a file name that is not UTF-8 opens as it is.
+    element("source")?.set_property("location", path);
     // The tracks left out stay unlinked: the demuxer goes on with the linked
     // ones, where a sink for each would hold it while the pipeline pauses.
     end_at_next_segment(&element("picture")?, start, end);

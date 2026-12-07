@@ -22,7 +22,7 @@ mod encoder;
 mod encoder_selection;
 mod mirror;
 mod scale;
-pub(crate) mod source;
+mod source;
 mod stream_config;
 mod ts_http;
 mod wfd;

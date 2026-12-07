@@ -444,7 +444,7 @@ impl AudioSource {
 /// and the rest is parsed as elements. Backslashes and quotes are escaped
 /// first, so a file name, URL or title cannot close the string and write
 /// pipeline of its own.
-pub(crate) fn quoted(text: &str) -> String {
+pub(super) fn quoted(text: &str) -> String {
     let text = text.replace('\\', "\\\\").replace('"', "\\\"");
     format!("\"{text}\"")
 }
