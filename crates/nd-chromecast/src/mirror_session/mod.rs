@@ -644,11 +644,11 @@ async fn outcome(
             }),
             event = futures::StreamExt::next(&mut events) => match event {
                 Some(pipeline::PipelineEvent::Error { message, debug: details }) => {
-                    tracing::error!(%message, %details, "the mirroring pipeline failed");
+                    tracing::error!(error = %message, %details, "the mirroring pipeline failed");
                     break Err(NdError::Gst(message));
                 }
                 Some(pipeline::PipelineEvent::Warning { message }) => {
-                    tracing::warn!(%message, "mirroring pipeline warning");
+                    tracing::warn!(error = %message, "mirroring pipeline warning");
                 }
                 Some(pipeline::PipelineEvent::Eos) => break Ok(()),
                 None => break Err(NdError::Gst("mirroring pipeline event channel closed".into())),

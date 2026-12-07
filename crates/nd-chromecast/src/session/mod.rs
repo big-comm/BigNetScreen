@@ -284,7 +284,7 @@ async fn serve_receiver(
 
             event = futures::StreamExt::next(&mut stream.events) => match event {
                 Some(pipeline::PipelineEvent::Error { message, debug: details }) => {
-                    tracing::error!(%message, %details, "the Chromecast pipeline failed");
+                    tracing::error!(error = %message, %details, "the Chromecast pipeline failed");
                     break Err(NdError::Gst(message));
                 }
                 Some(pipeline::PipelineEvent::Eos) => break Ok(()),

@@ -344,7 +344,7 @@ fn forward_bus_message(
                     err.debug().map(|d| d.to_string()).unwrap_or_default(),
                 )
             };
-            tracing::error!(%message, %details, "pipeline error");
+            tracing::error!(error = %message, %details, "pipeline error");
             send(PipelineEvent::Error {
                 message,
                 debug: details,
@@ -360,7 +360,7 @@ fn forward_bus_message(
             } else {
                 warning.error().to_string()
             };
-            tracing::warn!(%message, "pipeline warning");
+            tracing::warn!(error = %message, "pipeline warning");
         }
         gst::MessageView::Eos(_) => send(PipelineEvent::Eos),
         gst::MessageView::Latency(_) => {

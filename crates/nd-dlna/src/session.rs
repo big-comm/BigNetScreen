@@ -367,7 +367,7 @@ async fn serve_until_over(
 
             event = futures::StreamExt::next(events) => match event {
                 Some(pipeline::PipelineEvent::Error { message, debug: details }) => {
-                    tracing::error!(%message, %details, "the DLNA pipeline failed");
+                    tracing::error!(error = %message, %details, "the DLNA pipeline failed");
                     return Err(NdError::Gst(message));
                 }
                 Some(pipeline::PipelineEvent::Eos) => return Ok(()),
