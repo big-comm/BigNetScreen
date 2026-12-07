@@ -17,6 +17,12 @@ pub(super) fn demuxed_cues(
 ) -> crate::Result<Vec<Cue>> {
     crate::pipeline::init()?;
     let gst_error = |err: &dyn std::fmt::Display| crate::NdError::Gst(err.to_string());
+    if !std::fs::metadata(path).is_ok_and(|metadata| metadata.is_file()) {
+        return Err(crate::NdError::Unsupported(format!(
+            "{}: not a regular file",
+            path.display()
+        )));
+    }
     let demuxer = match container {
         Container::Matroska => "matroskademux",
         Container::Mp4 => "qtdemux",

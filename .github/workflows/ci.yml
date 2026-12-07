@@ -31,9 +31,7 @@ jobs:
             gst-plugin-rswebrtc pipewire libnice networkmanager gettext
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
         with:
-
           persist-credentials: false
       # Arch moves rust on its own; a target built by another rustc is rebuilt.
       - name: Rust version
@@ -63,7 +61,7 @@ jobs:
         run: cargo build --release --locked
 
   msrv:
-    name: Minimum Rust 1.98.1
+    name: Minimum Rust 1.100.0
     runs-on: ubuntu-latest
     container: archlinux:latest@sha256:375a401bb3c6376b37f40b6dfa25067db37ec78d0b7af67ae6315f43a0184a9d
     steps:
@@ -72,7 +70,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@01e2821fc38dbca62c2557c927b33938a2e005fd # 1.98.1
+      - uses: dtolnay/rust-toolchain@d5e4d57b030548f435d0befec15ff413a2c60eff # 1.100.0
       - run: cargo check --workspace --all-targets --locked
 
   data:

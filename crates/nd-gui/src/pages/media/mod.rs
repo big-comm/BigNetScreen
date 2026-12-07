@@ -648,6 +648,7 @@ mod tests {
             size: 1024,
             tracks: nd_core::media::TrackChoice::default(),
             text_subtitle: false,
+            remux: None,
         };
         let first = file("/tmp/Video & friends.mp4");
         let second = file("/tmp/Another video.mp4");

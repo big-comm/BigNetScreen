@@ -5,9 +5,8 @@
 //! Sizes and margins are mpv's scaled pixels: a 720-line picture's pixels, so
 //! the same setting covers the same share of any screen.
 
-mod cues;
+pub(crate) mod cues;
 mod demuxed;
-mod matroska;
 mod mp4;
 
 use gst::prelude::*;
@@ -228,12 +227,11 @@ pub const MAX_SUBTITLE_BYTES: u64 = 16 * 1024 * 1024;
 /// The file cannot be read, or holds no subtitles `subparse` understands.
 pub fn webvtt(path: &std::path::Path) -> crate::Result<String> {
     crate::pipeline::init()?;
-    let size = std::fs::metadata(path)
-        .map_err(|err| crate::NdError::Unsupported(format!("{}: {err}", path.display())))?
-        .len();
-    if size > MAX_SUBTITLE_BYTES {
+    let metadata = std::fs::metadata(path)
+        .map_err(|err| crate::NdError::Unsupported(format!("{}: {err}", path.display())))?;
+    if !metadata.is_file() || metadata.len() > MAX_SUBTITLE_BYTES {
         return Err(crate::NdError::Unsupported(format!(
-            "{}: a subtitle file over {MAX_SUBTITLE_BYTES} bytes",
+            "{}: not a subtitle file under {MAX_SUBTITLE_BYTES} bytes",
             path.display()
         )));
     }
@@ -276,6 +274,13 @@ pub fn webvtt(path: &std::path::Path) -> crate::Result<String> {
             continue;
         };
         text.push_str(&String::from_utf8_lossy(&map));
+        // WebVTT adds a few bytes a line to what it converts.
+        if text.len() as u64 > MAX_SUBTITLE_BYTES * 2 {
+            return Err(crate::NdError::Unsupported(format!(
+                "{}: subtitles over {MAX_SUBTITLE_BYTES} bytes",
+                path.display()
+            )));
+        }
     }
     let failed = guard
         .pipeline()
@@ -338,7 +343,7 @@ pub fn embedded_webvtt(path: &std::path::Path, place: u32) -> crate::Result<Stri
     let container = Container::of(&file)
         .ok_or_else(|| unreadable("neither a Matroska nor an MP4 file".into()))?;
     let indexed = match container {
-        Container::Matroska => matroska::matroska_cues(&file, place),
+        Container::Matroska => crate::matroska::subtitle_cues(&file, place),
         Container::Mp4 => mp4::mp4_cues(&file, place),
     };
     let lines = match indexed {
@@ -369,7 +374,7 @@ mod tests {
             let path = fixture(name);
             let file = std::fs::File::open(&path).unwrap();
             let indexed = match Container::of(&file) {
-                Some(Container::Matroska) => matroska::matroska_cues(&file, 1),
+                Some(Container::Matroska) => crate::matroska::subtitle_cues(&file, 1),
                 Some(Container::Mp4) => mp4::mp4_cues(&file, 1),
                 None => panic!("{name} is a fixture of a known container"),
             };
@@ -407,7 +412,7 @@ mod tests {
         ));
         let file = std::fs::File::open(&film).unwrap();
         assert!(
-            matroska::matroska_cues(&file, 0).is_none(),
+            crate::matroska::subtitle_cues(&file, 0).is_none(),
             "no index to the lines"
         );
         let read = embedded_webvtt(&film, 0);
@@ -428,7 +433,8 @@ mod tests {
             let read = |damaged: &[u8]| {
                 std::fs::write(&scratch, damaged).unwrap();
                 let file = std::fs::File::open(&scratch).unwrap();
-                let _ = matroska::matroska_cues(&file, 1);
+                let _ = crate::matroska::subtitle_cues(&file, 1);
+                let _ = crate::matroska::video_keyframes(&file, 0);
                 let _ = mp4::mp4_cues(&file, 1);
             };
             for length in 0..bytes.len() {

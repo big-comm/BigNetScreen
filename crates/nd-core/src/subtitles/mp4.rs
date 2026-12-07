@@ -221,15 +221,28 @@ fn sample_offsets(table: &[u8], sizes: &[u32]) -> Option<Vec<u64>> {
             Some((word(stsc, at)?, word(stsc, at.checked_add(4)?)?))
         })
         .collect::<Option<_>>()?;
+    // Runs start at chunk 1, in order, each with samples: anything else
+    // would not be walked once.
+    if runs.first().map(|(first, _)| *first) != Some(1)
+        || runs
+            .array_windows::<2>()
+            .any(|[(first, _), (next, _)]| first >= next)
+        || runs.iter().any(|(_, samples)| *samples == 0)
+    {
+        return None;
+    }
     let mut offsets = Vec::with_capacity(sizes.len());
     let mut sizes = sizes.iter();
+    let mut run: usize = 0;
     for (index, chunk_offset) in chunks.iter().enumerate() {
         let chunk = u32::try_from(index.checked_add(1)?).ok()?;
-        let per_chunk = runs
-            .iter()
-            .take_while(|(first, _)| *first <= chunk)
-            .last()
-            .map(|(_, samples)| *samples)?;
+        while runs
+            .get(run.checked_add(1)?)
+            .is_some_and(|(first, _)| *first <= chunk)
+        {
+            run = run.checked_add(1)?;
+        }
+        let per_chunk = runs.get(run)?.1;
         let mut offset = *chunk_offset;
         for _ in 0..per_chunk {
             let Some(size) = sizes.next() else {
@@ -240,4 +253,44 @@ fn sample_offsets(table: &[u8], sizes: &[u32]) -> Option<Vec<u64>> {
         }
     }
     Some(offsets)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn full_box(kind: &[u8; 4], entries: &[&[u32]]) -> Vec<u8> {
+        let mut body = vec![0, 0, 0, 0];
+        body.extend(u32::try_from(entries.len()).unwrap().to_be_bytes());
+        for entry in entries {
+            for word in *entry {
+                body.extend(word.to_be_bytes());
+            }
+        }
+        let size = body.len().checked_add(8).unwrap();
+        let mut whole = u32::try_from(size).unwrap().to_be_bytes().to_vec();
+        whole.extend(kind);
+        whole.extend(body);
+        whole
+    }
+
+    /// Three chunks at 100, 200 and 300; two samples in the first, one in
+    /// each after (ISO/IEC 14496-12, 8.7.4 and 8.7.5).
+    #[test]
+    fn sample_offsets_follow_the_chunk_runs() {
+        let stco = full_box(b"stco", &[&[100], &[200], &[300]]);
+        let sizes = [10, 20, 30, 40];
+        let table = |runs: &[&[u32]]| [stco.clone(), full_box(b"stsc", runs)].concat();
+        assert_eq!(
+            sample_offsets(&table(&[&[1, 2, 1], &[2, 1, 1]]), &sizes),
+            Some(vec![100, 110, 200, 300])
+        );
+        for refused in [
+            &[&[2, 1, 1][..]][..],
+            &[&[1, 1, 1], &[1, 2, 1]],
+            &[&[1, 0, 1]],
+        ] {
+            assert_eq!(sample_offsets(&table(refused), &sizes), None, "{refused:?}");
+        }
+    }
 }

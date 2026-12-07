@@ -227,7 +227,11 @@ pub fn subtitle_is_text(source: &MediaSource, place: u32) -> Option<bool> {
         .into_iter()
         .nth(usize::try_from(place).ok()?)?;
     let caps = track.caps()?;
-    Some(caps.structure(0)?.name().starts_with("text/"))
+    let name = caps.structure(0)?.name();
+    Some(
+        name.starts_with("text/")
+            || matches!(name.as_str(), "application/x-ass" | "application/x-ssa"),
+    )
 }
 
 /// A film's streams in the terms DLNA names its MP4 profiles by
@@ -297,7 +301,7 @@ pub fn avc_film(source: &MediaSource) -> Option<AvcFilm> {
     })
 }
 
-fn cast_plays_stream(stream: &gst::StructureRef) -> bool {
+pub(crate) fn cast_plays_stream(stream: &gst::StructureRef) -> bool {
     match stream.name().as_str() {
         "video/x-h264" => avc_every_cast_plays(stream) && within_full_hd(stream),
         "video/x-vp8" => within_full_hd(stream),
@@ -347,7 +351,7 @@ fn within_full_hd(stream: &gst::StructureRef) -> bool {
 }
 
 /// MPEG-1 layer 3 (MP3), or AAC; layer 2 is not played.
-fn mp3_or_aac(stream: &gst::StructureRef) -> bool {
+pub(crate) fn mp3_or_aac(stream: &gst::StructureRef) -> bool {
     match stream.get::<i32>("mpegversion") {
         Ok(1) => stream.get::<i32>("layer").map_or(true, |layer| layer == 3),
         Ok(2 | 4) => true,
@@ -356,7 +360,7 @@ fn mp3_or_aac(stream: &gst::StructureRef) -> bool {
 }
 
 /// What GStreamer can tell of a file without playing it; up to five seconds.
-fn discover(source: &MediaSource) -> Option<gstreamer_pbutils::DiscovererInfo> {
+pub(crate) fn discover(source: &MediaSource) -> Option<gstreamer_pbutils::DiscovererInfo> {
     crate::pipeline::init().ok()?;
     let uri = match source {
         MediaSource::File(path) => gst::glib::filename_to_uri(path, None).ok()?.to_string(),
@@ -591,7 +595,6 @@ fn set_paused(pipeline: &gst::Pipeline, paused: bool) -> crate::Result<()> {
         .map_err(|err| crate::NdError::Gst(err.to_string()))
 }
 
-/// Flushing seek on the decoder, which keeps a paused pipeline paused.
 /// Draws the subtitle text of `pipeline` in `style`. The subtitle overlay
 /// picks its renderer once it sees what the subtitle is: a text renderer is
 /// styled as it joins; DVD, DVB and Blu-ray subtitles are pictures already.
@@ -615,6 +618,7 @@ fn style_subtitle_text(pipeline: &gst::Pipeline, style: &Arc<crate::subtitles::S
     });
 }
 
+/// Flushing seek, which keeps a paused pipeline paused.
 fn seek(
     pipeline: &gst::Pipeline,
     target: Option<f64>,
@@ -623,11 +627,11 @@ fn seek(
     let target = target.ok_or_else(|| crate::NdError::Gst("invalid seek position".into()))?;
     let position = gst::ClockTime::try_from_seconds_f64(target)
         .map_err(|err| crate::NdError::Gst(err.to_string()))?;
-    // The mixer is sought, not just the decoder: flushed through the file's
-    // input alone it kept its running time while the picture started again
-    // at zero, and a Chromecast got sound stamped as far ahead as the session
-    // had run. Through the file's sound the seek also reaches the decoder;
-    // without it, the decoder is sought too.
+    // The mixer is sought, not just the decoder: a mixer flushed through one
+    // input keeps its running time while the picture starts again at zero,
+    // which stamps the sound ahead of the picture. Through the file's sound
+    // the seek also reaches the decoder; without it, the decoder is sought
+    // too.
     let sound_from_file = pipeline
         .by_name(crate::pipeline::FILE_AUDIO_QUEUE_NAME)
         .and_then(|queue| queue.static_pad("sink"))
@@ -653,9 +657,22 @@ fn seek(
     // A subtitle file is read apart from the decoder: left where it was, its
     // lines would show at their old time against the moved picture.
     if let Some(subtitles) = pipeline.by_name(crate::pipeline::FILE_SUBTITLE_PARSER_NAME) {
-        subtitles
+        let input = subtitles
+            .static_pad("sink")
+            .ok_or_else(|| crate::NdError::Gst("the subtitle parser has no input".into()))?;
+        // subparse restarts its source before it takes the new segment: a line
+        // read first would go out under the old one, and the new never would.
+        let hold = input.add_probe(
+            gst::PadProbeType::BLOCK | gst::PadProbeType::BUFFER,
+            |_, _| gst::PadProbeReturn::Ok,
+        );
+        let sought = subtitles
             .seek_simple(gst::SeekFlags::FLUSH | precision, position)
-            .map_err(|err| crate::NdError::Gst(err.to_string()))?;
+            .map_err(|err| crate::NdError::Gst(err.to_string()));
+        if let Some(hold) = hold {
+            input.remove_probe(hold);
+        }
+        sought?;
     }
     Ok(())
 }

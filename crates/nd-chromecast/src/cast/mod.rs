@@ -17,9 +17,9 @@
 mod device_auth;
 mod media_receiver;
 mod wire;
+mod writer;
 
 pub use media_receiver::TextTrack;
-mod writer;
 
 use std::collections::HashMap;
 use std::net::IpAddr;

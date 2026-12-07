@@ -32,9 +32,11 @@ use nd_core::{NdError, Result};
 use crate::cast::{CastChannel, LaunchedApp};
 
 mod answer;
+mod playback;
 
 use answer::parse_answer;
 pub use answer::{Answer, AudioLimits, VideoLimits};
+pub use playback::Playback;
 
 /// The mirroring app built into Cast devices ("Chrome Mirroring").
 pub const MIRRORING_APP_ID: &str = "0F5096E8";

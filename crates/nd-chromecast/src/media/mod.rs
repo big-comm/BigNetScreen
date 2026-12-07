@@ -117,7 +117,7 @@ impl MediaItem {
 
     pub(crate) fn content_type(&self) -> &str {
         match self {
-            Self::File(file) => file.content_type,
+            Self::File(file) => file.cast_content_type(),
             Self::Url { content_type, .. } => content_type,
         }
     }
@@ -409,7 +409,7 @@ impl MediaSession {
     }
 
     /// A DLNA television plays the files itself when it lists their format
-    /// and decodes their streams ([`tv_plays_as_is`]), so music goes as music
+    /// and decodes their streams (`tv_plays_as_is`), so music goes as music
     /// and a film is not encoded again, and gets them decoded otherwise, as
     /// [`Self::start_mirroring`] does.
     pub fn start_upnp(
@@ -639,6 +639,7 @@ mod tests {
             size: 1,
             tracks: nd_core::media::TrackChoice::default(),
             text_subtitle: false,
+            remux: None,
         })
     }
 
