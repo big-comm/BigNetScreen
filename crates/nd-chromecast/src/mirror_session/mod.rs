@@ -560,8 +560,14 @@ async fn stream(
 
     let slips_timestamps =
         session.audio().is_none() && nd_core::latency::current() == nd_core::latency::Profile::Low;
+    // A file's sound waits for the picture in its own decoder; captured sound
+    // went on while the receiver negotiated.
+    let captured_sound = !matches!(cfg.audio, pipeline::AudioSource::MediaFile { .. });
     for (mut sender, nacks) in senders.into_iter().zip(inboxes) {
         sender.clock_origin = clock_origin;
+        if captured_sound && !sender.is_video() {
+            sender.sound_start = Some(running);
+        }
         if slips_timestamps && sender.is_video() {
             sender.timestamp_slip_target = sender::LOW_LATENCY_TIMESTAMP_SLIP;
         }

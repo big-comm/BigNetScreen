@@ -218,8 +218,12 @@ pub(super) struct StreamSender {
     /// How far they are behind now: the slip grows a little per frame.
     timestamp_slip: Duration,
     first_frame_sent: Option<Instant>,
-    /// The previous video frame's running time, which bounds the slip's step.
+    /// The previous frame's running time; for video it bounds the slip's step.
     last_pts: Option<gst::ClockTime>,
+    /// Captured sound from before this running time is dropped: it piled up
+    /// while the receiver negotiated, and a receiver that starts its clock on
+    /// the first sound it gets would keep that backlog as delay.
+    pub(super) sound_start: Option<gst::ClockTime>,
 }
 
 impl StreamSender {
@@ -289,6 +293,7 @@ impl StreamSender {
             timestamp_slip: Duration::ZERO,
             first_frame_sent: None,
             last_pts: None,
+            sound_start: None,
         })
     }
 
@@ -322,6 +327,9 @@ impl StreamSender {
             .buffer()
             .ok_or_else(|| NdError::Gst("encoded Cast sample has no buffer".into()))?;
         let pts = self.session_time(sample_running_time(&sample)?);
+        if self.sound_start.is_some_and(|start| pts < start) {
+            return Ok(true);
+        }
 
         let in_flight_limit = self.is_video().then(|| {
             let round_trip = self
@@ -954,9 +962,19 @@ mod tests {
 
     /// A video sender fed through an `appsrc`, sending to a local socket.
     fn video_sender() -> (StreamSender, gst_app::AppSrc, UdpSocket, gst::Pipeline) {
+        track_sender(true)
+    }
+
+    /// A sender of the video or audio track, as [`video_sender`].
+    fn track_sender(video: bool) -> (StreamSender, gst_app::AppSrc, UdpSocket, gst::Pipeline) {
         gst::init().unwrap();
+        let sink = if video {
+            MIRROR_VIDEO_SINK
+        } else {
+            MIRROR_AUDIO_SINK
+        };
         let pipeline = gst::parse::launch(&format!(
-            "appsrc name=frames format=time ! appsink name={MIRROR_VIDEO_SINK} sync=false"
+            "appsrc name=frames format=time ! appsink name={sink} sync=false"
         ))
         .unwrap()
         .downcast::<gst::Pipeline>()
@@ -971,7 +989,7 @@ mod tests {
         let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
         socket.connect(peer.local_addr().unwrap()).unwrap();
         let (_, offer) = mirror::build_offer(&mirror::MirrorConfig::default(), 1).unwrap();
-        let stream = offer.streams.iter().find(|s| s.is_video).unwrap();
+        let stream = offer.streams.iter().find(|s| s.is_video == video).unwrap();
         let pacer = BurstPacer::new(Arc::default());
         let delay = Arc::new(AtomicU32::new(mirror::DEFAULT_TARGET_DELAY_MS));
         let sender =
@@ -1003,6 +1021,23 @@ mod tests {
             buffer_mut.set_flags(gst::BufferFlags::DELTA_UNIT);
         }
         frames.push_buffer(buffer).unwrap();
+    }
+
+    #[test]
+    fn sound_before_start_is_dropped() {
+        let (mut sender, frames, _peer, pipeline) = track_sender(false);
+        sender.sound_start = Some(gst::ClockTime::from_mseconds(100));
+        for ms in [0, 50, 100, 150] {
+            push_at(&frames, ms, true);
+        }
+        frames.end_of_stream().unwrap();
+        // The base time is set once the pipeline reaches PLAYING.
+        let (reached, _, _) = pipeline.state(gst::ClockTime::from_seconds(5));
+        reached.unwrap();
+        sender.base_origin = pipeline.base_time().unwrap();
+        while sender.pump().unwrap() {}
+        assert_eq!(sender.frame_id, 2, "the sound from 100 ms on is sent");
+        assert_eq!(sender.last_pts, Some(gst::ClockTime::from_mseconds(150)));
     }
 
     #[test]
