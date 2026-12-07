@@ -644,10 +644,13 @@ mod tests {
     use tokio::io::AsyncWriteExt;
 
     fn inspect_fixture(path: &Path) -> std::result::Result<MediaFile, String> {
+        static CALLS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
         let name = path.file_name().unwrap();
-        // One folder per name: the tests run in parallel in one process.
+        // One folder per call: the tests run in parallel in one process, and
+        // two of them may inspect the same name.
+        let call = CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let dir = std::env::temp_dir().join(format!(
-            "nd-file-test-{}-{}",
+            "nd-file-test-{}-{call}-{}",
             std::process::id(),
             name.to_string_lossy()
         ));
