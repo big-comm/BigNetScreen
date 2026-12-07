@@ -646,7 +646,7 @@ fn play_tracks(
                         .map_readable()
                         .expect("a subtitle buffer is readable");
                     let text = String::from_utf8_lossy(&map).trim().to_string();
-                    let _ = texts.send((text, from, until));
+                    let _ = texts.send((text, from, until, segment.start()));
                 }
                 gst::PadProbeReturn::Ok
             },
@@ -699,17 +699,24 @@ fn play_tracks(
                 .map(|bytes| i16::from_le_bytes(*bytes)),
         );
     }
-    // The line on the picture a quarter second in. The start's preroll may
-    // have passed a line the seek then dropped, so the last one wins.
+    // The line on the picture a quarter second in, under the segment the start
+    // set: the preroll sends lines under the file's first segment, and the
+    // seek flushes them.
     let moment = gst::ClockTime::from_mseconds(250);
-    let text = drawn
-        .try_iter()
-        .filter(|(_, from, until)| {
-            from.is_some_and(|from| from <= moment) && until.is_some_and(|until| moment < until)
-        })
-        .map(|(text, _, _)| text)
-        .last()
-        .expect("a subtitle must be on the picture");
+    let start = gst::ClockTime::try_from_seconds_f64(seconds).expect("the start is a time");
+    let mut text = None;
+    while let Ok((line, from, until, segment_start)) =
+        drawn.recv_timeout(std::time::Duration::from_secs(5))
+    {
+        if segment_start == Some(start)
+            && from.is_some_and(|from| from <= moment)
+            && until.is_some_and(|until| moment < until)
+        {
+            text = Some(line);
+            break;
+        }
+    }
+    let text = text.expect("a subtitle must be on the picture");
     drop(guard);
     let Some(first) = samples.iter().position(loud) else {
         return (None, text);
