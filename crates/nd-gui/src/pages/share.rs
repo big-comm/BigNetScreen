@@ -186,7 +186,7 @@ impl Component for SharePage {
                         },
                         gtk::Button {
                             set_label: &tr!("Stop sharing"),
-                            add_css_class: "destructive-action",
+                            add_css_class: "hero-stop",
                             set_halign: gtk::Align::Center,
                             set_margin_top: 10,
                             connect_clicked => ShareMsg::Stop,
