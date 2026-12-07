@@ -121,8 +121,8 @@ fn position_tracks_playback() {
 }
 
 /// A seek while playing starts the sound and the picture again at the same
-/// running time, also with no sound chosen or none in the file: the mixer
-/// once kept its own clock and stamped the sound seconds ahead.
+/// running time, also with no sound chosen or none in the file: a mixer that
+/// kept its own clock would stamp the sound seconds ahead.
 #[test]
 fn seek_moves_sound_with_picture() {
     use nd_core::media::{FilePlaybackControl, MediaCommand, MediaKind, MediaSource};
@@ -591,8 +591,9 @@ fn chosen_tracks_are_sent() {
     }
 }
 
-/// Plays `film` with `tracks` from `seconds` for half a second: the pitch of
-/// the sound sent in hertz, `None` for silence, and the subtitle shown.
+/// Plays `film` with `tracks` from `seconds`: the pitch of the first half
+/// second of sound sent in hertz, `None` for three seconds of silence, and
+/// the subtitle shown.
 fn play_tracks(
     film: &std::path::Path,
     tracks: nd_core::media::TrackChoice,
@@ -669,14 +670,23 @@ fn play_tracks(
         .pipeline()
         .by_name("sound")
         .expect("the description names its sink");
+    // The mixer sends silence until the file's sound arrives, later on a
+    // loaded machine: the tone is measured from its first loud sample.
+    let loud = |sample: &i16| sample.unsigned_abs() >= 1000;
     let mut samples = Vec::new();
-    while samples.len() < 48_000 / 2 {
-        let sample = sound
-            .emit_by_name::<Option<gst::Sample>>(
-                "try-pull-sample",
-                &[&gst::ClockTime::from_seconds(5)],
-            )
-            .expect("the sound branch must produce data");
+    while samples.len() < 48_000 * 3
+        && samples
+            .iter()
+            .position(loud)
+            .is_none_or(|first| samples.len() < first + 48_000 / 2)
+    {
+        // The film may end first.
+        let Some(sample) = sound.emit_by_name::<Option<gst::Sample>>(
+            "try-pull-sample",
+            &[&gst::ClockTime::from_seconds(5)],
+        ) else {
+            break;
+        };
         let map = sample
             .buffer()
             .and_then(|buffer| buffer.map_readable().ok())
@@ -701,12 +711,13 @@ fn play_tracks(
         .last()
         .expect("a subtitle must be on the picture");
     drop(guard);
-    // The mixer fills the moments the file is late with silence, so the
-    // tone is told by its strength at each pitch rather than by counting.
-    let (low, high) = (strength(&samples, 440.0), strength(&samples, 880.0));
-    let pitch = if samples.iter().all(|sample| sample.unsigned_abs() < 1000) {
-        None
-    } else if low > 10.0 * high {
+    let Some(first) = samples.iter().position(loud) else {
+        return (None, text);
+    };
+    let samples = &samples[first..];
+    // The tone is told by its strength at each pitch rather than by counting.
+    let (low, high) = (strength(samples, 440.0), strength(samples, 880.0));
+    let pitch = if low > 10.0 * high {
         Some(440)
     } else if high > 10.0 * low {
         Some(880)
