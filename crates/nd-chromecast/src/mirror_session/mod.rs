@@ -248,7 +248,7 @@ async fn negotiate_mode(
         max_bitrate: cfg.bitrate_kbps * 1000,
         // No sound to send, no audio track for Chromium, which plays to the
         // audio clock and holds the picture to it. A receiver with its own
-        // player gets a silent track, the setup that measured lowest there.
+        // player gets a silent track, with which it shows the picture soonest.
         with_audio: playback == mirror::Playback::Scheduled
             || !matches!(cfg.audio, pipeline::AudioSource::Silence),
         ..Default::default()

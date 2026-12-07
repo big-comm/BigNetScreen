@@ -494,11 +494,6 @@ async fn send_bytes(
     Ok(())
 }
 
-/// Extracts the file's index from `/<token>/<index>`.
-///
-/// Returns `None` for anything else, including a correct token with junk after
-/// it. There is no filename in this path by design: the index is looked up in a
-/// list fixed when the session started.
 /// Whether `target` asks for the subtitles, with the session's token.
 fn is_subtitles(target: &str, token: &str) -> bool {
     let path = target.split('?').next().unwrap_or(target);
@@ -618,6 +613,11 @@ async fn serve_remuxed(
     Ok(())
 }
 
+/// Extracts the file's index from `/<token>/<index>`.
+///
+/// Returns `None` for anything else, including a correct token with junk after
+/// it. There is no filename in this path by design: the index is looked up in a
+/// list fixed when the session started.
 fn parse_target(target: &str, token: &str) -> Option<usize> {
     let path = target.split('?').next().unwrap_or(target);
     let rest = path.strip_prefix('/')?;

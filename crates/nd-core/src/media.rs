@@ -595,7 +595,6 @@ fn set_paused(pipeline: &gst::Pipeline, paused: bool) -> crate::Result<()> {
         .map_err(|err| crate::NdError::Gst(err.to_string()))
 }
 
-/// Flushing seek on the decoder, which keeps a paused pipeline paused.
 /// Draws the subtitle text of `pipeline` in `style`. The subtitle overlay
 /// picks its renderer once it sees what the subtitle is: a text renderer is
 /// styled as it joins; DVD, DVB and Blu-ray subtitles are pictures already.
@@ -619,6 +618,7 @@ fn style_subtitle_text(pipeline: &gst::Pipeline, style: &Arc<crate::subtitles::S
     });
 }
 
+/// Flushing seek, which keeps a paused pipeline paused.
 fn seek(
     pipeline: &gst::Pipeline,
     target: Option<f64>,
@@ -627,11 +627,11 @@ fn seek(
     let target = target.ok_or_else(|| crate::NdError::Gst("invalid seek position".into()))?;
     let position = gst::ClockTime::try_from_seconds_f64(target)
         .map_err(|err| crate::NdError::Gst(err.to_string()))?;
-    // The mixer is sought, not just the decoder: flushed through the file's
-    // input alone it kept its running time while the picture started again
-    // at zero, and a Chromecast got sound stamped as far ahead as the session
-    // had run. Through the file's sound the seek also reaches the decoder;
-    // without it, the decoder is sought too.
+    // The mixer is sought, not just the decoder: a mixer flushed through one
+    // input keeps its running time while the picture starts again at zero,
+    // which stamps the sound ahead of the picture. Through the file's sound
+    // the seek also reaches the decoder; without it, the decoder is sought
+    // too.
     let sound_from_file = pipeline
         .by_name(crate::pipeline::FILE_AUDIO_QUEUE_NAME)
         .and_then(|queue| queue.static_pad("sink"))

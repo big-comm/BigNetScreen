@@ -4,7 +4,8 @@ use std::fmt::Write as _;
 
 /// The most lines taken from one track: a film has one or two thousand.
 pub(crate) const MAX_CUES: usize = 100_000;
-/// The longest line taken, in bytes.
+/// The bytes a subtitle line is expected to fit: a compressed block is
+/// inflated to four times this at most.
 pub(crate) const MAX_LINE_BYTES: usize = 4096;
 /// How long a line without a duration of its own stays up.
 const DEFAULT_SECONDS: u64 = 4;
