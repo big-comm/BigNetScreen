@@ -297,9 +297,13 @@ pub(crate) fn parse_answer(payload: &Value, seq_num: i64) -> Result<Answer> {
     }
     let (video_limits, audio_limits) = match answer.get("constraints") {
         None | Some(Value::Null) => (None, None),
+        // A video-only offer may be answered without audio constraints.
         Some(c) => (
             Some(VideoLimits::parse(&c["video"])?),
-            Some(AudioLimits::parse(&c["audio"])?),
+            match c.get("audio") {
+                None | Some(Value::Null) => None,
+                Some(audio) => Some(AudioLimits::parse(audio)?),
+            },
         ),
     };
     Ok(Answer {
@@ -352,6 +356,22 @@ mod tests {
         assert_eq!(answer.udp_port, 51810);
         assert_eq!(answer.send_indexes, vec![0, 1]);
         assert_eq!(answer.ssrcs, vec![100_002, 100_004]);
+    }
+
+    #[test]
+    fn a_video_only_answer_may_leave_out_audio_constraints() {
+        let mut message = answer_json(1);
+        message["answer"]["sendIndexes"] = json!([0]);
+        message["answer"]["ssrcs"] = json!([100002]);
+        message["answer"]["constraints"] = json!({
+            "video": {
+                "maxDimensions": {"width": 1920, "height": 1080, "frameRate": 60},
+                "maxBitRate": 10_000_000,
+            }
+        });
+        let answer = parse_answer(&message, 1).unwrap();
+        assert!(answer.video_limits.is_some());
+        assert!(answer.audio_limits.is_none());
     }
 
     #[test]

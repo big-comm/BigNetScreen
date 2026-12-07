@@ -26,7 +26,7 @@ pub(crate) use pacing::MAX_VIDEO_BITRATE_KBPS;
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::Duration;
 
 use gst::prelude::*;
@@ -38,6 +38,7 @@ use nd_core::{NdError, Result};
 
 use crate::cast::{CastChannel, LaunchedApp};
 use crate::mirror::{self, MIRRORING_APP_ID, MirrorConfig, Negotiated};
+use crate::playout::PlayoutControl;
 use feedback::FeedbackRoutes;
 use pacing::BurstPacer;
 use sender::StreamSender;
@@ -82,6 +83,8 @@ pub async fn run(
     if *cancel.borrow() {
         return Ok(());
     }
+    // Read while the channel connects and the app launches, which take longer.
+    let playback = tokio::spawn(mirror::Playback::of_receiver(receiver_ip));
     let channel = CastChannel::connect_to(receiver_ip, receiver_port, receiver).await?;
     if *cancel.borrow() {
         channel.close().await;
@@ -98,11 +101,13 @@ pub async fn run(
         Ok(())
     } else {
         status.set(SinkState::WaitSocket);
+        let playback = playback.await.unwrap_or(mirror::Playback::Chromium);
         mirror(
             &channel,
             &app,
             receiver_ip,
             receiver_port,
+            playback,
             &video,
             media,
             size,
@@ -124,13 +129,18 @@ async fn mirror(
     app: &LaunchedApp,
     receiver_ip: IpAddr,
     receiver_port: u16,
+    playback: mirror::Playback,
     video: &pipeline::VideoSource,
     media: Option<&nd_core::capture::MediaPlayback>,
     size: (u32, u32),
     status: &SinkStatus,
     cancel: &mut tokio::sync::watch::Receiver<bool>,
 ) -> Result<()> {
-    let mut cfg = mirror_config(video, size).await?;
+    let audio = media.map_or_else(
+        pipeline::AudioSource::detect,
+        nd_core::capture::MediaPlayback::audio_source,
+    );
+    let mut cfg = mirror_config(video, audio, size).await?;
     if *cancel.borrow() {
         return Ok(());
     }
@@ -149,8 +159,16 @@ async fn mirror(
     }
     adopt_capture_size(&mut cfg, &gst_pipeline).await;
 
-    let Some(session) =
-        negotiate_mode(channel, app, receiver_ip, &mut cfg, &gst_pipeline, cancel).await?
+    let Some(session) = negotiate_mode(
+        channel,
+        app,
+        receiver_ip,
+        playback,
+        &mut cfg,
+        &gst_pipeline,
+        cancel,
+    )
+    .await?
     else {
         return Ok(());
     };
@@ -169,6 +187,7 @@ async fn mirror(
         gst_pipeline.clone(),
         events,
         &session,
+        playback,
         status,
         &mut stopped,
     );
@@ -203,6 +222,7 @@ async fn negotiate_mode(
     channel: &CastChannel,
     app: &LaunchedApp,
     receiver_ip: IpAddr,
+    playback: mirror::Playback,
     cfg: &mut StreamConfig,
     gst_pipeline: &gst::Pipeline,
     cancel: &mut tokio::sync::watch::Receiver<bool>,
@@ -226,7 +246,11 @@ async fn negotiate_mode(
         height: cfg.height,
         fps: cfg.fps,
         max_bitrate: cfg.bitrate_kbps * 1000,
-        with_audio: true,
+        // No sound to send, no audio track for Chromium, which plays to the
+        // audio clock and holds the picture to it. A receiver with its own
+        // player gets a silent track, with which it shows the picture soonest.
+        with_audio: playback == mirror::Playback::Scheduled
+            || !matches!(cfg.audio, pipeline::AudioSource::Silence),
         ..Default::default()
     };
     let session = tokio::select! {
@@ -258,7 +282,11 @@ async fn negotiate_mode(
 
 /// The mode to offer before the receiver has spoken, with an encoder proven
 /// to start at it.
-async fn mirror_config(video: &pipeline::VideoSource, size: (u32, u32)) -> Result<StreamConfig> {
+async fn mirror_config(
+    video: &pipeline::VideoSource,
+    audio: pipeline::AudioSource,
+    size: (u32, u32),
+) -> Result<StreamConfig> {
     let (width, height) = StreamConfig::fit_within(
         size,
         StreamConfig::preferred_or(pipeline::CHROMECAST_MAX_RESOLUTION),
@@ -283,11 +311,7 @@ async fn mirror_config(video: &pipeline::VideoSource, size: (u32, u32)) -> Resul
         profile: pipeline::H264Profile::High,
         // A file's sound comes from its own decoder; the computer's would be
         // silent, or another application.
-        audio: if video.is_media() {
-            pipeline::AudioSource::MediaFile
-        } else {
-            pipeline::AudioSource::detect()
-        },
+        audio,
         ..Default::default()
     };
     // Chosen before the receiver has spoken, because the pipeline has to exist
@@ -437,6 +461,7 @@ fn track_senders(
     session: &Negotiated,
     socket: &Arc<UdpSocket>,
     stop: &Arc<AtomicBool>,
+    playout_delay_ms: &Arc<AtomicU32>,
 ) -> Result<Vec<StreamSender>> {
     let mut senders = Vec::new();
     if let Some(stream) = session.video() {
@@ -447,11 +472,19 @@ fn track_senders(
             socket.clone(),
             cfg.fps,
             pacer,
+            playout_delay_ms.clone(),
         )?);
     }
     if let Some(stream) = session.audio() {
         let pacer = BurstPacer::new(stop.clone());
-        match StreamSender::new(gst_pipeline, stream, socket.clone(), cfg.fps, pacer) {
+        match StreamSender::new(
+            gst_pipeline,
+            stream,
+            socket.clone(),
+            cfg.fps,
+            pacer,
+            playout_delay_ms.clone(),
+        ) {
             Ok(sender) => senders.push(sender),
             // Video is what matters here, and the receiver accepted the
             // streams individually.
@@ -482,6 +515,7 @@ async fn stream(
     gst_pipeline: gst::Pipeline,
     events: pipeline::PipelineEvents,
     session: &Negotiated,
+    playback: mirror::Playback,
     status: &SinkStatus,
     cancel: &mut tokio::sync::watch::Receiver<bool>,
 ) -> Result<()> {
@@ -496,7 +530,15 @@ async fn stream(
     let socket = Arc::new(session_socket(target)?);
     tracing::debug!(source = ?socket.local_addr().ok(), %target, "mirroring session socket");
 
-    let senders = track_senders(cfg, &gst_pipeline, session, &socket, &workers.stop)?;
+    let playout_delay_ms = Arc::new(AtomicU32::new(session.offer.target_delay_ms));
+    let senders = track_senders(
+        cfg,
+        &gst_pipeline,
+        session,
+        &socket,
+        &workers.stop,
+        &playout_delay_ms,
+    )?;
     if senders.is_empty() {
         return Err(NdError::Unsupported(
             "the receiver accepted no usable stream".into(),
@@ -506,7 +548,13 @@ async fn stream(
     let mut routes = FeedbackRoutes::new(session);
     let inboxes: Vec<_> = senders
         .iter()
-        .map(|sender| routes.add_track(sender.ssrc(), sender.checkpoint.clone()))
+        .map(|sender| {
+            routes.add_track(
+                sender.ssrc(),
+                sender.checkpoint.clone(),
+                sender.link.clone(),
+            )
+        })
         .collect();
     workers
         .threads
@@ -527,12 +575,43 @@ async fn stream(
         .checked_sub(Duration::from_nanos(running.nseconds()))
         .unwrap_or(now);
 
+    // The low-latency profile on Chromium, whose clock the picture is moved
+    // against (see `sender::LOW_LATENCY_TIMESTAMP_SLIP`).
+    let chromium_low_latency = playback == mirror::Playback::Chromium
+        && nd_core::latency::current() == nd_core::latency::Profile::Low;
+    // A file's sound waits for the picture in its own decoder; captured sound
+    // went on while the receiver negotiated.
+    let captured_sound = !matches!(cfg.audio, pipeline::AudioSource::MediaFile { .. });
     for (mut sender, nacks) in senders.into_iter().zip(inboxes) {
         sender.clock_origin = clock_origin;
+        if captured_sound && !sender.is_video() {
+            sender.sound_start = Some(running);
+        }
+        if chromium_low_latency && sender.is_video() {
+            sender.report_every_frame = true;
+            if session.audio().is_none() {
+                sender.timestamp_slip_target = sender::LOW_LATENCY_TIMESTAMP_SLIP;
+            }
+        }
         sender.base_origin = gst_pipeline.base_time().unwrap_or(gst::ClockTime::ZERO);
-        let video = sender
-            .is_video()
-            .then(|| VideoControl::new(&gst_pipeline, cfg.encoder, cfg.bitrate_kbps));
+        let video = sender.is_video().then(|| {
+            let playout = (playback == mirror::Playback::Chromium
+                && mirror::adapts_playout_delay())
+            .then(|| {
+                PlayoutControl::new(
+                    session.offer.target_delay_ms,
+                    session.max_delay_ms(),
+                    std::time::Instant::now(),
+                )
+            });
+            VideoControl::new(
+                &gst_pipeline,
+                cfg.encoder,
+                cfg.bitrate_kbps,
+                playout,
+                playout_delay_ms.clone(),
+            )
+        });
         let name = format!("cast-{}", sender.label());
         let worker = Worker::new(sender, nacks, signals.clone(), video);
         let thread = std::thread::Builder::new()
@@ -554,28 +633,23 @@ async fn stream(
 /// Waits for the first of: a thread's outcome, a pipeline error or end of
 /// stream, or cancellation.
 async fn outcome(
-    mut finished: tokio::sync::oneshot::Receiver<Result<()>>,
+    finished: tokio::sync::oneshot::Receiver<Result<()>>,
     mut events: pipeline::PipelineEvents,
     cancel: &mut tokio::sync::watch::Receiver<bool>,
 ) -> Result<()> {
-    loop {
-        tokio::select! {
-            result = &mut finished => break result.unwrap_or_else(|_| {
-                Err(NdError::Gst("Cast workers exited without a completion status".into()))
-            }),
-            event = futures::StreamExt::next(&mut events) => match event {
-                Some(pipeline::PipelineEvent::Error { message, debug: details }) => {
-                    tracing::error!(%message, %details, "the mirroring pipeline failed");
-                    break Err(NdError::Gst(message));
-                }
-                Some(pipeline::PipelineEvent::Warning { message }) => {
-                    tracing::warn!(%message, "mirroring pipeline warning");
-                }
-                Some(pipeline::PipelineEvent::Eos) => break Ok(()),
-                None => break Err(NdError::Gst("mirroring pipeline event channel closed".into())),
-            },
-            _ = cancel.changed() => break Ok(()),
-        }
+    tokio::select! {
+        result = finished => result.unwrap_or_else(|_| {
+            Err(NdError::Gst("Cast workers exited without a completion status".into()))
+        }),
+        event = futures::StreamExt::next(&mut events) => match event {
+            Some(pipeline::PipelineEvent::Error { message, debug: details }) => {
+                tracing::error!(error = %message, %details, "the mirroring pipeline failed");
+                Err(NdError::Gst(message))
+            }
+            Some(pipeline::PipelineEvent::Eos) => Ok(()),
+            None => Err(NdError::Gst("mirroring pipeline event channel closed".into())),
+        },
+        _ = cancel.changed() => Ok(()),
     }
 }
 
@@ -682,6 +756,7 @@ mod lifecycle_tests {
             gst_pipeline,
             events,
             &negotiated,
+            mirror::Playback::Chromium,
             &SinkStatus::new(),
             &mut rx,
         )

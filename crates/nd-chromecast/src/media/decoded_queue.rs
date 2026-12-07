@@ -145,7 +145,7 @@ impl<'a> DecodedQueue<'a> {
     /// Streams one item until it ends, is skipped, sought or cancelled. The
     /// sink's session is always waited for, so its cleanup completes.
     async fn play_item(&mut self, file: &MediaItem, queue: &mut Queue) -> Result<ItemEnd> {
-        let control = FilePlaybackControl::default();
+        let control = FilePlaybackControl::with_subtitle_style(file.tracks().subtitle_style);
         let frame = {
             let source = file.source();
             let height = self.start.map_or(0, |start| start.height);
@@ -155,13 +155,18 @@ impl<'a> DecodedQueue<'a> {
                 .flatten()
                 .unwrap_or((1920, 1080))
         };
+        let tv_volume = match self.tv {
+            Some(tv) => tv.volume().await,
+            None => None,
+        };
         let source = CaptureSource::media_file(
             MediaPlayback {
                 source: file.source(),
                 kind: file.kind(),
                 title: file.title(),
                 control: Some(control.clone()),
-                start: self.start,
+                start: stream_start(self.start, tv_volume.is_some()),
+                tracks: file.tracks(),
             },
             frame,
         );
@@ -172,10 +177,7 @@ impl<'a> DecodedQueue<'a> {
             control,
             photo: file.kind() == MediaKind::Photo,
             photo_started: None,
-            tv_volume: match self.tv {
-                Some(tv) => tv.volume().await,
-                None => None,
-            },
+            tv_volume,
             polls: 0,
         };
         let mut poll = tokio::time::interval(Duration::from_millis(250));
@@ -315,6 +317,24 @@ impl ItemPlayback {
     }
 }
 
+/// The start the stream itself plays from. A television with a volume of
+/// its own gets the stream at full level: the player's volume moves the
+/// set's, and a start that carries the set's level would lower the sound
+/// once more at each new item.
+fn stream_start(start: Option<PlaybackStart>, tv_volume: bool) -> Option<PlaybackStart> {
+    start.map(|start| {
+        if tv_volume {
+            PlaybackStart {
+                volume: 1.0,
+                muted: false,
+                ..start
+            }
+        } else {
+            start
+        }
+    })
+}
+
 /// Where a seek on a decoded item restarts it, keeping its pause, volume and
 /// frame. None for any other command, or a seek the item cannot take.
 fn seek_restart(
@@ -352,6 +372,27 @@ mod tests {
     use super::super::tests::fixture;
     use super::*;
     use std::path::PathBuf;
+
+    #[test]
+    fn set_with_its_own_volume_gets_full_stream() {
+        let start = PlaybackStart {
+            seconds: 30.0,
+            paused: false,
+            volume: 0.5,
+            muted: true,
+            height: 720,
+        };
+        assert_eq!(
+            stream_start(Some(start), true),
+            Some(PlaybackStart {
+                volume: 1.0,
+                muted: false,
+                ..start
+            })
+        );
+        assert_eq!(stream_start(Some(start), false), Some(start));
+        assert_eq!(stream_start(None, true), None);
+    }
 
     #[test]
     fn seek_restarts_at_requested_position() {

@@ -557,6 +557,14 @@ impl Engine {
         // existence of one. Reporting "streaming" the moment a cast is
         // requested says the screen is on the wall before any receiver has
         // fetched a byte of it.
+        if self
+            .media_session
+            .as_ref()
+            .is_some_and(MediaSession::receiver_fetches)
+        {
+            self.status = Status::of(StatusKind::Sending);
+            return;
+        }
         if let Some(sink) = &self.active_sink {
             let kind = match sink.state() {
                 SinkState::Streaming => StatusKind::Streaming,

@@ -1,11 +1,12 @@
 //! The thread behind each mirroring track: it pulls frames through its
 //! [`StreamSender`], serves the receiver's repair requests, forces key frames
-//! and, for video, follows the link with the encoder's bitrate.
+//! and, for video, follows the link with the encoder's bitrate and, in the
+//! low-latency profile, with the playout delay.
 //!
 //! One thread per track: draining both `appsink`s on one thread ties Opus,
 //! with a frame every 10 ms, to the video cadence and chops the sound.
 
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -17,9 +18,10 @@ use tokio::sync::oneshot;
 use nd_core::pipeline::{self, H264Encoder};
 use nd_core::{NdError, Result};
 
+use super::feedback::NackBatch;
 use super::sender::{RECEIVER_SILENCE_TIMEOUT, StreamSender};
+use crate::playout::PlayoutControl;
 use crate::rate;
-use crate::rtcp::Nack;
 
 /// How long a track may go without its first encoded frame.
 const FIRST_FRAME_TIMEOUT: Duration = Duration::from_secs(10);
@@ -30,6 +32,12 @@ const KEY_FRAME_REQUEST_INTERVAL: Duration = Duration::from_millis(500);
 const STATS_INTERVAL: Duration = Duration::from_secs(5);
 /// NACK entries taken from the inbox per turn.
 const MAX_NACKS_PER_TURN: usize = 256;
+/// How long, and over how many frames carrying it, the receiver may take to
+/// report a playout delay change applied before the session stops moving
+/// it: a receiver that ignores the extension would otherwise get it on every
+/// frame. Frames count because a still screen sends few.
+const PLAYOUT_CHANGE_TIMEOUT: Duration = Duration::from_secs(2);
+const PLAYOUT_CHANGE_FRAMES: u32 = 30;
 
 /// What the threads of one session share with each other and with the
 /// session task.
@@ -101,12 +109,25 @@ pub(super) struct VideoControl {
     captured: Option<Arc<AtomicU64>>,
     encoded: Option<Arc<AtomicU64>>,
     counted: (u64, u64),
+    /// Moves the playout delay, in the low-latency profile.
+    playout: Option<PlayoutControl>,
+    /// The session's playout delay, shared with every track's sender.
+    playout_delay_ms: Arc<AtomicU32>,
+    /// When the delay the receiver reports first differed from the
+    /// session's, and the video frame id then.
+    playout_change_sent: Option<(Instant, u32)>,
 }
 
 impl VideoControl {
     /// `ceiling_kbps` is the bitrate agreed with the receiver; adaptation
     /// only ever goes below it.
-    pub(super) fn new(pipeline: &gst::Pipeline, encoder: H264Encoder, ceiling_kbps: u32) -> Self {
+    pub(super) fn new(
+        pipeline: &gst::Pipeline,
+        encoder: H264Encoder,
+        ceiling_kbps: u32,
+        playout: Option<PlayoutControl>,
+        playout_delay_ms: Arc<AtomicU32>,
+    ) -> Self {
         Self {
             element: pipeline.by_name(pipeline::MIRROR_VIDEO_SINK),
             pipeline: pipeline.clone(),
@@ -119,6 +140,9 @@ impl VideoControl {
             captured: pipeline::count_buffers(pipeline, pipeline::CAPTURE_SOURCE_NAME),
             encoded: pipeline::count_buffers(pipeline, pipeline::ENCODER_NAME),
             counted: (0, 0),
+            playout,
+            playout_delay_ms,
+            playout_change_sent: None,
         }
     }
 
@@ -160,6 +184,59 @@ impl VideoControl {
                 "bitrate adjusted to what the link is carrying"
             );
         }
+        self.adapt_playout_delay(sender, seen.congested());
+    }
+
+    /// One window of the low-latency playout delay: waits while the receiver
+    /// has not applied the last change, then lets [`PlayoutControl`] decide.
+    fn adapt_playout_delay(&mut self, sender: &StreamSender, congested: bool) {
+        let worst_ack = sender
+            .checkpoint
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take_worst_ack();
+        let Some(playout) = &mut self.playout else {
+            return;
+        };
+        let (applied, round_trip) = {
+            let link = sender.link.lock().unwrap_or_else(PoisonError::into_inner);
+            (link.receiver_delay_ms(), link.round_trip())
+        };
+        let Some(applied) = applied.map(u32::from) else {
+            return;
+        };
+        let wanted = self.playout_delay_ms.load(Ordering::Relaxed);
+        if applied != wanted {
+            let (since, first_frame) = *self
+                .playout_change_sent
+                .get_or_insert((Instant::now(), sender.frame_id));
+            if since.elapsed() > PLAYOUT_CHANGE_TIMEOUT
+                && sender.frame_id.saturating_sub(first_frame) >= PLAYOUT_CHANGE_FRAMES
+            {
+                tracing::warn!(
+                    wanted_ms = wanted,
+                    applied_ms = applied,
+                    "the receiver does not apply playout delay changes; keeping its delay"
+                );
+                self.playout_delay_ms.store(applied, Ordering::Relaxed);
+                self.playout = None;
+                self.playout_change_sent = None;
+            }
+            return;
+        }
+        self.playout_change_sent = None;
+        if let Some(target_ms) = playout.observe(worst_ack, congested, Instant::now()) {
+            self.playout_delay_ms.store(target_ms, Ordering::Relaxed);
+            self.playout_change_sent = Some((Instant::now(), sender.frame_id));
+            tracing::info!(
+                target_ms,
+                from_ms = applied,
+                worst_ack_ms = worst_ack.map(|wait| wait.as_millis()),
+                round_trip_ms = round_trip.map(|rtt| rtt.as_millis()),
+                congested,
+                "playout delay moved with the link"
+            );
+        }
     }
 
     /// Where the frames come from and where they stop: the far end cannot
@@ -185,12 +262,14 @@ impl VideoControl {
 /// One track's thread state.
 pub(super) struct Worker {
     sender: StreamSender,
-    nacks: Receiver<Vec<Nack>>,
+    nacks: Receiver<NackBatch>,
     signals: SessionSignals,
     video: Option<VideoControl>,
     nacks_seen: u64,
     packets_resent: u64,
     nacks_expired: u64,
+    /// Requested packets not resent: sent too recently for the request.
+    nacks_stale: u64,
     started: Instant,
     last_stats: Instant,
     /// The receiver's sign of life as last read, and when it last moved.
@@ -200,7 +279,7 @@ pub(super) struct Worker {
 impl Worker {
     pub(super) fn new(
         sender: StreamSender,
-        nacks: Receiver<Vec<Nack>>,
+        nacks: Receiver<NackBatch>,
         signals: SessionSignals,
         video: Option<VideoControl>,
     ) -> Self {
@@ -213,6 +292,7 @@ impl Worker {
             nacks_seen: 0,
             packets_resent: 0,
             nacks_expired: 0,
+            nacks_stale: 0,
             started: Instant::now(),
             last_stats: Instant::now(),
             last_alive: (alive, Instant::now()),
@@ -263,17 +343,20 @@ impl Worker {
     /// Takes the NACKs that arrived and resends one burst of repairs, queued
     /// ones included. An expired repair needs a key frame instead.
     fn serve_repairs(&mut self) {
-        let mut pending: Vec<Nack> = Vec::new();
-        while let Ok(nacks) = self.nacks.try_recv() {
-            pending.extend(nacks);
-            if pending.len() > MAX_NACKS_PER_TURN {
+        let mut pending = Vec::new();
+        let mut requests = 0;
+        while let Ok(batch) = self.nacks.try_recv() {
+            requests += batch.nacks.len();
+            pending.push(batch);
+            if requests > MAX_NACKS_PER_TURN {
                 break;
             }
         }
-        self.nacks_seen += pending.len() as u64;
+        self.nacks_seen += requests as u64;
         let outcome = self.sender.retransmit(&pending);
         self.packets_resent += outcome.sent as u64;
         self.nacks_expired += outcome.expired as u64;
+        self.nacks_stale += outcome.stale as u64;
         if outcome.expired > 0 && self.video.is_some() {
             self.signals.key_frame_wanted.store(true, Ordering::Relaxed);
         }
@@ -300,7 +383,11 @@ impl Worker {
     ///   sends back, unless it keeps climbing;
     /// - `dropped`/`window_full` climbing: the receiver is behind and flow
     ///   control skips frames;
-    /// - `resent` climbing: the link is losing packets.
+    /// - `in_flight_full` climbing: video waited longer for acknowledgements
+    ///   than the playout delay leaves room for, and frames were dropped
+    ///   rather than shown late;
+    /// - `resent` climbing: the link is losing packets; `stale` counts
+    ///   requests for packets still on their way, not resent.
     fn log_stats_if_due(&mut self) {
         let window = self.last_stats.elapsed();
         if window < STATS_INTERVAL {
@@ -316,9 +403,11 @@ impl Worker {
             worst_send_ms = worst_send,
             dropped = self.sender.frames_dropped,
             window_full = self.sender.dropped_window,
+            in_flight_full = self.sender.dropped_in_flight,
             unacked = self.sender.unacked_frames(),
             nacks = self.nacks_seen,
             resent = self.packets_resent,
+            stale = self.nacks_stale,
             expired = self.nacks_expired,
             "backlog control"
         );

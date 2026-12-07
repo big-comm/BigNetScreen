@@ -26,7 +26,7 @@ use nd_core::media::{MediaCommand, MediaSource, PlaybackStart, PlaybackState};
 use nd_core::sink::{Sink, UpnpRenderer};
 use nd_core::{NdError, Result};
 use nd_dlna::avtransport;
-use nd_dlna::renderer::{Renderer, accepts};
+use nd_dlna::renderer::{Accepted, Renderer, accepts, accepts_film};
 
 use crate::cast::{CastChannel, DEFAULT_MEDIA_RECEIVER};
 use crate::file_server::{FileServer, MediaFile, MediaKind};
@@ -117,7 +117,7 @@ impl MediaItem {
 
     pub(crate) fn content_type(&self) -> &str {
         match self {
-            Self::File(file) => file.content_type,
+            Self::File(file) => file.cast_content_type(),
             Self::Url { content_type, .. } => content_type,
         }
     }
@@ -133,6 +133,13 @@ impl MediaItem {
         match self {
             Self::File(file) => MediaSource::File(file.path.clone()),
             Self::Url { uri, .. } => MediaSource::Url(uri.clone()),
+        }
+    }
+
+    fn tracks(&self) -> nd_core::media::TrackChoice {
+        match self {
+            Self::File(file) => file.tracks.clone(),
+            Self::Url { .. } => nd_core::media::TrackChoice::default(),
         }
     }
 }
@@ -152,6 +159,8 @@ pub struct MediaStatus {
 struct Shared {
     status: Mutex<MediaStatus>,
     stopping: AtomicBool,
+    /// See [`MediaSession::receiver_fetches`].
+    receiver_fetches: AtomicBool,
     latest: Mutex<Latest>,
 }
 
@@ -333,6 +342,7 @@ impl MediaSession {
                 let outcome = async {
                 let local_files: Vec<_> =
                     files.iter().filter_map(|item| item.file().cloned()).collect();
+                let subtitles = files.first().and_then(MediaItem::file).and_then(read_subtitles);
                 let server = if local_files.is_empty() {
                     None
                 } else {
@@ -363,6 +373,7 @@ impl MediaSession {
                         files,
                         commands,
                         start,
+                        subtitles,
                     );
                     tokio::select! {
                         result = queue => result,
@@ -397,8 +408,9 @@ impl MediaSession {
         )
     }
 
-    /// A DLNA television plays the files itself when it lists their format,
-    /// so music goes as music, and gets them decoded otherwise, as
+    /// A DLNA television plays the files itself when it lists their format
+    /// and decodes their streams (`tv_plays_as_is`), so music goes as music
+    /// and a film is not encoded again, and gets them decoded otherwise, as
     /// [`Self::start_mirroring`] does.
     pub fn start_upnp(
         sink: Arc<dyn Sink>,
@@ -413,26 +425,26 @@ impl MediaSession {
             move |files, shared, mut cancelled, commands| async move {
                 let outcome = async {
                     let tv = Renderer::new(&renderer)?;
-                    let accepted = tv.accepted_types().await.unwrap_or_default();
-                    let native: Option<Vec<MediaFile>> = files
-                        .iter()
-                        .map(|item| match item {
-                            MediaItem::File(file)
-                                if file.kind == MediaKind::Music
-                                    && file.plays_natively()
-                                    && accepts(&accepted, file.content_type) =>
-                            {
-                                Some(file.clone())
+                    let accepted = tv.accepted_formats().await.unwrap_or_default();
+                    let mut native = Some(Vec::with_capacity(files.len()));
+                    for item in &files {
+                        match item {
+                            MediaItem::File(file) if tv_plays_as_is(file, &accepted).await => {
+                                native.get_or_insert_default().push(file.clone());
                             }
-                            _ => None,
-                        })
-                        .collect();
+                            _ => {
+                                native = None;
+                                break;
+                            }
+                        }
+                    }
                     let Some(native) = native else {
                         return DecodedQueue::new(sink, Some(&tv), &shared, cancelled, commands, start)
                             .play(files)
                             .await;
                     };
                     let server = FileServer::start(renderer.address, port, native).await?;
+                    shared.receiver_fetches.store(true, Ordering::Relaxed);
                     let result = tokio::select! {
                         result = upnp_queue::play_upnp_queue(&tv, &server, &shared, files, commands, start) => result,
                         _ = cancelled.changed() => Ok(()),
@@ -473,6 +485,7 @@ impl MediaSession {
                 ..Default::default()
             }),
             stopping: AtomicBool::new(false),
+            receiver_fetches: AtomicBool::new(false),
             latest: Mutex::default(),
         });
         let (cancel, cancelled) = watch::channel(false);
@@ -509,6 +522,12 @@ impl MediaSession {
         })
     }
 
+    /// Whether a DLNA television fetches the files itself, so no stream of
+    /// this computer carries them and the session is under way without one.
+    pub fn receiver_fetches(&self) -> bool {
+        self.shared.receiver_fetches.load(Ordering::Relaxed)
+    }
+
     pub fn status(&self) -> MediaStatus {
         self.shared
             .status
@@ -519,6 +538,42 @@ impl MediaSession {
 
     pub fn is_finished(&self) -> bool {
         self.status().finished
+    }
+}
+
+/// Starts reading the subtitle the player chose for `file` in WebVTT, for a
+/// Chromecast to draw: a subtitle file beside it, or a text track of its own.
+fn read_subtitles(file: &MediaFile) -> Option<cast_queue::PendingSubtitles> {
+    let subtitle = file.tracks.subtitle.clone()?;
+    let path = file.path.clone();
+    let reading = tokio::task::spawn_blocking(move || match subtitle {
+        nd_core::media::Subtitle::File(lines) => nd_core::subtitles::webvtt(&lines),
+        nd_core::media::Subtitle::Track(place) => nd_core::subtitles::embedded_webvtt(&path, place),
+    });
+    Some(cast_queue::PendingSubtitles {
+        style: file.tracks.subtitle_style.clone(),
+        reading,
+    })
+}
+
+/// Whether a DLNA television that lists `accepted` plays `file` as it is,
+/// with the tracks the player chose: music whose format it lists, and a film
+/// it lists in that container and DLNA profile ([`accepts_film`]).
+async fn tv_plays_as_is(file: &MediaFile, accepted: &[Accepted]) -> bool {
+    if !file.plays_natively() {
+        return false;
+    }
+    match file.kind {
+        MediaKind::Music => accepts(accepted, file.content_type),
+        MediaKind::Video => {
+            let source = MediaSource::File(file.path.clone());
+            tokio::task::spawn_blocking(move || nd_core::media::avc_film(&source))
+                .await
+                .ok()
+                .flatten()
+                .is_some_and(|film| accepts_film(accepted, file.content_type, &film))
+        }
+        MediaKind::Photo => false,
     }
 }
 
@@ -582,6 +637,9 @@ mod tests {
             content_type: "video/mp4",
             native: true,
             size: 1,
+            tracks: nd_core::media::TrackChoice::default(),
+            text_subtitle: false,
+            remux: None,
         })
     }
 
@@ -590,6 +648,7 @@ mod tests {
         let shared = Shared {
             status: Mutex::new(MediaStatus::default()),
             stopping: AtomicBool::new(true),
+            receiver_fetches: AtomicBool::new(false),
             latest: Mutex::default(),
         };
         shared.finish(Err(NdError::Protocol("STOP unconfirmed".into())));
@@ -613,6 +672,7 @@ mod tests {
         let shared = Shared {
             status: Mutex::new(MediaStatus::default()),
             stopping: AtomicBool::new(false),
+            receiver_fetches: AtomicBool::new(false),
             latest: Mutex::default(),
         };
         assert_eq!(queue.pending.back().unwrap().0, 1);
@@ -662,8 +722,8 @@ mod tests {
         let item =
             MediaItem::url(server.url(0), "audio/wav".into(), "Test audio".into(), true).unwrap();
         tokio::task::spawn_blocking(move || {
-            let source = VideoSource::Media { source: item.source(), kind: item.kind(), title: item.title() };
-            let description = format!("{} ! fakesink sync=false {} ! audioconvert ! audio/x-raw,format=F32LE,channels=1,rate=48000 ! appsink name=samples sync=false max-buffers=1 drop=true", source.description(), AudioSource::MediaFile.description());
+            let source = VideoSource::Media { source: item.source(), kind: item.kind(), title: item.title(), subtitle: None };
+            let description = format!("{} ! fakesink sync=false {} ! audioconvert ! audio/x-raw,format=F32LE,channels=1,rate=48000 ! appsink name=samples sync=false max-buffers=1 drop=true", source.description(), AudioSource::MediaFile { track: Some(0) }.description());
             let (pipeline, _) = pipeline::build_pipeline(&description, 0).unwrap();
             let _guard = PipelineGuard::new(pipeline.clone());
             let control = FilePlaybackControl::default();
@@ -715,6 +775,7 @@ mod tests {
         let shared = Shared {
             status: Mutex::new(MediaStatus::default()),
             stopping: AtomicBool::new(false),
+            receiver_fetches: AtomicBool::new(false),
             latest: Mutex::default(),
         };
         let mut queue = Queue::new(vec![fixture("a.mp4"), fixture("b.mp4"), fixture("c.mp4")]);

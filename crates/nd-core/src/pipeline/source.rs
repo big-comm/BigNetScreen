@@ -36,9 +36,21 @@ pub const CAPTURE_SOURCE_NAME: &str = "capture";
 pub const FILE_DECODER_NAME: &str = "filedec";
 /// The volume element of a media file's sound, which the player controls set.
 pub const FILE_VOLUME_NAME: &str = "file-volume";
-/// The queue between the file decoder and the mixer, ended at once when the
-/// file has no sound.
+/// The mixer of a media file's sound with live silence; see
+/// [`AudioSource::MediaFile`].
+pub const FILE_MIXER_NAME: &str = "filemix";
+/// The queue between the file decoder and the mixer, whose branch leaves the
+/// mixer when the file turns out to have no sound.
 pub const FILE_AUDIO_QUEUE_NAME: &str = "file-audio-queue";
+/// The element that draws a file's chosen subtitle into its picture.
+pub const FILE_SUBTITLES_NAME: &str = "file-subtitles";
+/// The parser of a subtitle file read beside the video, which a seek moves
+/// with the decoder.
+pub const FILE_SUBTITLE_PARSER_NAME: &str = "file-subtitle-parser";
+/// The subtitle formats the file decoder hands out: text, and the pictures
+/// of DVD, DVB and Blu-ray subtitles.
+const SUBTITLE_CAPS: &str =
+    "capsfilter caps=\"text/x-raw; subpicture/x-dvd; subpicture/x-dvb; subpicture/x-pgs\"";
 
 /// Pins the captured frames to square pixels.
 ///
@@ -117,6 +129,8 @@ pub enum VideoSource {
         kind: crate::media::MediaKind,
         /// What to write across a file that has no picture of its own.
         title: String,
+        /// The subtitle drawn into a film's picture.
+        subtitle: Option<crate::media::Subtitle>,
     },
     /// A still test pattern that needs no capture session.
     Test,
@@ -157,7 +171,8 @@ impl VideoSource {
                 source,
                 kind,
                 title,
-            } => media_description(source, *kind, title),
+                subtitle,
+            } => media_description(source, *kind, title, subtitle.as_ref()),
         }
     }
 }
@@ -199,6 +214,7 @@ fn media_description(
     source: &crate::media::MediaSource,
     kind: crate::media::MediaKind,
     title: &str,
+    subtitle: Option<&crate::media::Subtitle>,
 ) -> String {
     let decoder = match source {
         crate::media::MediaSource::File(path) => format!(
@@ -217,10 +233,20 @@ fn media_description(
                 "{decoder} {FILE_DECODER_NAME}. ! queue ! imagefreeze name=file-photo ! videoconvert"
             )
         }
-        crate::media::MediaKind::Video => format!(
-            "{decoder} \
-             {FILE_DECODER_NAME}. ! queue ! identity name=file-video-sync sync=true ! videoconvert"
-        ),
+        crate::media::MediaKind::Video => match subtitle {
+            None => format!(
+                "{decoder} \
+                 {FILE_DECODER_NAME}. ! queue ! identity name=file-video-sync sync=true ! videoconvert"
+            ),
+            // The subtitle branch comes before the picture's, which ends the
+            // fragment for the caller to continue.
+            Some(subtitle) => format!(
+                "{decoder} {input} \
+                 {FILE_DECODER_NAME}. ! queue ! identity name=file-video-sync sync=true ! videoconvert \
+                 ! subtitleoverlay name={FILE_SUBTITLES_NAME} ! videoconvert",
+                input = subtitle_input(subtitle),
+            ),
+        },
         // A song has no picture; the decoder is still declared for the audio
         // branch, and the screen shows what is playing.
         crate::media::MediaKind::Music => format!(
@@ -231,6 +257,36 @@ fn media_description(
             title = quoted(title),
         ),
     }
+}
+
+/// The branch that feeds the chosen subtitle to [`FILE_SUBTITLES_NAME`].
+fn subtitle_input(subtitle: &crate::media::Subtitle) -> String {
+    match subtitle {
+        crate::media::Subtitle::Track(place) => format!(
+            "{skipped}{FILE_DECODER_NAME}. ! queue ! {SUBTITLE_CAPS} ! {FILE_SUBTITLES_NAME}.subtitle_sink",
+            skipped = skipped_tracks(*place, SUBTITLE_CAPS),
+        ),
+        crate::media::Subtitle::File(path) => format!(
+            "filesrc location={} ! subparse name={FILE_SUBTITLE_PARSER_NAME} \
+             ! queue ! {FILE_SUBTITLES_NAME}.subtitle_sink",
+            quoted(&path.to_string_lossy())
+        ),
+    }
+}
+
+/// Branches that take the decoder's first `count` tracks of the kind `caps`
+/// lets through and discard them, so the next branch for that kind gets the
+/// chosen one.
+///
+/// The decoder hands each new track to the first branch still waiting for one
+/// whose elements take its kind, in the order the description declares them,
+/// and it decodes every track whether or not a branch takes it.
+fn skipped_tracks(count: u32, caps: &str) -> String {
+    (0..count)
+        .map(|_| {
+            format!("{FILE_DECODER_NAME}. ! queue ! {caps} ! fakesink sync=false async=false ")
+        })
+        .collect()
 }
 
 /// Where the streamed programme's audio comes from.
@@ -252,8 +308,9 @@ pub enum AudioSource {
     /// The computer's sound and the microphone, mixed.
     SystemAndMic { monitor: Monitor, volume: f64 },
     /// The sound of the media file being played, from the same decoder that
-    /// produces its picture.
-    MediaFile,
+    /// produces its picture: the audio track at place `track`, none when
+    /// `None`. See [`crate::media::TrackChoice`].
+    MediaFile { track: Option<u32> },
 }
 
 /// Which output's monitor "the computer's sound" means.
@@ -359,14 +416,24 @@ impl AudioSource {
             // unlinked, and a muxer would wait forever for that track; the
             // mixed-in silence keeps the branch producing. Not
             // `ignore-inactive-pads`: before any pad has data, it ends the mix.
-            AudioSource::MediaFile => format!(
-                "audiomixer name=filemix latency=20000000 \
-                 audiotestsrc name=file-silence is-live=true wave=silence samplesperbuffer=480 \
-                 ! audioconvert ! audioresample ! audio/x-raw,rate=48000,channels=2 ! filemix. \
-                 {FILE_DECODER_NAME}. ! queue name={FILE_AUDIO_QUEUE_NAME} ! identity name=file-audio-sync sync=true ! audioconvert ! audioresample \
-                 ! audio/x-raw,rate=48000,channels=2 ! filemix. \
-                 filemix. ! volume name={FILE_VOLUME_NAME}"
-            ),
+            // No track: no branch for the file's sound, the silence alone.
+            AudioSource::MediaFile { track } => {
+                let file_sound = match track {
+                    Some(place) => format!(
+                        "{skipped}{FILE_DECODER_NAME}. ! queue name={FILE_AUDIO_QUEUE_NAME} \
+                         ! identity name=file-audio-sync sync=true ! audioconvert ! audioresample \
+                         ! audio/x-raw,rate=48000,channels=2 ! {FILE_MIXER_NAME}. ",
+                        skipped = skipped_tracks(*place, "audio/x-raw")
+                    ),
+                    None => String::new(),
+                };
+                format!(
+                    "audiomixer name={FILE_MIXER_NAME} latency=20000000 \
+                     audiotestsrc name=file-silence is-live=true wave=silence samplesperbuffer=480 \
+                     ! audioconvert ! audioresample ! audio/x-raw,rate=48000,channels=2 ! {FILE_MIXER_NAME}. \
+                     {file_sound}{FILE_MIXER_NAME}. ! volume name={FILE_VOLUME_NAME}"
+                )
+            }
         }
     }
 }
@@ -525,11 +592,13 @@ mod tests {
         // On a loaded machine the silence starts late, and the file has no
         // sound yet: the mix must wait for it, not end.
         init().unwrap();
-        let mix = AudioSource::MediaFile.description().replacen(
-            "wave=silence samplesperbuffer=480",
-            "wave=silence samplesperbuffer=480 ! identity sleep-time=500000",
-            1,
-        );
+        let mix = AudioSource::MediaFile { track: Some(0) }
+            .description()
+            .replacen(
+                "wave=silence samplesperbuffer=480",
+                "wave=silence samplesperbuffer=480 ! identity sleep-time=500000",
+                1,
+            );
         let description = format!(
             "audiotestsrc is-live=true ! valve drop=true ! identity name=filedec \
              {mix} ! appsink name=out sync=false"

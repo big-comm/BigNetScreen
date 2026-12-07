@@ -116,6 +116,10 @@ impl AppModel {
             self.options
                 .emit(OptionsMsg::VirtualAvailable(self.state.virtual_available));
         }
+        let streaming = !self.state.session.is_idle();
+        if streaming != was_streaming {
+            self.options.emit(OptionsMsg::Sharing(streaming));
+        }
         // The status line changes without focus moving, so a screen reader
         // is told about the moments that matter.
         if searching_changed

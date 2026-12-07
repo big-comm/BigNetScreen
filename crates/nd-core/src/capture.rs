@@ -86,6 +86,16 @@ pub struct MediaPlayback {
     pub kind: crate::media::MediaKind,
     /// The name to show when the file has no picture of its own.
     pub title: String,
+    pub tracks: crate::media::TrackChoice,
+}
+
+impl MediaPlayback {
+    /// The file's own sound, the chosen track of it.
+    pub fn audio_source(&self) -> crate::pipeline::AudioSource {
+        crate::pipeline::AudioSource::MediaFile {
+            track: self.tracks.audio,
+        }
+    }
 }
 
 impl CaptureSource {
@@ -117,7 +127,7 @@ impl CaptureSource {
     /// goes out with the computer's system audio over it.
     pub fn audio_source(&self) -> crate::pipeline::AudioSource {
         match &self.media {
-            Some(_) => crate::pipeline::AudioSource::MediaFile,
+            Some(playback) => playback.audio_source(),
             None => crate::pipeline::AudioSource::detect(),
         }
     }
@@ -130,6 +140,7 @@ impl CaptureSource {
                 source: playback.source.clone(),
                 kind: playback.kind,
                 title: playback.title.clone(),
+                subtitle: playback.tracks.subtitle.clone(),
             };
         }
         VideoSource::PipeWire {
@@ -217,6 +228,7 @@ mod tests {
                 source: crate::media::MediaSource::File("/nonexistent.mp4".into()),
                 kind: crate::media::MediaKind::Video,
                 title: String::new(),
+                tracks: crate::media::TrackChoice::default(),
             },
             (1280, 720),
         );

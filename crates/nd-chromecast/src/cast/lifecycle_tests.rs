@@ -299,6 +299,7 @@ async fn media_load_applies_settings_before_play() {
                         muted: true,
                         height: 0,
                     }),
+                    None,
                 )
                 .await;
             assert_eq!(result.is_ok(), confirmed_volume, "{result:?}");

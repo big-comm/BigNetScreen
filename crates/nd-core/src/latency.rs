@@ -62,17 +62,14 @@ pub const FILM_PIPELINE_LATENCY_MS: u64 = 400;
 /// The playout delay asked of a Cast receiver in [`Profile::Film`].
 pub const FILM_PLAYOUT_DELAY_MS: u32 = 400;
 
-/// The playout delay asked of a Cast receiver in [`Profile::Low`].
+/// The playout delay a Cast session in [`Profile::Low`] asks for.
 ///
-/// Zero: ask the receiver to show each frame as it arrives and hold nothing.
-/// Every millisecond here is added to the delay between the screen and the
-/// television, and this profile is the one a person picks to *use* the computer
-/// on that television rather than watch it.
-///
-/// The trade: with no buffer a late packet is too late, and on a congested
-/// network that is a visible stutter. Zero has not been verified against a
-/// receiver; 50 ms has.
-pub const LOW_PLAYOUT_DELAY_MS: u32 = 0;
+/// A receiver with its own player holds every frame this long, so it is delay
+/// between the screen and the television; Chromium's player, which mirrors on
+/// Google TV since Google Cast 3.74, shows frames by their timestamps and only
+/// gives up repairing a frame after it. Never zero: Chromium refuses an offer
+/// of zero and ends the session.
+pub const LOW_PLAYOUT_DELAY_MS: u32 = 5;
 
 static PROFILE: AtomicU8 = AtomicU8::new(0);
 

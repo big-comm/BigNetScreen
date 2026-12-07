@@ -35,6 +35,8 @@ tokio = { workspace = true, features = ["process"] }
 gettext-rs = { version = "0.8", features = ["gettext-system"] }
 relm4 = { version = "0.11", features = ["libadwaita"] }
 big-gtk-kit.workspace = true
+# The user's Pictures, Videos and Music folders.
+big-os-kit.workspace = true
 # The floor big-gtk-kit requires.
 adw = { package = "libadwaita", version = "0.9", features = ["v1_9"] }
 gtk = { package = "gtk4", version = "0.11", features = ["v4_22"] }

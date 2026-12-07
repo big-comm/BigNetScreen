@@ -241,6 +241,7 @@ mod tests {
                     source: nd_core::media::MediaSource::File("/nonexistent.mkv".into()),
                     kind: nd_core::media::MediaKind::Video,
                     title: "gone".into(),
+                    tracks: nd_core::media::TrackChoice::default(),
                 },
                 (320, 180),
             )

@@ -12,12 +12,12 @@ cargo test --locked --workspace
 cargo test --locked --workspace --doc
 cargo build --locked --release -p nd-gui
 python3 scripts/check-project.py
-python3 scripts/kit_revision.py --check
+python3 <big-gtk-kit checkout>/scripts/kit_revision.py --check
 python3 scripts/test-project-tools.py
 make locale
 ```
 
-The declared MSRV is Rust 1.98.1 and has its own CI job. CI (`.github/workflows/ci.yml`) runs the Rust gates, the MSRV check, the desktop entry and AppStream validators, `msgfmt --check` on every catalogue, a POT freshness check, both project scripts and `cargo audit`. `scripts/kit_revision.py --check` requires one big-gtk-kit revision in every manifest and lockfile; it joins CI once the kit is pinned from GitHub. `cargo deny check` applies the license, source and advisory policy in `deny.toml`. An advisory check without a current advisory database counts as not run.
+The declared MSRV is Rust 1.100.0 and has its own CI job. CI (`.github/workflows/ci.yml`) runs the Rust gates, the MSRV check, the desktop entry and AppStream validators, `msgfmt --check` on every catalogue, a POT freshness check, both project scripts and `cargo audit`. The kit's `scripts/kit_revision.py --check`, run from the repository root, requires one big-gtk-kit revision in every manifest and lockfile; it joins CI once the kit is pinned from GitHub. `cargo deny check` applies the license, source and advisory policy in `deny.toml`. An advisory check without a current advisory database counts as not run.
 
 The Cast HTTP integration test runs a real GStreamer encoder and muxer and downloads from the real server; a release also decodes a capture independently, for example with FFmpeg. Protocol writer tests exercise the wire format against simulated peers, so physical reconnection belongs to the hardware matrix.
 

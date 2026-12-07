@@ -122,8 +122,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 source: nd_core::media::MediaSource::File(path.into()),
                 kind: nd_core::media::MediaKind::Video,
                 title: "BigNetScreen test".into(),
+                subtitle: None,
             };
-            AudioSource::MediaFile
+            AudioSource::MediaFile { track: Some(0) }
         } else {
             AudioSource::Silence
         };

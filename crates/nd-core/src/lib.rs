@@ -10,22 +10,27 @@
 //! - GStreamer pipeline construction ([`pipeline`]), where the encoding and
 //!   latency policy for every transmission path lives;
 //! - the preferences ([`settings`], [`latency`]) and the HTTP server Cast and
-//!   DLNA receivers fetch the stream from ([`stream_server`]).
+//!   DLNA receivers fetch the stream from ([`stream_server`]);
+//! - text escaped for the XML and HTML documents sent to receivers ([`xml`]).
 
 pub mod capture;
 pub mod dummy;
 pub mod error;
 pub mod latency;
+mod matroska;
 pub mod media;
 pub mod meta;
 pub mod persistence;
 pub mod pipeline;
 pub mod provider;
 pub mod radio;
+pub mod remux;
 pub mod secret;
 pub mod settings;
 pub mod sink;
 pub mod stream_server;
+pub mod subtitles;
 pub mod virtual_sink;
+pub mod xml;
 
 pub use error::{NdError, Result};

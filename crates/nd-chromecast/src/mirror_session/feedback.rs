@@ -2,29 +2,39 @@
 //! UDP socket, routed to the track it names.
 //!
 //! Acknowledgements move each track's [`AckWindow`], retransmission requests
-//! go to that track's [`super::worker`], and picture-loss requests ask the
-//! video thread for a key frame. Every accepted packet is also the receiver's
-//! sign of life.
+//! go to that track's [`super::worker`], receiver reports and the playout
+//! delay the receiver applies go to the track's [`Link`], and picture-loss
+//! requests ask the video thread for a key frame. Every accepted packet is
+//! also the receiver's sign of life.
 
 use std::collections::HashMap;
 use std::net::UdpSocket;
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::{Receiver, SyncSender, TrySendError};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Instant;
 
 use nd_core::{NdError, Result};
 
 use super::worker::SessionSignals;
 use crate::flow::AckWindow;
+use crate::link::Link;
 use crate::mirror::Negotiated;
-use crate::rtcp::{Nack, parse_cast_feedbacks, picture_loss_for};
+use crate::rtcp::{Nack, parse_cast_feedbacks, picture_loss_for, report_block_for};
 
 /// NACK batches a track's inbox holds; the receiver repeats what is dropped.
 const NACK_INBOX: usize = 64;
 
+/// The retransmission requests of one feedback packet, and when it arrived.
+pub(super) struct NackBatch {
+    pub(super) arrival: Instant,
+    pub(super) nacks: Vec<Nack>,
+}
+
 struct Track {
     window: Arc<Mutex<AckWindow>>,
-    nacks: SyncSender<Vec<Nack>>,
+    link: Arc<Mutex<Link>>,
+    nacks: SyncSender<NackBatch>,
 }
 
 /// Where each piece of feedback goes, keyed by our stream's SSRC.
@@ -58,20 +68,40 @@ impl FeedbackRoutes {
         }
     }
 
-    /// Routes feedback for the track sent as `ssrc` to `window`, and returns
-    /// the inbox its retransmission requests arrive in.
+    /// Routes feedback for the track sent as `ssrc` to `window` and `link`,
+    /// and returns the inbox its retransmission requests arrive in.
     pub(super) fn add_track(
         &mut self,
         ssrc: u32,
         window: Arc<Mutex<AckWindow>>,
-    ) -> Receiver<Vec<Nack>> {
+        link: Arc<Mutex<Link>>,
+    ) -> Receiver<NackBatch> {
         let (nacks, inbox) = std::sync::mpsc::sync_channel(NACK_INBOX);
-        self.tracks.insert(ssrc, Track { window, nacks });
+        self.tracks.insert(
+            ssrc,
+            Track {
+                window,
+                link,
+                nacks,
+            },
+        );
         inbox
     }
 
     /// Applies one datagram. Malformed or foreign packets change nothing.
     fn route(&self, packet: &[u8], signals: &SessionSignals) {
+        let arrival = Instant::now();
+        for (sender_ssrc, track) in &self.tracks {
+            if let Some(receiver_ssrc) = self.receiver_ssrcs.get(sender_ssrc)
+                && let Some(block) = report_block_for(packet, *receiver_ssrc, *sender_ssrc)
+            {
+                track
+                    .link
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .report_received(block, arrival);
+            }
+        }
         if let Some(sender_ssrc) = self.video_ssrc
             && let Some(receiver_ssrc) = self.receiver_ssrcs.get(&sender_ssrc)
             && picture_loss_for(packet, *receiver_ssrc, sender_ssrc)
@@ -97,8 +127,17 @@ impl FeedbackRoutes {
                 continue;
             }
             signals.receiver_alive.fetch_add(1, Ordering::Relaxed);
-            if !feedback.nacks.is_empty()
-                && let Err(TrySendError::Full(_)) = track.nacks.try_send(feedback.nacks)
+            track
+                .link
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .set_receiver_delay(feedback.playout_delay_ms);
+            let batch = NackBatch {
+                arrival,
+                nacks: feedback.nacks,
+            };
+            if !batch.nacks.is_empty()
+                && let Err(TrySendError::Full(_)) = track.nacks.try_send(batch)
             {
                 tracing::trace!("NACK inbox full; the receiver will ask again");
             }
@@ -176,8 +215,8 @@ mod tests {
         let (mut routes, video, audio) = routes();
         let video_window = Arc::new(Mutex::new(AckWindow::default()));
         let audio_window = Arc::new(Mutex::new(AckWindow::default()));
-        let video_nacks = routes.add_track(video, video_window.clone());
-        let audio_nacks = routes.add_track(audio, audio_window.clone());
+        let video_nacks = routes.add_track(video, video_window.clone(), Arc::default());
+        let audio_nacks = routes.add_track(audio, audio_window.clone(), Arc::default());
         for id in 0..3 {
             video_window.lock().unwrap().sent(id);
             audio_window.lock().unwrap().sent(id);
@@ -187,7 +226,7 @@ mod tests {
         routes.route(&feedback(VIDEO_RECEIVER, video, 0, Some(1)), &signals);
         assert_eq!(video_window.lock().unwrap().checkpoint(), 0);
         assert_eq!(audio_window.lock().unwrap().checkpoint(), -1);
-        assert_eq!(video_nacks.try_recv().unwrap()[0].frame_id, 1);
+        assert_eq!(video_nacks.try_recv().unwrap().nacks[0].frame_id, 1);
         assert!(audio_nacks.try_recv().is_err());
         assert_eq!(signals.receiver_alive.load(Ordering::Relaxed), 1);
 

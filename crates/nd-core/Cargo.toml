@@ -10,6 +10,8 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+# `persistence`: atomic private writes and the XDG base directories.
+big-os-kit.workspace = true
 thiserror.workspace = true
 async-trait.workspace = true
 tracing.workspace = true

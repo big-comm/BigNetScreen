@@ -26,7 +26,7 @@ edition = "2024"
 license = "GPL-3.0-or-later"
 authors = ["Tales A. Mendonça", "BigCommunity"]
 repository = "https://github.com/big-comm/BigNetScreen"
-rust-version = "1.98.1"
+rust-version = "1.100.0"
 publish = false
 
 [workspace.dependencies]
@@ -42,10 +42,11 @@ nd-dlna = { path = "crates/nd-dlna" }
 nd-service = { path = "crates/nd-service" }
 
 # Shared dependencies
-# The shared BigLinux GTK kit. Development pin on the local checkout: a
-# file:// source cannot ship, so it moves to https://github.com/biglinux/big-gtk-kit,
-# same revision, before a release.
-big-gtk-kit = { git = "file:///code/big-gtk-kit", rev = "082018536b8c6a19bead3fc0b2cf8a4d76b5be7c" }
+# The shared BigLinux GTK kit, pinned to a revision of its published main.
+big-gtk-kit = { git = "https://github.com/biglinux/big-gtk-kit", rev = "de6ae1f919f2dd124c4af143b93a828934fac897" }
+# The kit's GTK-free crate: atomic writes and the user's folders. Same
+# source and revision as big-gtk-kit.
+big-os-kit = { git = "https://github.com/biglinux/big-gtk-kit", rev = "de6ae1f919f2dd124c4af143b93a828934fac897" }
 thiserror = "2"
 async-trait = "0.1"
 tracing = "0.1"

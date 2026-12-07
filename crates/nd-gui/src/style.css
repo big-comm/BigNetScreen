@@ -17,8 +17,11 @@
 .hero-card .access-url { font-size: 1.2rem; font-weight: 700; color: @accent_fg_color; }
 .hero-card .access-pin { font-size: 2.6rem; font-weight: 800; letter-spacing: 0.25em; color: @accent_fg_color; }
 .hero-card .qr-frame { background-color: white; border-radius: 10px; padding: 6px; }
-.hero-card button.destructive-action { background-color: @accent_fg_color; color: @destructive_color; }
-.hero-card button.destructive-action:hover { background-color: shade(@accent_fg_color, 0.92); }
+/* Not `.destructive-action`: a desktop stylesheet tints that class, and it
+   outranks the application's, so on the accent card it lost its contrast. */
+.hero-card button.hero-stop { background-color: @accent_fg_color; color: @destructive_bg_color; }
+.hero-card button.hero-stop:hover { background-color: color-mix(in srgb, @accent_fg_color 92%, black); }
+.hero-card button.hero-stop:active { background-color: color-mix(in srgb, @accent_fg_color 84%, black); }
 .hero-card .hero-chip { background-color: alpha(@accent_fg_color, 0.15); border-radius: 999px; padding: 3px 12px; color: @accent_fg_color; }
 .device-list { border-radius: 16px; }
 .device-row { padding: 10px 14px; }
@@ -91,18 +94,3 @@ overlay:not(.cards-open) .options-list > row.option-row:hover:not(:disabled),
 .option-row.applied .option-value { color: @accent_color; font-weight: bold; opacity: 1; }
 /* The open card shows the value; the row's keeps its place. */
 .option-row.card-open .option-value { opacity: 0; }
-.option-card { padding: 16px; }
-.card-description { opacity: 0.75; }
-/* A card's choices are tiles; the picked one is tinted and outlined. The
-   radio stays for screen readers and the keyboard, out of sight. */
-checkbutton.option { min-height: 24px; padding: 10px 12px; border-radius: 10px; box-shadow: inset 0 0 0 1px alpha(currentColor, 0.18); }
-checkbutton.option > radio { opacity: 0; min-width: 0; min-height: 0; margin: 0; padding: 0; border: none; -gtk-icon-size: 0; }
-checkbutton.option:hover { background-color: alpha(currentColor, 0.06); }
-checkbutton.option:checked { background-color: alpha(@accent_bg_color, 0.12); box-shadow: inset 0 0 0 2px alpha(@accent_bg_color, 0.7); }
-checkbutton.option:checked .option-name { font-weight: 600; }
-checkbutton.option:focus-visible { outline: 2px solid @accent_color; outline-offset: 2px; }
-checkbutton.option:disabled { opacity: 0.5; }
-.option-detail { font-size: 0.9em; opacity: 0.75; }
-/* A row that does not apply dims its name and badge, not its reason. */
-.option-row:disabled .option-title, .option-row:disabled .option-badge { opacity: 0.45; }
-.option-row:disabled .option-reason { opacity: 0.75; }

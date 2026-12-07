@@ -48,7 +48,7 @@ pub(crate) struct Window {
 }
 
 impl Window {
-    fn congested(&self) -> bool {
+    pub(crate) fn congested(&self) -> bool {
         if self.frames_dropped > 0 {
             return true;
         }

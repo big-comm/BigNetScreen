@@ -40,6 +40,15 @@ disallowed-methods = [
     { path = "gtk4::Switch::set_active", reason = "cancels a click's slide even when the value is unchanged (GTK 4.22), so a refresh swallows the click; use `big_gtk_kit::switch::set_active`" },
     { path = "glib::SourceId::remove", reason = "panics when the source already ran, which aborts inside a GLib callback; use `big_gtk_kit::source::remove`" },
     { path = "gio::Menu::append_section", reason = "GTK 4.22's menu tracker leaks unmerged section links; keep menus flat" },
+    # Owners in big-os-kit, which writes and finds files the same way in every
+    # BigLinux program.
+    { path = "std::fs::rename", reason = "replace a file with `nd_core::persistence::write_private`, which writes through `big_os_kit::storage::atomic_write_private`" },
+    { path = "glib::user_special_dir", reason = "use `big_os_kit::settings::user_dir`" },
+    { path = "glib::home_dir", reason = "use `big_os_kit::settings::home_dir`, which refuses a relative home" },
+    { path = "glib::user_config_dir", reason = "use `nd_core::persistence::app_dir`, or `big_os_kit::settings::config_home_checked`" },
+    { path = "glib::user_data_dir", reason = "use `nd_core::persistence::app_dir`, or `big_os_kit::settings::data_home_checked`" },
+    { path = "glib::user_state_dir", reason = "use `nd_core::persistence::app_dir`, or `big_os_kit::settings::state_home_checked`" },
+    { path = "glib::user_cache_dir", reason = "use `big_os_kit::settings::cache_home_checked`" },
 ]
 disallowed-types = [
     { path = "libadwaita::InlineViewSwitcher", reason = "leaks a widget tree per page (libadwaita 1.9); use `big_gtk_kit::view_switcher::toggles_for` over a `gtk::Stack`" },
