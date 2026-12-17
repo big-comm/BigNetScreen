@@ -186,8 +186,9 @@ fn finish_file_sources(pipeline: &gst::Pipeline) {
 /// Holds the tracks at the transport-stream muxer (`mux`) until every track
 /// has caps there, so its first program table lists them all.
 ///
-/// A file's tracks are decoded at their own pace, and a 60 Hz screen's
-/// picture reaches the muxer before its sound.
+/// Every multiplexed path needs it (DLNA, the Cast fallback, Miracast): a
+/// file's tracks are decoded at their own pace, and a 60 Hz screen's picture
+/// reaches the muxer before its sound.
 fn start_mux_with_every_track(pipeline: &gst::Pipeline) {
     let Some(mux) = pipeline.by_name("mux") else {
         return;

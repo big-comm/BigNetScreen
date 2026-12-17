@@ -1,5 +1,5 @@
-//! A file or a screen sent as an MPEG transport stream must announce every
-//! track in its very first program table.
+//! A transport stream, for a file or a screen, must announce every track in
+//! its very first program table.
 //!
 //! An integration test, not a unit test beside the pipeline code: it encodes
 //! for real, and run alongside the unit tests it would starve the
@@ -9,10 +9,13 @@ use std::sync::atomic::AtomicBool;
 
 use gst::prelude::*;
 use gstreamer as gst;
-use nd_core::pipeline::{self, AudioSource, PipelineGuard, StreamConfig, VideoSource, VideoTarget};
+use nd_core::pipeline::{
+    self, AudioSource, PipelineGuard, StreamConfig, VideoSource, VideoTarget, WfdTransport,
+};
 
-/// Guards: regression: a Panasonic that reads a first table without the sound
-/// track gives up on the stream when the next table adds it.
+/// A Panasonic that reads a first table without the sound gives up on the
+/// stream when the next table adds it, and a Miracast sink drops a programme
+/// missing either track.
 #[test]
 fn first_pmt_lists_every_track() {
     pipeline::init().unwrap();
@@ -30,33 +33,53 @@ fn first_pmt_lists_every_track() {
         title: "first table".into(),
         subtitle: None,
     };
+    let file_cfg = StreamConfig {
+        width: 320,
+        height: 240,
+        audio: AudioSource::MediaFile { track: Some(0) },
+        ..Default::default()
+    };
+    // A live screen at 60 Hz, where the picture reaches the muxer before the sound.
+    let screen_cfg = StreamConfig {
+        width: 320,
+        height: 240,
+        fps: 60,
+        audio: AudioSource::Silence,
+        ..Default::default()
+    };
+    let screen = VideoSource::Test;
+    let frame = VideoTarget::Exact((320, 240));
+    let wfd = WfdTransport::new(std::net::Ipv4Addr::LOCALHOST.into(), 19_000);
 
-    // A file, and a live screen at 60 Hz padded as DLNA sends it: at that
-    // rate its picture reaches the muxer before its sound.
+    // Each pipeline that multiplexes, with where its delivery to the receiver begins.
     let mut incomplete = Vec::new();
-    for (source, audio, fps, mux_bitrate_bps) in [
-        (file, AudioSource::MediaFile { track: Some(0) }, 30, None),
+    for (name, cfg, description, delivery) in [
         (
-            VideoSource::Test,
-            AudioSource::Silence,
-            60,
-            Some(15_000_000),
+            "file",
+            &file_cfg,
+            pipeline::ts_http_pipeline_description(&file_cfg, &file, frame, None),
+            "multisocketsink",
+        ),
+        (
+            "DLNA screen",
+            &screen_cfg,
+            pipeline::ts_http_pipeline_description(&screen_cfg, &screen, frame, Some(15_000_000)),
+            "multisocketsink",
+        ),
+        (
+            "Cast screen",
+            &screen_cfg,
+            pipeline::ts_http_pipeline_description(&screen_cfg, &screen, frame, None),
+            "multisocketsink",
+        ),
+        (
+            "Miracast screen",
+            &screen_cfg,
+            pipeline::wfd_pipeline_description(&screen_cfg, &screen, &wfd),
+            "rtpmp2tpay",
         ),
     ] {
-        let cfg = StreamConfig {
-            width: 320,
-            height: 240,
-            fps,
-            audio,
-            ..Default::default()
-        };
-        let description = pipeline::ts_http_pipeline_description(
-            &cfg,
-            &source,
-            VideoTarget::Exact((320, 240)),
-            mux_bitrate_bps,
-        );
-        let start = description.find("multisocketsink").unwrap();
+        let start = description.find(delivery).unwrap();
         let end = description[start..].find(&cfg.audio.description()).unwrap() + start;
         let description = format!(
             "{}appsink name=ts sync=false {}",
@@ -76,7 +99,7 @@ fn first_pmt_lists_every_track() {
                     "try-pull-sample",
                     &[&gst::ClockTime::from_seconds(5)],
                 )
-                .expect("the multiplex must produce data");
+                .unwrap_or_else(|| panic!("{name}: the multiplex must produce data"));
             ts.extend_from_slice(&sample.buffer().unwrap().map_readable().unwrap());
             if let Some(types) = first_pmt_stream_types(&ts) {
                 break types;
@@ -84,7 +107,7 @@ fn first_pmt_lists_every_track() {
         };
         drop(guard);
         if !(stream_types.contains(&0x1b) && stream_types.contains(&0x0f)) {
-            incomplete.push(format!("{source:?}: {stream_types:x?}"));
+            incomplete.push(format!("{name}: {stream_types:x?}"));
         }
     }
     std::fs::remove_file(&path).unwrap();
