@@ -423,7 +423,7 @@ impl Tables {
     /// frame a join point: tables of its own, or the last ones put in front.
     /// Every other buffer becomes `DELTA_UNIT`. Null and PCR-only packets do
     /// not count: a padded multiplex writes them ahead of a frame in the same
-    /// buffer.
+    /// buffer, and the copied tables then go in front of them.
     fn mark(&mut self, buffer: gst::Buffer) -> gst::Buffer {
         let mut key_frame = None;
         if let Ok(map) = buffer.map_readable() {
@@ -436,7 +436,7 @@ impl Tables {
                 .collect();
             let mut opens_with_tables = false;
             let mut filler_only = true;
-            for packet in &packets {
+            for (index, packet) in packets.iter().enumerate() {
                 let pid = ts_pid(packet);
                 if pid == 0 {
                     if let Some(pmt_pid) = pmt_pid(packet) {
@@ -444,7 +444,7 @@ impl Tables {
                         self.pmt.get_or_insert((pmt_pid, Vec::new()));
                     }
                     self.pat = Some(packet.to_vec());
-                    opens_with_tables |= filler_only;
+                    opens_with_tables |= index == 0;
                 } else if let Some((_, pmt)) =
                     self.pmt.as_mut().filter(|(pmt_pid, _)| *pmt_pid == pid)
                 {
@@ -461,8 +461,9 @@ impl Tables {
                         None
                     };
                     break;
+                } else {
+                    filler_only &= pid == NULL_PID || ts_payload(packet).is_none();
                 }
-                filler_only &= pid == NULL_PID || ts_payload(packet).is_none();
             }
         }
         if let Some(data) = key_frame {
@@ -830,6 +831,43 @@ mod tests {
             assert_eq!(pmt_pid(pat), expected, "{pat:02x?}");
         }
         assert_eq!(pmt_pid(&muxer_pat[..180]), None, "a cut packet");
+    }
+
+    #[test]
+    fn join_point_opens_with_pat() {
+        crate::pipeline::init().unwrap();
+        let packet = |header: [u8; 6]| {
+            let mut packet = [0xff; TS_PACKET];
+            packet[..6].copy_from_slice(&header);
+            packet
+        };
+        let pat = *include_bytes!("../tests/fixtures/mpegtsmux-pat.ts");
+        let pmt = packet([0x47, 0x40, 0x20, 0x10, 0x00, 0x02]);
+        let null = packet([0x47, 0x1f, 0xff, 0x10, 0xff, 0xff]);
+        // Adaptation field only, carrying a PCR.
+        let pcr = packet([0x47, 0x00, 0x41, 0x20, 0xb7, 0x10]);
+        let sound = packet([0x47, 0x40, 0x42, 0x10, 0x00, 0x00]);
+        // Adaptation field flagging random access, then the payload.
+        let key = packet([0x47, 0x40, 0x41, 0x30, 0x07, 0x40]);
+
+        let mut tables = Tables::default();
+        for (packets, joins) in [
+            (vec![null, pat, pmt, key], true),
+            (vec![null, pcr, null, key], true),
+            (vec![pat, pmt, key], true),
+            (vec![sound, key], false),
+        ] {
+            let marked = tables.mark(gst::Buffer::from_slice(packets.concat()));
+            let data = marked.map_readable().unwrap();
+            assert_eq!(
+                !marked.flags().contains(gst::BufferFlags::DELTA_UNIT),
+                joins,
+                "{packets:02x?}"
+            );
+            if joins {
+                assert_eq!(&data[..3], &[0x47, 0x40, 0x00], "{packets:02x?}");
+            }
+        }
     }
 
     #[tokio::test]
