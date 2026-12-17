@@ -96,8 +96,8 @@ pub async fn ensure() -> Result<()> {
     }
     // The quotes are part of the value `pactl` parses, not shell syntax: it
     // joins its arguments with spaces, so the property list needs its own.
-    // `biglinux.output.destination` asks BigShell's sound menu to list the card
-    // as an output a person chooses, where it otherwise folds virtual sinks away.
+    // `biglinux.output.destination` asks BigDesktop's audio applet to list the
+    // card as an output a person chooses; it folds other virtual sinks away.
     pactl(&[
         "load-module",
         "module-null-sink",
@@ -130,7 +130,7 @@ mod tests {
     /// Only meaningful against a running sound server, so it is not part of the
     /// ordinary gate. `cargo test -p nd-core -- --ignored virtual_sound_card`
     #[tokio::test]
-    #[ignore = "needs a running PipeWire or PulseAudio"]
+    #[ignore = "needs a running PipeWire"]
     async fn virtual_sound_card_lifecycle() {
         let was_there = exists().await.unwrap();
         ensure().await.expect("create");
@@ -148,24 +148,23 @@ mod tests {
         assert!(!exists().await.unwrap(), "removed but still found");
         remove().await.expect("removing twice is not an error");
 
-        // The sound server's own view of a card made here: the name a person
-        // reads, and the mark BigShell's sound menu lists it by.
         ensure().await.expect("create once more");
         let sinks = pactl(&["list", "sinks"]).await.unwrap();
         let ours = sinks
             .split("\n\n")
             .find(|sink| sink.contains(&format!("node.name = \"{SINK_NAME}\"")))
-            .expect("the card among the sinks");
-        for property in [
-            format!("device.description = \"{DESCRIPTION}\""),
-            "biglinux.output.destination = \"true\"".to_owned(),
-        ] {
-            assert!(ours.contains(&property), "{property} missing from {ours}");
-        }
+            .unwrap_or_default()
+            .to_owned();
         if !was_there {
             remove()
                 .await
                 .expect("leave the machine without the card it did not have");
+        }
+        for property in [
+            format!("device.description = \"{DESCRIPTION}\""),
+            "biglinux.output.destination = \"true\"".to_owned(),
+        ] {
+            assert!(ours.contains(&property), "{property} missing from {ours:?}");
         }
     }
 }
