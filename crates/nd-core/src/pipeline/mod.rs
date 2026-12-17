@@ -183,11 +183,13 @@ fn finish_file_sources(pipeline: &gst::Pipeline) {
     });
 }
 
-/// Holds a file's tracks at the transport-stream muxer (`mux`) until every
-/// track has caps there, so its first program table lists them all.
+/// Holds the tracks at the transport-stream muxer (`mux`) until every track
+/// has caps there, so its first program table lists them all.
+///
+/// A file's tracks are decoded at their own pace, and a 60 Hz screen's
+/// picture reaches the muxer before its sound.
 fn start_mux_with_every_track(pipeline: &gst::Pipeline) {
-    let (Some(_), Some(mux)) = (pipeline.by_name(FILE_DECODER_NAME), pipeline.by_name("mux"))
-    else {
+    let Some(mux) = pipeline.by_name("mux") else {
         return;
     };
     let held = Arc::new(Mutex::new(Vec::new()));

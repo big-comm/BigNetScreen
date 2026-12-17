@@ -1,5 +1,5 @@
-//! A file sent as an MPEG transport stream must announce its picture in the
-//! very first program table.
+//! A file or a screen sent as an MPEG transport stream must announce every
+//! track in its very first program table.
 //!
 //! An integration test, not a unit test beside the pipeline code: it encodes
 //! for real, and run alongside the unit tests it would starve the
@@ -11,8 +11,10 @@ use gst::prelude::*;
 use gstreamer as gst;
 use nd_core::pipeline::{self, AudioSource, PipelineGuard, StreamConfig, VideoSource, VideoTarget};
 
+/// Guards: regression: a Panasonic that reads a first table without the sound
+/// track gives up on the stream when the next table adds it.
 #[test]
-fn first_pmt_announces_the_picture() {
+fn first_pmt_lists_every_track() {
     pipeline::init().unwrap();
     let path = std::env::temp_dir().join(format!("nd-first-pmt-{}.webm", std::process::id()));
     write_fixture(&format!(
@@ -22,52 +24,73 @@ fn first_pmt_announces_the_picture() {
          audiotestsrc num-buffers=94 ! audio/x-raw,rate=48000 ! vorbisenc ! mux.",
         path.display()
     ));
-
-    let cfg = StreamConfig {
-        width: 320,
-        height: 240,
-        audio: AudioSource::MediaFile { track: Some(0) },
-        ..Default::default()
-    };
-    let source = VideoSource::Media {
+    let file = VideoSource::Media {
         source: nd_core::media::MediaSource::File(path.clone()),
         kind: nd_core::media::MediaKind::Video,
         title: "first table".into(),
         subtitle: None,
     };
-    let description =
-        pipeline::ts_http_pipeline_description(&cfg, &source, VideoTarget::Exact((320, 240)), None);
-    let start = description.find("multisocketsink").unwrap();
-    let end = description[start..].find(" audiomixer").unwrap() + start;
-    let description = format!(
-        "{}appsink name=ts sync=false{}",
-        &description[..start],
-        &description[end..]
-    );
-    let (built, _events) = pipeline::build_pipeline(&description, cfg.latency_ms()).unwrap();
-    let guard = PipelineGuard::new(built);
-    guard.pipeline().set_state(gst::State::Playing).unwrap();
-    let sink = guard.pipeline().by_name("ts").unwrap();
 
-    // Pull the multiplex until its first program table has gone by.
-    let mut ts = Vec::new();
-    let stream_types = loop {
-        let sample = sink
-            .emit_by_name::<Option<gst::Sample>>(
-                "try-pull-sample",
-                &[&gst::ClockTime::from_seconds(5)],
-            )
-            .expect("the multiplex must produce data");
-        ts.extend_from_slice(&sample.buffer().unwrap().map_readable().unwrap());
-        if let Some(types) = first_pmt_stream_types(&ts) {
-            break types;
+    // A file, and a live screen at 60 Hz padded as DLNA sends it: at that
+    // rate its picture reaches the muxer before its sound.
+    let mut incomplete = Vec::new();
+    for (source, audio, fps, mux_bitrate_bps) in [
+        (file, AudioSource::MediaFile { track: Some(0) }, 30, None),
+        (
+            VideoSource::Test,
+            AudioSource::Silence,
+            60,
+            Some(15_000_000),
+        ),
+    ] {
+        let cfg = StreamConfig {
+            width: 320,
+            height: 240,
+            fps,
+            audio,
+            ..Default::default()
+        };
+        let description = pipeline::ts_http_pipeline_description(
+            &cfg,
+            &source,
+            VideoTarget::Exact((320, 240)),
+            mux_bitrate_bps,
+        );
+        let start = description.find("multisocketsink").unwrap();
+        let end = description[start..].find(&cfg.audio.description()).unwrap() + start;
+        let description = format!(
+            "{}appsink name=ts sync=false {}",
+            &description[..start],
+            &description[end..]
+        );
+        let (built, _events) = pipeline::build_pipeline(&description, cfg.latency_ms()).unwrap();
+        let guard = PipelineGuard::new(built);
+        guard.pipeline().set_state(gst::State::Playing).unwrap();
+        let sink = guard.pipeline().by_name("ts").unwrap();
+
+        // Pull the multiplex until its first program table has gone by.
+        let mut ts = Vec::new();
+        let stream_types = loop {
+            let sample = sink
+                .emit_by_name::<Option<gst::Sample>>(
+                    "try-pull-sample",
+                    &[&gst::ClockTime::from_seconds(5)],
+                )
+                .expect("the multiplex must produce data");
+            ts.extend_from_slice(&sample.buffer().unwrap().map_readable().unwrap());
+            if let Some(types) = first_pmt_stream_types(&ts) {
+                break types;
+            }
+        };
+        drop(guard);
+        if !(stream_types.contains(&0x1b) && stream_types.contains(&0x0f)) {
+            incomplete.push(format!("{source:?}: {stream_types:x?}"));
         }
-    };
-    drop(guard);
+    }
     std::fs::remove_file(&path).unwrap();
     assert!(
-        stream_types.contains(&0x1b) && stream_types.contains(&0x0f),
-        "the first program table must list H.264 and AAC, got {stream_types:x?}"
+        incomplete.is_empty(),
+        "the first program table must list H.264 and AAC: {incomplete:?}"
     );
 }
 
