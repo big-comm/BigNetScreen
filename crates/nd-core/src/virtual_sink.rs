@@ -148,10 +148,24 @@ mod tests {
         assert!(!exists().await.unwrap(), "removed but still found");
         remove().await.expect("removing twice is not an error");
 
-        if was_there {
-            ensure()
+        // The sound server's own view of a card made here: the name a person
+        // reads, and the mark BigShell's sound menu lists it by.
+        ensure().await.expect("create once more");
+        let sinks = pactl(&["list", "sinks"]).await.unwrap();
+        let ours = sinks
+            .split("\n\n")
+            .find(|sink| sink.contains(&format!("node.name = \"{SINK_NAME}\"")))
+            .expect("the card among the sinks");
+        for property in [
+            format!("device.description = \"{DESCRIPTION}\""),
+            "biglinux.output.destination = \"true\"".to_owned(),
+        ] {
+            assert!(ours.contains(&property), "{property} missing from {ours}");
+        }
+        if !was_there {
+            remove()
                 .await
-                .expect("put back what the machine already had");
+                .expect("leave the machine without the card it did not have");
         }
     }
 }
