@@ -94,13 +94,18 @@ pub async fn ensure() -> Result<()> {
     if exists().await? {
         return Ok(());
     }
-    // The inner quotes are part of the value `pactl` parses, not shell syntax:
-    // this is passed as one argv element, so the shell never sees it.
+    // The quotes are part of the value `pactl` parses, not shell syntax: it
+    // joins its arguments with spaces, so the property list needs its own.
+    // `biglinux.output.destination` asks BigShell's sound menu to list the card
+    // as an output a person chooses, where it otherwise folds virtual sinks away.
     pactl(&[
         "load-module",
         "module-null-sink",
         &format!("sink_name={SINK_NAME}"),
-        &format!("sink_properties=device.description=\"{DESCRIPTION}\""),
+        &format!(
+            "sink_properties='device.description=\"{DESCRIPTION}\" \
+             biglinux.output.destination=true'"
+        ),
     ])
     .await?;
     tracing::info!(sink = SINK_NAME, "virtual sound card created");
