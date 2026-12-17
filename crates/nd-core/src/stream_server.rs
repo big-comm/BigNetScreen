@@ -420,10 +420,11 @@ struct Tables {
 
 impl Tables {
     /// Remembers the tables in `buffer`, and makes a buffer that opens a key
-    /// frame a join point: tables of its own, or the last ones put in front.
+    /// frame a join point: tables of its own when they come first, or else the
+    /// last ones put in front, even of tables the buffer repeats further in.
     /// Every other buffer becomes `DELTA_UNIT`. Null and PCR-only packets do
     /// not count: a padded multiplex writes them ahead of a frame in the same
-    /// buffer, and the copied tables then go in front of them.
+    /// buffer.
     fn mark(&mut self, buffer: gst::Buffer) -> gst::Buffer {
         let mut key_frame = None;
         if let Ok(map) = buffer.map_readable() {
