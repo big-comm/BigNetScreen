@@ -94,13 +94,18 @@ pub async fn ensure() -> Result<()> {
     if exists().await? {
         return Ok(());
     }
-    // The inner quotes are part of the value `pactl` parses, not shell syntax:
-    // this is passed as one argv element, so the shell never sees it.
+    // The quotes are part of the value `pactl` parses, not shell syntax: it
+    // joins its arguments with spaces, so the property list needs its own.
+    // `biglinux.output.destination` asks BigDesktop's audio applet to list the
+    // card as an output a person chooses; it folds other virtual sinks away.
     pactl(&[
         "load-module",
         "module-null-sink",
         &format!("sink_name={SINK_NAME}"),
-        &format!("sink_properties=device.description=\"{DESCRIPTION}\""),
+        &format!(
+            "sink_properties='device.description=\"{DESCRIPTION}\" \
+             biglinux.output.destination=true'"
+        ),
     ])
     .await?;
     tracing::info!(sink = SINK_NAME, "virtual sound card created");
@@ -125,7 +130,7 @@ mod tests {
     /// Only meaningful against a running sound server, so it is not part of the
     /// ordinary gate. `cargo test -p nd-core -- --ignored virtual_sound_card`
     #[tokio::test]
-    #[ignore = "needs a running PipeWire or PulseAudio"]
+    #[ignore = "needs a running PipeWire"]
     async fn virtual_sound_card_lifecycle() {
         let was_there = exists().await.unwrap();
         ensure().await.expect("create");
@@ -143,10 +148,23 @@ mod tests {
         assert!(!exists().await.unwrap(), "removed but still found");
         remove().await.expect("removing twice is not an error");
 
-        if was_there {
-            ensure()
+        ensure().await.expect("create once more");
+        let sinks = pactl(&["list", "sinks"]).await.unwrap();
+        let ours = sinks
+            .split("\n\n")
+            .find(|sink| sink.contains(&format!("node.name = \"{SINK_NAME}\"")))
+            .unwrap_or_default()
+            .to_owned();
+        if !was_there {
+            remove()
                 .await
-                .expect("put back what the machine already had");
+                .expect("leave the machine without the card it did not have");
+        }
+        for property in [
+            format!("device.description = \"{DESCRIPTION}\""),
+            "biglinux.output.destination = \"true\"".to_owned(),
+        ] {
+            assert!(ours.contains(&property), "{property} missing from {ours:?}");
         }
     }
 }

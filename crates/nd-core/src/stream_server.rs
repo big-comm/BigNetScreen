@@ -420,8 +420,11 @@ struct Tables {
 
 impl Tables {
     /// Remembers the tables in `buffer`, and makes a buffer that opens a key
-    /// frame a join point: tables of its own, or the last ones put in front.
-    /// Every other buffer becomes `DELTA_UNIT`.
+    /// frame a join point: tables of its own when they come first, or else the
+    /// last ones put in front, even of tables the buffer repeats further in.
+    /// Every other buffer becomes `DELTA_UNIT`. Null and PCR-only packets do
+    /// not count: a padded multiplex writes them ahead of a frame in the same
+    /// buffer.
     fn mark(&mut self, buffer: gst::Buffer) -> gst::Buffer {
         let mut key_frame = None;
         if let Ok(map) = buffer.map_readable() {
@@ -433,6 +436,7 @@ impl Tables {
                 .take_while(|packet| packet[0] == 0x47)
                 .collect();
             let mut opens_with_tables = false;
+            let mut filler_only = true;
             for (index, packet) in packets.iter().enumerate() {
                 let pid = ts_pid(packet);
                 if pid == 0 {
@@ -449,7 +453,7 @@ impl Tables {
                 } else if random_access(packet) {
                     key_frame = if opens_with_tables {
                         Some(map.to_vec())
-                    } else if index == 0
+                    } else if filler_only
                         && let (Some(pat), Some((_, pmt))) = (&self.pat, &self.pmt)
                         && !pmt.is_empty()
                     {
@@ -458,6 +462,8 @@ impl Tables {
                         None
                     };
                     break;
+                } else {
+                    filler_only &= pid == NULL_PID || ts_payload(packet).is_none();
                 }
             }
         }
@@ -475,6 +481,7 @@ impl Tables {
 }
 
 const TS_PACKET: usize = 188;
+const NULL_PID: u16 = 0x1fff;
 
 fn ts_pid(packet: &[u8]) -> u16 {
     (u16::from(packet[1] & 0x1f) << 8) | u16::from(packet[2])
@@ -827,132 +834,173 @@ mod tests {
         assert_eq!(pmt_pid(&muxer_pat[..180]), None, "a cut packet");
     }
 
+    #[test]
+    fn join_point_opens_with_pat() {
+        crate::pipeline::init().unwrap();
+        let packet = |header: [u8; 6]| {
+            let mut packet = [0xff; TS_PACKET];
+            packet[..6].copy_from_slice(&header);
+            packet
+        };
+        let pat = *include_bytes!("../tests/fixtures/mpegtsmux-pat.ts");
+        let pmt = packet([0x47, 0x40, 0x20, 0x10, 0x00, 0x02]);
+        let null = packet([0x47, 0x1f, 0xff, 0x10, 0xff, 0xff]);
+        // Adaptation field only, carrying a PCR.
+        let pcr = packet([0x47, 0x00, 0x41, 0x20, 0xb7, 0x10]);
+        let sound = packet([0x47, 0x40, 0x42, 0x10, 0x00, 0x00]);
+        // Adaptation field flagging random access, then the payload.
+        let key = packet([0x47, 0x40, 0x41, 0x30, 0x07, 0x40]);
+
+        let mut tables = Tables::default();
+        for (packets, joins) in [
+            (vec![null, pat, pmt, key], true),
+            (vec![null, pcr, null, key], true),
+            (vec![pat, pmt, key], true),
+            (vec![sound, key], false),
+        ] {
+            let marked = tables.mark(gst::Buffer::from_slice(packets.concat()));
+            let data = marked.map_readable().unwrap();
+            assert_eq!(
+                !marked.flags().contains(gst::BufferFlags::DELTA_UNIT),
+                joins,
+                "{packets:02x?}"
+            );
+            if joins {
+                assert_eq!(&data[..3], &[0x47, 0x40, 0x00], "{packets:02x?}");
+            }
+        }
+    }
+
     #[tokio::test]
     async fn late_receiver_starts_at_key_frame() {
         use crate::pipeline::{self, PipelineGuard, StreamConfig, VideoSource, VideoTarget};
         use gst::prelude::*;
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-        // A key frame a second, as the DLNA stream has.
-        let cfg = StreamConfig {
-            width: 320,
-            height: 240,
-            ..Default::default()
-        };
-        let description = pipeline::ts_http_pipeline_description(
-            &cfg,
-            &VideoSource::Test,
-            VideoTarget::Exact((320, 240)),
-            Some(2_000_000),
-        );
-        let (built, _events) = pipeline::build_pipeline(&description, cfg.latency_ms()).unwrap();
-        let guard = PipelineGuard::new(built);
-        let pipeline = guard.pipeline().clone();
-        let sink = pipeline.by_name(pipeline::TS_HTTP_SINK_NAME).unwrap();
-        let server = StreamServer {
-            listener: TcpListener::bind("127.0.0.1:0").await.unwrap(),
-            path: "/test".into(),
-            allowed: IpAddr::V4(Ipv4Addr::LOCALHOST),
-            local_addr: "127.0.0.1:0".parse().unwrap(),
-            media: DLNA_MEDIA,
-            attendance: Arc::default(),
-        };
-        let address = server.listener.local_addr().unwrap();
-        let (cancel, cancelled) = tokio::sync::watch::channel(false);
-        let serving = tokio::spawn(async move {
-            server
-                .serve(
-                    sink,
-                    || {
-                        pipeline
-                            .set_state(gst::State::Playing)
-                            .map(|_| ())
-                            .map_err(|err| NdError::Gst(err.to_string()))
-                    },
-                    cancelled,
-                )
-                .await
-        });
-        let join = || async {
-            let mut client = tokio::net::TcpStream::connect(address).await.unwrap();
-            client
-                .write_all(b"GET /test HTTP/1.1\r\nHost: localhost\r\n\r\n")
-                .await
-                .unwrap();
-            client
-        };
+        // A key frame a second, as the DLNA stream has; at the higher rate the
+        // muxer pads ahead of each key frame within the same write.
+        for mux_bitrate_bps in [2_000_000, 15_000_000] {
+            let cfg = StreamConfig {
+                width: 320,
+                height: 240,
+                ..Default::default()
+            };
+            let description = pipeline::ts_http_pipeline_description(
+                &cfg,
+                &VideoSource::Test,
+                VideoTarget::Exact((320, 240)),
+                Some(mux_bitrate_bps),
+            );
+            let (built, _events) =
+                pipeline::build_pipeline(&description, cfg.latency_ms()).unwrap();
+            let guard = PipelineGuard::new(built);
+            let pipeline = guard.pipeline().clone();
+            let sink = pipeline.by_name(pipeline::TS_HTTP_SINK_NAME).unwrap();
+            let server = StreamServer {
+                listener: TcpListener::bind("127.0.0.1:0").await.unwrap(),
+                path: "/test".into(),
+                allowed: IpAddr::V4(Ipv4Addr::LOCALHOST),
+                local_addr: "127.0.0.1:0".parse().unwrap(),
+                media: DLNA_MEDIA,
+                attendance: Arc::default(),
+            };
+            let address = server.listener.local_addr().unwrap();
+            let (cancel, cancelled) = tokio::sync::watch::channel(false);
+            let serving = tokio::spawn(async move {
+                server
+                    .serve(
+                        sink,
+                        || {
+                            pipeline
+                                .set_state(gst::State::Playing)
+                                .map(|_| ())
+                                .map_err(|err| NdError::Gst(err.to_string()))
+                        },
+                        cancelled,
+                    )
+                    .await
+            });
+            let join = || async {
+                let mut client = tokio::net::TcpStream::connect(address).await.unwrap();
+                client
+                    .write_all(b"GET /test HTTP/1.1\r\nHost: localhost\r\n\r\n")
+                    .await
+                    .unwrap();
+                client
+            };
 
-        // The first receiver starts the pipeline and keeps it running until
-        // its stream holds a second key frame to join at.
-        let mut first = join().await;
-        let first_received = Arc::new(Mutex::new(Vec::new()));
-        let draining = tokio::spawn({
-            let first_received = first_received.clone();
-            async move {
+            // The first receiver starts the pipeline and keeps it running until
+            // its stream holds a second key frame to join at.
+            let mut first = join().await;
+            let first_received = Arc::new(Mutex::new(Vec::new()));
+            let draining = tokio::spawn({
+                let first_received = first_received.clone();
+                async move {
+                    let mut buffer = vec![0; 65536];
+                    while let Ok(n) = first.read(&mut buffer).await
+                        && n > 0
+                    {
+                        first_received
+                            .lock()
+                            .unwrap()
+                            .extend_from_slice(&buffer[..n]);
+                    }
+                }
+            });
+            let first_key_frames = tokio::time::timeout(Duration::from_secs(30), async {
+                loop {
+                    let key_frames = key_frame_pts(http_body(&first_received.lock().unwrap()));
+                    if key_frames.len() >= 2 {
+                        break key_frames;
+                    }
+                    tokio::time::sleep(Duration::from_millis(50)).await;
+                }
+            })
+            .await
+            .expect("the first receiver must get two key frames");
+
+            let mut second = join().await;
+            let mut received = Vec::new();
+            let _ = tokio::time::timeout(Duration::from_secs(10), async {
                 let mut buffer = vec![0; 65536];
-                while let Ok(n) = first.read(&mut buffer).await
+                while let Ok(n) = second.read(&mut buffer).await
                     && n > 0
                 {
-                    first_received
-                        .lock()
-                        .unwrap()
-                        .extend_from_slice(&buffer[..n]);
+                    received.extend_from_slice(&buffer[..n]);
+                    if !key_frame_pts(http_body(&received)).is_empty() {
+                        break;
+                    }
                 }
-            }
-        });
-        let first_key_frames = tokio::time::timeout(Duration::from_secs(30), async {
-            loop {
-                let key_frames = key_frame_pts(http_body(&first_received.lock().unwrap()));
-                if key_frames.len() >= 2 {
-                    break key_frames;
-                }
-                tokio::time::sleep(Duration::from_millis(50)).await;
-            }
-        })
-        .await
-        .expect("the first receiver must get two key frames");
+            })
+            .await;
+            let body = http_body(&received);
+            let joined_at = key_frame_pts(body).first().copied();
+            assert!(
+                joined_at > first_key_frames.first().copied(),
+                "{mux_bitrate_bps} bit/s: a late receiver joins at a key frame after the \
+                 stream's first: joined at {joined_at:?}, stream key frames at {first_key_frames:?}"
+            );
+            // Its first packet is the PAT, and its first picture a key frame.
+            assert_eq!(
+                body.get(..3),
+                Some(&[0x47, 0x40, 0x00][..]),
+                "{mux_bitrate_bps} bit/s: joined mid-stream"
+            );
+            let video = video_payload(body);
+            let first_slice = video
+                .windows(4)
+                .find(|w| w[..3] == [0, 0, 1] && matches!(w[3] & 0x1f, 1 | 5))
+                .map(|w| w[3] & 0x1f);
+            assert_eq!(
+                first_slice,
+                Some(5),
+                "{mux_bitrate_bps} bit/s: a receiver that joins late starts before a key frame"
+            );
 
-        let mut second = join().await;
-        let mut received = Vec::new();
-        let _ = tokio::time::timeout(Duration::from_secs(10), async {
-            let mut buffer = vec![0; 65536];
-            while let Ok(n) = second.read(&mut buffer).await
-                && n > 0
-            {
-                received.extend_from_slice(&buffer[..n]);
-                if !key_frame_pts(http_body(&received)).is_empty() {
-                    break;
-                }
-            }
-        })
-        .await;
-        let body = http_body(&received);
-        let joined_at = key_frame_pts(body).first().copied();
-        assert!(
-            joined_at > first_key_frames.first().copied(),
-            "a late receiver joins at a key frame after the stream's first: \
-             joined at {joined_at:?}, stream key frames at {first_key_frames:?}"
-        );
-        // Its first packet is the PAT, and its first picture a key frame.
-        assert_eq!(
-            body.get(..3),
-            Some(&[0x47, 0x40, 0x00][..]),
-            "joined mid-stream"
-        );
-        let video = video_payload(body);
-        let first_slice = video
-            .windows(4)
-            .find(|w| w[..3] == [0, 0, 1] && matches!(w[3] & 0x1f, 1 | 5))
-            .map(|w| w[3] & 0x1f);
-        assert_eq!(
-            first_slice,
-            Some(5),
-            "a receiver that joins late starts before a key frame"
-        );
-
-        cancel.send_replace(true);
-        let _ = serving.await;
-        draining.abort();
-        drop(guard);
+            cancel.send_replace(true);
+            let _ = serving.await;
+            draining.abort();
+            drop(guard);
+        }
     }
 }

@@ -1,5 +1,5 @@
-//! A file sent as an MPEG transport stream must announce its picture in the
-//! very first program table.
+//! A transport stream, for a file or a screen, must announce every track in
+//! its very first program table.
 //!
 //! An integration test, not a unit test beside the pipeline code: it encodes
 //! for real, and run alongside the unit tests it would starve the
@@ -9,10 +9,15 @@ use std::sync::atomic::AtomicBool;
 
 use gst::prelude::*;
 use gstreamer as gst;
-use nd_core::pipeline::{self, AudioSource, PipelineGuard, StreamConfig, VideoSource, VideoTarget};
+use nd_core::pipeline::{
+    self, AudioSource, PipelineGuard, StreamConfig, VideoSource, VideoTarget, WfdTransport,
+};
 
+/// A Panasonic that reads a first table without the sound gives up on the
+/// stream when the next table adds it, and a Miracast sink drops a programme
+/// missing either track.
 #[test]
-fn first_pmt_announces_the_picture() {
+fn first_pmt_lists_every_track() {
     pipeline::init().unwrap();
     let path = std::env::temp_dir().join(format!("nd-first-pmt-{}.webm", std::process::id()));
     write_fixture(&format!(
@@ -22,52 +27,93 @@ fn first_pmt_announces_the_picture() {
          audiotestsrc num-buffers=94 ! audio/x-raw,rate=48000 ! vorbisenc ! mux.",
         path.display()
     ));
-
-    let cfg = StreamConfig {
-        width: 320,
-        height: 240,
-        audio: AudioSource::MediaFile { track: Some(0) },
-        ..Default::default()
-    };
-    let source = VideoSource::Media {
+    let file = VideoSource::Media {
         source: nd_core::media::MediaSource::File(path.clone()),
         kind: nd_core::media::MediaKind::Video,
         title: "first table".into(),
         subtitle: None,
     };
-    let description =
-        pipeline::ts_http_pipeline_description(&cfg, &source, VideoTarget::Exact((320, 240)), None);
-    let start = description.find("multisocketsink").unwrap();
-    let end = description[start..].find(" audiomixer").unwrap() + start;
-    let description = format!(
-        "{}appsink name=ts sync=false{}",
-        &description[..start],
-        &description[end..]
-    );
-    let (built, _events) = pipeline::build_pipeline(&description, cfg.latency_ms()).unwrap();
-    let guard = PipelineGuard::new(built);
-    guard.pipeline().set_state(gst::State::Playing).unwrap();
-    let sink = guard.pipeline().by_name("ts").unwrap();
-
-    // Pull the multiplex until its first program table has gone by.
-    let mut ts = Vec::new();
-    let stream_types = loop {
-        let sample = sink
-            .emit_by_name::<Option<gst::Sample>>(
-                "try-pull-sample",
-                &[&gst::ClockTime::from_seconds(5)],
-            )
-            .expect("the multiplex must produce data");
-        ts.extend_from_slice(&sample.buffer().unwrap().map_readable().unwrap());
-        if let Some(types) = first_pmt_stream_types(&ts) {
-            break types;
-        }
+    let file_cfg = StreamConfig {
+        width: 320,
+        height: 240,
+        audio: AudioSource::MediaFile { track: Some(0) },
+        ..Default::default()
     };
-    drop(guard);
+    // A live screen at 60 Hz, where the picture reaches the muxer before the sound.
+    let screen_cfg = StreamConfig {
+        width: 320,
+        height: 240,
+        fps: 60,
+        audio: AudioSource::Silence,
+        ..Default::default()
+    };
+    let screen = VideoSource::Test;
+    let frame = VideoTarget::Exact((320, 240));
+    let wfd = WfdTransport::new(std::net::Ipv4Addr::LOCALHOST.into(), 19_000);
+
+    // Each pipeline that multiplexes, with where its delivery to the receiver begins.
+    let mut incomplete = Vec::new();
+    for (name, cfg, description, delivery) in [
+        (
+            "file",
+            &file_cfg,
+            pipeline::ts_http_pipeline_description(&file_cfg, &file, frame, None),
+            "multisocketsink",
+        ),
+        (
+            "DLNA screen",
+            &screen_cfg,
+            pipeline::ts_http_pipeline_description(&screen_cfg, &screen, frame, Some(15_000_000)),
+            "multisocketsink",
+        ),
+        (
+            "Cast screen",
+            &screen_cfg,
+            pipeline::ts_http_pipeline_description(&screen_cfg, &screen, frame, None),
+            "multisocketsink",
+        ),
+        (
+            "Miracast screen",
+            &screen_cfg,
+            pipeline::wfd_pipeline_description(&screen_cfg, &screen, &wfd),
+            "rtpmp2tpay",
+        ),
+    ] {
+        let start = description.find(delivery).unwrap();
+        let end = description[start..].find(&cfg.audio.description()).unwrap() + start;
+        let description = format!(
+            "{}appsink name=ts sync=false {}",
+            &description[..start],
+            &description[end..]
+        );
+        let (built, _events) = pipeline::build_pipeline(&description, cfg.latency_ms()).unwrap();
+        let guard = PipelineGuard::new(built);
+        guard.pipeline().set_state(gst::State::Playing).unwrap();
+        let sink = guard.pipeline().by_name("ts").unwrap();
+
+        // Pull the multiplex until its first program table has gone by.
+        let mut ts = Vec::new();
+        let stream_types = loop {
+            let sample = sink
+                .emit_by_name::<Option<gst::Sample>>(
+                    "try-pull-sample",
+                    &[&gst::ClockTime::from_seconds(5)],
+                )
+                .unwrap_or_else(|| panic!("{name}: the multiplex must produce data"));
+            ts.extend_from_slice(&sample.buffer().unwrap().map_readable().unwrap());
+            if let Some(types) = first_pmt_stream_types(&ts) {
+                break types;
+            }
+        };
+        drop(guard);
+        if !(stream_types.contains(&0x1b) && stream_types.contains(&0x0f)) {
+            incomplete.push(format!("{name}: {stream_types:x?}"));
+        }
+    }
     std::fs::remove_file(&path).unwrap();
     assert!(
-        stream_types.contains(&0x1b) && stream_types.contains(&0x0f),
-        "the first program table must list H.264 and AAC, got {stream_types:x?}"
+        incomplete.is_empty(),
+        "the first program table must list H.264 and AAC: {incomplete:?}"
     );
 }
 
