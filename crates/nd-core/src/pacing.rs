@@ -2,7 +2,8 @@
 //! [`MAX_BURST_BITRATE`] over each [`BURST_INTERVAL`], as Open Screen's sender
 //! paces them.
 //!
-//! Cast mirroring sends each packet through [`BurstPacer::send`].
+//! Cast mirroring sends each packet through [`BurstPacer::send`]; the Miracast
+//! RTP sink waits in [`BurstPacer::wait_for_room`] before each packet.
 
 use std::io;
 use std::net::UdpSocket;

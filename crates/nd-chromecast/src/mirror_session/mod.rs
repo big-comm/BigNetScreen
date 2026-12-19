@@ -301,7 +301,7 @@ async fn mirror_config(
         // becomes one enormous frame: hundreds of datagrams the pacer lets out
         // a burst at a time, and the update shows only when the last arrives.
         // The encoder cannot know a frame is a burst on a paced link.
-        vbv_frames: pipeline::CAST_VBV_FRAMES,
+        vbv_frames: pipeline::PACED_VBV_FRAMES,
         // The receiver asks for a key frame when it needs one, and NACK
         // repairs loss before that; a scheduled one only makes the picture
         // pulse.

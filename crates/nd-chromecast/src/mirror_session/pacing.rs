@@ -1,5 +1,5 @@
-//! The ceiling the Cast pacer puts on video. The pacer itself lives in
-//! [`nd_core::pacing`]. Video and its repairs share one, audio has
+//! The ceiling the Cast pacer puts on video. The pacer itself is shared with
+//! Miracast: [`nd_core::pacing`]. Video and its repairs share one, audio has
 //! its own (see [`super::track_senders`]).
 
 use nd_core::pacing::MAX_BURST_BITRATE;

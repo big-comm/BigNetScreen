@@ -605,6 +605,10 @@ async fn probe_encoder(
 ) -> Result<pipeline::MonitoredPipeline> {
     let encoder = stream_cfg.encoder;
     let monitored = pipeline::build_monitored(desc, stream_cfg.latency_ms(), encoder)?;
+    if let Err(err) = pipeline::pace_rtp(&monitored.pipeline) {
+        monitored.shutdown();
+        return Err(err);
+    }
 
     let startup_guard = pipeline::PipelineGuard::new(monitored.pipeline.clone());
     if let Err(err) = monitored.pipeline.set_state(gst::State::Playing) {
