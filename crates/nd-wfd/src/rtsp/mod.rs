@@ -563,8 +563,8 @@ async fn start_pipeline(
     let candidates = pipeline::encoder_candidates(driver, pipeline::Acceleration::preferred());
     if candidates.is_empty() {
         return Err(NdError::Unsupported(
-            "no H.264 encoder available — install gst-plugins-ugly (x264) \
-             or gst-plugins-bad (openh264/va)"
+            "no H.264 encoder available: install gst-plugins-ugly (x264), \
+             gst-plugins-bad (openh264) or gst-plugin-va (VA-API)"
                 .into(),
         ));
     }

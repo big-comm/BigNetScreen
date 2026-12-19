@@ -15,7 +15,8 @@ depends=(
   'gstreamer'
   'gst-plugins-base'
   'gst-plugins-good'
-  'gst-plugins-bad'      # mpegtsmux, openh264, va
+  'gst-plugins-bad'      # mpegtsmux, openh264
+  'gst-plugin-va'        # vah264enc, vapostproc: encoding on Intel and AMD GPUs
   'gst-plugins-ugly'     # x264enc
   'gst-libav'            # avenc_aac
   'gst-plugin-pipewire'  # pipewiresrc
