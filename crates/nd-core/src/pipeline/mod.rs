@@ -64,8 +64,8 @@ pub use ts_http::{
     ts_http_pipeline_description,
 };
 pub use wfd::{
-    LOCAL_RTP_PORT, WFD_AUDIO_PID, WFD_GOP_SECONDS, WFD_MIN_QP, WFD_VIDEO_PID, WfdTransport,
-    pace_rtp, wfd_pipeline_description,
+    LOCAL_RTP_PORT, SHARED_RADIO_MAX_BITRATE_KBPS, WFD_AUDIO_PID, WFD_GOP_SECONDS, WFD_MIN_QP,
+    WFD_VIDEO_PID, WfdTransport, pace_rtp, wfd_pipeline_description,
 };
 
 /// The memoised result of `gst::init()`.

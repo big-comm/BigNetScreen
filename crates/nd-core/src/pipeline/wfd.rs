@@ -51,6 +51,16 @@ fn rtp_sink_syncs_to_clock(source: &VideoSource) -> bool {
 /// at a visible cost in sharpness.
 pub const WFD_MIN_QP: u32 = 32;
 
+/// The ceiling on this path's video bitrate when the radio is shared (see
+/// [`WfdTransport::shared_radio`]), in kbit/s.
+///
+/// A laptop's one radio often serves the home network on another channel at
+/// the same time and leaves the sink's channel for up to 200 ms at once. The
+/// stream must leave room to catch up after each absence: at 15 Mbit/s the
+/// send queue fills and the sink freezes. Other Wi-Fi Display sources send 4
+/// to 8 Mbit/s.
+pub const SHARED_RADIO_MAX_BITRATE_KBPS: u32 = 10_000;
+
 /// Seconds between scheduled key frames on this path.
 ///
 /// Each key frame is the largest burst a session sends, and on a shared radio
@@ -97,7 +107,7 @@ pub fn pace_rtp(pipeline: &gst::Pipeline) -> Result<()> {
     Ok(())
 }
 
-/// A WFD session's RTP destination.
+/// A WFD session's RTP destination and the link that carries it.
 #[derive(Clone, Copy, Debug)]
 pub struct WfdTransport {
     /// The sink's address on the Wi-Fi Direct or LAN link.
@@ -106,6 +116,9 @@ pub struct WfdTransport {
     pub rtp_port: u16,
     /// Local source RTP port.
     pub local_rtp_port: u16,
+    /// Whether the radio carrying the link also serves another network, which
+    /// holds the bitrate to [`SHARED_RADIO_MAX_BITRATE_KBPS`].
+    pub shared_radio: bool,
 }
 
 impl WfdTransport {
@@ -114,6 +127,7 @@ impl WfdTransport {
             sink_ip,
             rtp_port,
             local_rtp_port: LOCAL_RTP_PORT,
+            shared_radio: false,
         }
     }
 }
@@ -139,10 +153,16 @@ pub fn wfd_pipeline_description(
     source: &VideoSource,
     transport: &WfdTransport,
 ) -> String {
+    let bitrate_kbps = if transport.shared_radio {
+        cfg.scaled_bitrate_kbps().min(SHARED_RADIO_MAX_BITRATE_KBPS)
+    } else {
+        cfg.scaled_bitrate_kbps()
+    };
     // The caps below pin the profile, so the encoder must not be told
     // otherwise: CABAC under constrained baseline is a stream the sink refuses.
     let cfg = &StreamConfig {
         profile: H264Profile::ConstrainedBaseline,
+        bitrate_kbps,
         gop_seconds: WFD_GOP_SECONDS,
         vbv_frames: PACED_VBV_FRAMES,
         min_qp: WFD_MIN_QP,
@@ -185,6 +205,11 @@ mod tests {
     use std::net::Ipv4Addr;
 
     fn wfd_desc(cfg: &StreamConfig) -> String {
+        let transport = WfdTransport::new(IpAddr::V4(Ipv4Addr::new(192, 168, 49, 1)), 19000);
+        wfd_desc_over(cfg, &transport)
+    }
+
+    fn wfd_desc_over(cfg: &StreamConfig, transport: &WfdTransport) -> String {
         let src = VideoSource::PipeWire {
             fd: Some(7),
             node_id: 42,
@@ -192,8 +217,7 @@ mod tests {
             size: None,
             min_buffers: None,
         };
-        let transport = WfdTransport::new(IpAddr::V4(Ipv4Addr::new(192, 168, 49, 1)), 19000);
-        wfd_pipeline_description(cfg, &src, &transport)
+        wfd_pipeline_description(cfg, &src, transport)
     }
 
     #[test]
@@ -224,6 +248,26 @@ mod tests {
             ..Default::default()
         };
         assert!(wfd_desc(&cfg).contains("key-int-max=600 "));
+    }
+
+    #[test]
+    fn shared_radio_caps_the_bitrate() {
+        let shared = WfdTransport {
+            shared_radio: true,
+            ..WfdTransport::new(IpAddr::V4(Ipv4Addr::new(192, 168, 49, 1)), 19000)
+        };
+        let full_hd_60 = StreamConfig {
+            fps: 60,
+            ..Default::default()
+        };
+        assert!(wfd_desc(&full_hd_60).contains("bitrate=15000 "));
+        assert!(wfd_desc_over(&full_hd_60, &shared).contains("bitrate=10000 "));
+        let hd_30 = StreamConfig {
+            width: 1280,
+            height: 720,
+            ..Default::default()
+        };
+        assert!(wfd_desc_over(&hd_30, &shared).contains("bitrate=9000 "));
     }
 
     #[test]

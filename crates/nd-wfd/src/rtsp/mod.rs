@@ -379,6 +379,9 @@ pub struct WfdCastConfig {
     pub source_size: (u32, u32),
     /// A resolution cap (bounds the chosen mode; useful on weak machines).
     pub max_resolution: (u32, u32),
+    /// Whether the Wi-Fi radio also serves another network (see
+    /// [`WfdTransport::shared_radio`]).
+    pub shared_radio: bool,
 }
 
 impl WfdCastConfig {
@@ -393,6 +396,7 @@ impl WfdCastConfig {
             audio: nd_core::pipeline::AudioSource::detect(),
             source_size: (1920, 1080),
             max_resolution: (1920, 1080),
+            shared_radio: false,
         }
     }
 
@@ -550,7 +554,10 @@ async fn start_pipeline(
     sink_rtp_port: u16,
     status: &SinkStatus,
 ) -> Result<pipeline::MonitoredPipeline> {
-    let transport = WfdTransport::new(cfg.sink_ip, sink_rtp_port);
+    let transport = WfdTransport {
+        shared_radio: cfg.shared_radio,
+        ..WfdTransport::new(cfg.sink_ip, sink_rtp_port)
+    };
     let driver = nd_core::pipeline::GpuDriver::detect();
 
     let candidates = pipeline::encoder_candidates(driver, pipeline::Acceleration::preferred());
