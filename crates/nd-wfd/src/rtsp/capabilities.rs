@@ -257,9 +257,9 @@ impl SinkCaps {
         };
 
         pool.into_iter().min_by_key(|m| {
-            // The aspect difference in thousandths, using integer arithmetic.
+            // |m.width / m.height - src_w / src_h| in thousandths, in integers.
             let cross = (m.width as i64 * src_h as i64) - (src_w as i64 * m.height as i64);
-            let aspect_diff = cross.abs() * 1000 / (src_w as i64 * src_h as i64);
+            let aspect_diff = cross.abs() * 1000 / (m.height as i64 * src_h as i64);
             (
                 aspect_diff,
                 std::cmp::Reverse(m.pixels()),
@@ -450,6 +450,16 @@ mod tests {
         assert_eq!((mode.width, mode.height, mode.fps), (1920, 1080, 60));
         let mode = caps.preferred_mode((1920, 1080), (1920, 1080), 30).unwrap();
         assert_eq!((mode.width, mode.height, mode.fps), (1920, 1080, 30));
+    }
+
+    #[test]
+    fn nearest_ratio_wins_at_any_size() {
+        // A 1920x1200p30 native target under a 1080p cap: 16:9 (1.78) is
+        // nearer 16:10 (1.6) than 4:3 (1.33), however small the 4:3 mode.
+        let body = "wfd_video_formats: e1 00 01 10 00000101 10000000 00000000\r\n";
+        let caps = parse_caps(body);
+        let mode = caps.best_mode_for((1920, 1080), (1920, 1080)).unwrap();
+        assert_eq!((mode.width, mode.height, mode.fps), (1920, 1080, 60));
     }
 
     #[test]
