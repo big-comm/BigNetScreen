@@ -40,7 +40,7 @@ use crate::cast::{CastChannel, LaunchedApp};
 use crate::mirror::{self, MIRRORING_APP_ID, MirrorConfig, Negotiated};
 use crate::playout::PlayoutControl;
 use feedback::FeedbackRoutes;
-use pacing::BurstPacer;
+use nd_core::pacing::BurstPacer;
 use sender::StreamSender;
 use worker::{SessionSignals, VideoControl, Worker};
 
