@@ -12,6 +12,7 @@
 //!   capabilities and the presentation URL
 //! - M5 us→sink: `SET_PARAMETER wfd_trigger_method: SETUP`
 //! - M6/M7 sink→us: `SETUP`/`PLAY` → streaming begins
+//! - M13 sink→us: `SET_PARAMETER wfd_idr_request` → we force a key frame
 //! - M16 us→sink: an empty periodic `GET_PARAMETER` (keepalive)
 //!
 //! Capabilities and the mode chosen from them live in `capabilities`; the
@@ -26,7 +27,7 @@ pub use capabilities::{
 use capabilities::{m4_video_formats, parse_caps};
 use std::collections::HashMap;
 use std::net::IpAddr;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gst::prelude::*;
 use gstreamer as gst;
@@ -60,6 +61,13 @@ const NEGOTIATION_TIMEOUT: Duration = Duration::from_secs(30);
 /// hardware encoder to initialise its driver.
 const ENCODER_PROBE: Duration = Duration::from_millis(1200);
 
+/// How soon after a forced key frame an M13 is answered without another.
+///
+/// A sink that keeps losing packets repeats its request before the key frame
+/// it asked for has arrived, and each answer is the largest burst a session
+/// sends. This bounds them to about three a second.
+const MIN_KEY_FRAME_SPACING: Duration = Duration::from_millis(300);
+
 /// What we are waiting for on each `CSeq` we sent.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Awaiting {
@@ -76,6 +84,9 @@ enum Next {
     Continue,
     /// PLAY: stream `mode` to the sink's RTP port.
     Stream(WfdMode, u16),
+    /// M13: the sink lost part of the picture and needs an IDR with SPS and
+    /// PPS to recover (Miracast v2.3, 4.10.5).
+    KeyFrame,
     /// TEARDOWN.
     End,
 }
@@ -95,6 +106,8 @@ struct Negotiation {
     mode: Option<WfdMode>,
     sink_rtp_port: u16,
     streaming: bool,
+    /// When the last M13 was turned into [`Next::KeyFrame`].
+    last_key_frame: Option<Instant>,
 }
 
 impl Negotiation {
@@ -269,6 +282,24 @@ impl Negotiation {
                 self.outbox
                     .push(format!("RTSP/1.0 200 OK\r\nCSeq: {cseq}\r\n\r\n"));
                 return Ok(Next::End);
+            }
+            Some("SET_PARAMETER")
+                if request
+                    .body
+                    .lines()
+                    .any(|line| line.trim() == "wfd_idr_request") =>
+            {
+                self.outbox
+                    .push(format!("RTSP/1.0 200 OK\r\nCSeq: {cseq}\r\n\r\n"));
+                let now = Instant::now();
+                if self
+                    .last_key_frame
+                    .is_some_and(|last| now.duration_since(last) < MIN_KEY_FRAME_SPACING)
+                {
+                    return Ok(Next::Continue);
+                }
+                self.last_key_frame = Some(now);
+                return Ok(Next::KeyFrame);
             }
             // The sink's keepalive and any other method.
             _ => self
@@ -461,6 +492,15 @@ pub async fn cast_to_sink(
         match next {
             Ok(Next::Continue) => {}
             Ok(Next::End) => break Ok(()),
+            Ok(Next::KeyFrame) => {
+                // Before PLAY there is no encoder, and its first frame is an IDR.
+                if let Some(encoder) = playing
+                    .as_ref()
+                    .and_then(|guard| guard.pipeline().by_name(pipeline::ENCODER_NAME))
+                {
+                    encoder.send_event(pipeline::force_key_unit());
+                }
+            }
             Ok(Next::Stream(mode, port)) => {
                 tracing::info!(sink = %cfg.sink_ip, port, "PLAY — starting the stream");
                 let monitored = match start_pipeline(&cfg, &mode, port, status).await {
@@ -685,5 +725,32 @@ mod tests {
             message("RTSP/1.0 400 Bad Request", session.cseq)
         };
         assert!(session.answered(&refused_setup).is_err());
+    }
+
+    #[test]
+    fn idr_request_asks_for_key_frame() {
+        let mut session = Negotiation::default();
+        let request = RtspMessage {
+            body: "wfd_idr_request\r\n".into(),
+            ..message("SET_PARAMETER rtsp://localhost/wfd1.0 RTSP/1.0", 8)
+        };
+        assert_eq!(session.on_request(&request).unwrap(), Next::KeyFrame);
+        assert!(session.outbox[0].starts_with("RTSP/1.0 200 OK\r\nCSeq: 8\r\n"));
+        let other = message("SET_PARAMETER rtsp://localhost/wfd1.0 RTSP/1.0", 9);
+        assert_eq!(session.on_request(&other).unwrap(), Next::Continue);
+    }
+
+    #[test]
+    fn repeated_idr_request_is_throttled() {
+        let mut session = Negotiation::default();
+        let request = |cseq| RtspMessage {
+            body: "wfd_idr_request\r\n".into(),
+            ..message("SET_PARAMETER rtsp://localhost/wfd1.0 RTSP/1.0", cseq)
+        };
+        assert_eq!(session.on_request(&request(8)).unwrap(), Next::KeyFrame);
+        assert_eq!(session.on_request(&request(9)).unwrap(), Next::Continue);
+        assert!(session.outbox[1].starts_with("RTSP/1.0 200 OK\r\nCSeq: 9\r\n"));
+        session.last_key_frame = Instant::now().checked_sub(MIN_KEY_FRAME_SPACING);
+        assert_eq!(session.on_request(&request(10)).unwrap(), Next::KeyFrame);
     }
 }
