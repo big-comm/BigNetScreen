@@ -514,7 +514,8 @@ pub mod cast {
         tracing::info!(%addr, "the sink connected");
 
         status.set(SinkState::WaitStreaming);
-        // The captured screen's aspect ratio guides the WFD mode choice.
+        // The captured screen's aspect ratio guides the WFD mode choice when
+        // the sink declares no native mode.
         let mut cfg = WfdCastConfig::new(our_ip, addr.ip(), source.video_source())
             .with_audio(source.audio_source())
             .with_source_size(source.size_or((1920, 1080)));

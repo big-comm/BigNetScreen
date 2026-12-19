@@ -195,7 +195,8 @@ impl Negotiation {
             })?;
         tracing::info!(
             w = mode.width, h = mode.height, fps = mode.fps,
-            table = ?mode.table, "video mode negotiated"
+            table = ?mode.table, sink_formats = caps.video_formats.as_deref(),
+            "video mode negotiated"
         );
         self.mode = Some(mode);
 
